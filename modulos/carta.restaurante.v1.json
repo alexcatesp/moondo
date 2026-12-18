@@ -36,32 +36,9 @@
             "precio": {
               "type": "number",
               "minimum": 0
-            },
-            "tamano": {
-              "type": "string",
-              "maxLength": 50,
-              "description": "Ración o tamaño (p. ej. 'copa', '2 bolas')."
             }
           }
         }
-      },
-      "establecimiento": {
-        "type": "string",
-        "maxLength": 200,
-        "description": "Nombre del local tal como figura en la carta."
-      },
-      "idioma": {
-        "type": "string",
-        "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
-        "description": "Código BCP 47 del idioma de la carta."
-      },
-      "impuestos_incluidos": {
-        "type": "boolean",
-        "description": "true si los precios incluyen IVA/impuestos."
-      },
-      "vigente_desde": {
-        "type": "string",
-        "format": "date"
       }
     }
   },
@@ -74,10 +51,7 @@
           "categoria": "helados",
           "precio": 3.5
         }
-      ],
-      "establecimiento": "Heladería de ejemplo",
-      "idioma": "es",
-      "impuestos_incluidos": true
+      ]
     }
   ],
   "captura": {

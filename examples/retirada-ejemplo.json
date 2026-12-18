@@ -1,9 +1,9 @@
 {
   "version_nucleo": "0.2",
-  "objetivo_sha256": "4411997fbc79bb4d3494fa9fe601a9ff98c934aa21d8ee573d70317dcd3e5ec6",
-  "imagen_sha256": "08c516a322cbc214840048870bfe5d68c9a9296bedaacf8bda07b31c0781f940",
-  "motivo": "solicitud_autor",
-  "notas": "El autor pide retirar su fotografía.",
+  "objetivo_sha256": "c6e68a50ab1a4b3ec2335a825ced922cd151ac876e6a25000131bad7720c1357",
+  "imagen_sha256": "eacd93ef30b9829b64b6ef60ed98a7dcd72d84a85ca9161b7586253b67895aa3",
+  "motivo": "error",
+  "notas": "Carta retirada: el autor la subió con el tipo de módulo equivocado.",
   "fecha": "2026-12-20T12:00:00Z",
   "umbral": 2,
   "emisores": [

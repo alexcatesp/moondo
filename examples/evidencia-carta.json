@@ -54,10 +54,7 @@
         "categoria": "helados",
         "precio": 3.5
       }
-    ],
-    "establecimiento": "Heladería de ejemplo",
-    "idioma": "es",
-    "impuestos_incluidos": true
+    ]
   },
   "etiquetas": [
     "helados",

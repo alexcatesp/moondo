@@ -1,0 +1,43 @@
+{
+  "version_nucleo": "0.2",
+  "tipo": "otro",
+  "esquema_ref": "otro/v1",
+  "autor": "f1a2b3c4d5e60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f96",
+  "creado": "2026-12-18T18:00:00Z",
+  "fecha_observacion": "2026-12-18T17:40:00Z",
+  "valido_hasta": "2027-01-18T00:00:00Z",
+  "ubicacion": {
+    "lat": 41.652,
+    "lon": -4.724,
+    "precision_m": 100,
+    "nombre": "Plaza principal"
+  },
+  "imagen": {
+    "hash_sha256": "3e6d217be553c66eaa6a63882fd2a5dcc0ef68a89e380ecb1728def867c442cf",
+    "mime": "image/webp",
+    "bytes": 99012,
+    "anonimizada": true
+  },
+  "privacidad": {
+    "riesgo": "medio",
+    "pii_detectado": {
+      "caras": 0,
+      "matriculas": 0,
+      "texto_personal": false
+    },
+    "detector_version": "privfilter-0.2",
+    "revision_humana": "aprobada"
+  },
+  "licencia": "CC-BY-4.0",
+  "metodo_obtencion": {
+    "metodo": "manual"
+  },
+  "datos": {
+    "descripcion": "Árbol de Navidad instalado en la plaza principal."
+  },
+  "etiquetas": [
+    "navidad",
+    "arbol"
+  ],
+  "firma": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009"
+}
