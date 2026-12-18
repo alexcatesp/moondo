@@ -2,24 +2,57 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/evidencia-abierta/schemas/reconocimiento.schema.json",
   "title": "Reconocimiento (lista de claves reconocidas)",
-  "description": "Lista firmada, suscribible, que declara el rol de claves públicas: 'oficial' (entidad responsable de un ámbito, p. ej. un ayuntamiento) o 'moderador' (puede firmar retiradas). No hay autoridad única: cada nodo o consumidor elige a qué emisores de listas se suscribe. La lista más reciente de un mismo emisor sustituye a la anterior (así se revoca).",
+  "description": "Lista firmada, suscribible, que declara el rol de claves públicas: 'oficial' (entidad responsable de un ámbito, p. ej. un ayuntamiento) o 'moderador' (puede firmar retiradas). No hay autoridad única: cada nodo o consumidor elige a qué emisores de listas se suscribe. La lista más reciente de un mismo emisor sustituye a la anterior (así se revoca). Una lista solo cuenta si su emisor está en las suscripciones del que consume y su firma es válida.",
   "type": "object",
-  "required": ["version_nucleo", "emisor", "titulo", "entradas", "fecha", "firma"],
+  "required": [
+    "version_nucleo",
+    "emisor",
+    "titulo",
+    "entradas",
+    "fecha",
+    "firma"
+  ],
   "additionalProperties": false,
   "properties": {
-    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
-    "emisor": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Clave pública secp256k1 x-only (BIP-340) de quien publica la lista." },
-    "titulo": { "type": "string", "maxLength": 200 },
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "emisor": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340) de quien publica la lista."
+    },
+    "titulo": {
+      "type": "string",
+      "maxLength": 200
+    },
     "entradas": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["clave", "rol", "entidad"],
+        "required": [
+          "clave",
+          "rol",
+          "entidad"
+        ],
         "additionalProperties": false,
         "properties": {
-          "clave": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "rol": { "enum": ["oficial", "moderador"] },
-          "entidad": { "type": "string", "maxLength": 200, "description": "Nombre de la entidad u organización." },
+          "clave": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rol": {
+            "enum": [
+              "oficial",
+              "moderador"
+            ]
+          },
+          "entidad": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Nombre de la entidad u organización."
+          },
           "ambito": {
             "type": "object",
             "additionalProperties": false,
@@ -28,27 +61,75 @@
                 "type": "array",
                 "minItems": 4,
                 "maxItems": 4,
-                "items": { "type": "number" },
-                "description": "[lat_min, lon_min, lat_max, lon_max]. Una clave oficial solo vale para evidencias dentro de este rectángulo."
+                "items": {
+                  "type": "number"
+                },
+                "description": "[lat_min, lon_min, lat_max, lon_max], con min <= max (sin cruzar el antimeridiano: use dos entradas). Obligatorio para 'oficial'."
               },
-              "descripcion": { "type": "string", "maxLength": 200 }
+              "descripcion": {
+                "type": "string",
+                "maxLength": 200
+              }
             }
           },
           "modulos": {
             "type": "array",
-            "items": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*$" },
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*$"
+            },
             "description": "Módulos en los que vale. Si falta, en todos."
           },
-          "desde": { "type": "string", "format": "date-time" },
-          "hasta": { "type": "string", "format": "date-time" },
-          "referencia_externa": { "type": "string", "maxLength": 300, "description": "Dónde se puede contrastar fuera de la red (p. ej. la web oficial de la entidad)." }
+          "desde": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasta": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "referencia_externa": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Dónde se puede contrastar fuera de la red (p. ej. la web oficial de la entidad)."
+          }
         },
         "allOf": [
-          { "if": { "properties": { "rol": { "const": "oficial" } }, "required": ["rol"] }, "then": { "required": ["ambito"] } }
+          {
+            "if": {
+              "properties": {
+                "rol": {
+                  "const": "oficial"
+                }
+              },
+              "required": [
+                "rol"
+              ]
+            },
+            "then": {
+              "required": [
+                "ambito"
+              ],
+              "properties": {
+                "ambito": {
+                  "required": [
+                    "bbox"
+                  ]
+                }
+              }
+            }
+          }
         ]
       }
     },
-    "fecha": { "type": "string", "format": "date-time" },
-    "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$", "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'." }
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
   }
 }

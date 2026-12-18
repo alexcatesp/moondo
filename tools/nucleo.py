@@ -1,29 +1,73 @@
 """Funciones comunes del núcleo: JSON canónico, id de registro y firmas."""
 import hashlib
 import json
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 
 import bip340
 
 
+MAX_ENTERO_SEGURO = 2 ** 53
+
+
 def _normalizar(obj):
-    """Un decimal entero (3.0) se escribe como entero (3), igual que RFC 8785."""
+    """Un decimal entero (3.0) se escribe como entero (3), igual que RFC 8785.
+
+    Se RECHAZA (ValueError) lo que Python y un cliente conforme escribirían distinto:
+    enteros que no caben exactos en un double (> 2^53), decimales en notación exponencial
+    (|x| < 1e-6 o >= 1e21), NaN/infinitos y cadenas con sustitutos UTF-16 aislados.
+    """
+    if isinstance(obj, bool) or obj is None:
+        return obj
+    if isinstance(obj, int):
+        if abs(obj) > MAX_ENTERO_SEGURO:
+            raise ValueError(f"entero fuera de ±2^53, no canonizable: {obj}")
+        return obj
     if isinstance(obj, float):
         if obj != obj or obj in (float("inf"), float("-inf")):
             raise ValueError("NaN e infinitos no son JSON válido")
-        return int(obj) if obj == int(obj) and abs(obj) < 1e21 else obj
+        if obj != 0 and not 1e-6 <= abs(obj) < 1e21:
+            raise ValueError(f"decimal en notación exponencial, no canonizable: {obj!r}")
+        return int(obj) if obj == int(obj) else obj
+    if isinstance(obj, str):
+        try:
+            obj.encode("utf-8")
+        except UnicodeEncodeError as e:
+            raise ValueError("cadena con sustituto UTF-16 aislado") from e
+        return obj
     if isinstance(obj, dict):
-        return {k: _normalizar(v) for k, v in obj.items()}
+        return {_normalizar(k): _normalizar(v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_normalizar(v) for v in obj]
-    return obj
+    raise ValueError(f"tipo no JSON: {type(obj)}")
+
+
+def sin_claves_duplicadas(pares):
+    """object_pairs_hook para json.load: un cliente conforme rechaza claves repetidas."""
+    d = {}
+    for k, v in pares:
+        if k in d:
+            raise ValueError(f"clave duplicada: {k}")
+        d[k] = v
+    return d
 
 
 def canonico(obj):
     """JSON canónico: claves ordenadas, sin espacios, UTF-8 y enteros sin '.0'.
     Aproximación de RFC 8785 válida mientras los números sean enteros o decimales
     de magnitud ordinaria (sin notación exponencial); ver docs/ARQUITECTURA.md."""
-    return json.dumps(_normalizar(obj), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    norm = _normalizar(obj)
+    return _serializar(norm)
+
+
+def _serializar(obj):
+    # Claves ordenadas por unidades UTF-16 (RFC 8785), no por puntos de código.
+    if isinstance(obj, dict):
+        claves = sorted(obj, key=lambda k: k.encode("utf-16-be"))
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _serializar(obj[k]) for k in claves) + "}"
+    if isinstance(obj, list):
+        return "[" + ",".join(_serializar(v) for v in obj) + "]"
+    return json.dumps(obj, ensure_ascii=False)
 
 
 def id_registro(registro, excluir="firma"):
@@ -37,7 +81,15 @@ def firmar_registro(registro, sk: bytes, excluir="firma"):
     return bip340.firmar(bytes.fromhex(id_registro(registro, excluir)), sk).hex()
 
 
+_HEX64 = re.compile(r"^[a-f0-9]{64}$")
+_HEX128 = re.compile(r"^[a-f0-9]{128}$")
+
+
 def firma_valida(registro, clave_hex, firma_hex, excluir="firma"):
+    # Solo hex en minúsculas y longitud exacta: una codificación única por clave y firma.
+    if not (isinstance(clave_hex, str) and isinstance(firma_hex, str)
+            and _HEX64.match(clave_hex) and _HEX128.match(firma_hex)):
+        return False
     try:
         return bip340.verificar(bytes.fromhex(id_registro(registro, excluir)),
                                 bytes.fromhex(clave_hex), bytes.fromhex(firma_hex))
@@ -46,7 +98,11 @@ def firma_valida(registro, clave_hex, firma_hex, excluir="firma"):
 
 
 def fecha(texto):
-    return datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    """Fecha RFC 3339 con zona horaria; ValueError si no lo es."""
+    if not isinstance(texto, str) or not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", texto):
+        raise ValueError(f"fecha date-time inválida: {texto!r}")
+    d = datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
 def clave_ejemplo(nombre):

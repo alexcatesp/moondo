@@ -18,3 +18,4 @@ jobs:
           python-version: "3.12"
       - run: pip install jsonschema
       - run: python3 tools/validar.py
+      - run: python3 tools/test_referencia.py

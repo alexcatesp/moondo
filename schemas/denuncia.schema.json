@@ -42,8 +42,8 @@
     "explicacion": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 2000,
-      "description": "Por qué se considera problemático, con el detalle suficiente para valorarlo."
+      "maxLength": 1000,
+      "description": "Qué es problemático y dónde, SIN repetir los datos personales denunciados (el registro es público e inmutable): 'un nombre legible en el borde derecho', no el nombre."
     },
     "buena_fe": {
       "const": true,

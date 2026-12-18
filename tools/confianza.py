@@ -4,9 +4,12 @@
 Sin reputación de autores. Un consumidor puede usar otro algoritmo si declara su nombre
 y versión en la salida (schemas/confianza.schema.json).
 """
+import math
+from datetime import timedelta
+
 import nucleo
 
-NOMBRE, VERSION = "referencia", "1"
+NOMBRE, VERSION = "referencia", "2"
 
 # Peso de cada método al confirmar o contradecir.
 PESOS = {
@@ -16,26 +19,67 @@ PESOS = {
     "auditoria_humana": 0.4,
     "fuente_oficial": 0.9,
 }
+TOLERANCIA_RELOJ = timedelta(minutes=10)  # los registros fechados más allá de 'ahora' se ignoran
+
+
+# ---------------------------------------------------------------- reconocimientos
+def listas_vigentes(listas, suscritos):
+    """Listas de reconocimiento que cuentan: firma válida, emisor suscrito y, de cada
+    emisor, solo la más reciente (así se revoca una clave). 'suscritos' es el conjunto
+    de claves de emisor que ESTE nodo o consumidor ha elegido; sin suscripción no hay
+    reconocimiento."""
+    ultima = {}
+    for l in listas:
+        if l["emisor"] not in suscritos or not nucleo.firma_valida(l, l["emisor"], l["firma"]):
+            continue
+        previa = ultima.get(l["emisor"])
+        if previa is None or nucleo.fecha(l["fecha"]) >= nucleo.fecha(previa["fecha"]):
+            ultima[l["emisor"]] = l
+    return list(ultima.values())
+
+
+def _entrada_vale(e, evidencia, ahora):
+    if evidencia is not None:
+        if "modulos" in e and evidencia["tipo"] not in e["modulos"]:
+            return False
+        bbox = e.get("ambito", {}).get("bbox")
+        if e["rol"] == "oficial":
+            if not bbox or not (bbox[0] <= bbox[2] and bbox[1] <= bbox[3]):
+                return False  # un oficial sin rectángulo válido no vale en ninguna parte
+            lat, lon = evidencia["ubicacion"]["lat"], evidencia["ubicacion"]["lon"]
+            if not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
+                return False
+    if "desde" in e and nucleo.fecha(e["desde"]) > ahora:
+        return False
+    if "hasta" in e and nucleo.fecha(e["hasta"]) < ahora:
+        return False
+    return True
 
 
 def clave_reconocida(clave, rol, evidencia, reconocimientos, ahora):
-    """True si alguna lista suscrita reconoce 'clave' con ese rol para esa evidencia."""
-    lat, lon = evidencia["ubicacion"]["lat"], evidencia["ubicacion"]["lon"]
-    for lista in reconocimientos:
-        for e in lista["entradas"]:
-            if e["clave"] != clave or e["rol"] != rol:
-                continue
-            if "modulos" in e and evidencia["tipo"] not in e["modulos"]:
-                continue
-            if "desde" in e and nucleo.fecha(e["desde"]) > ahora:
-                continue
-            if "hasta" in e and nucleo.fecha(e["hasta"]) < ahora:
-                continue
-            bbox = e.get("ambito", {}).get("bbox")
-            if bbox and not (bbox[0] <= lat <= bbox[2] and bbox[1] <= lon <= bbox[3]):
-                continue
-            return True
-    return False
+    """True si alguna lista VIGENTE (ver listas_vigentes) reconoce 'clave' con ese rol,
+    para esa evidencia (ámbito, módulo) y en ese instante."""
+    return any(e["clave"] == clave and e["rol"] == rol and _entrada_vale(e, evidencia, ahora)
+               for l in reconocimientos for e in l["entradas"])
+
+
+def moderador_reconocido(clave, reconocimientos, ahora):
+    return clave_reconocida(clave, "moderador", None, reconocimientos, ahora)
+
+
+# ---------------------------------------------------------------- geografía
+def distancia_m(a, b):
+    r = 6371000.0
+    f1, f2 = math.radians(a["lat"]), math.radians(b["lat"])
+    df, dl = f2 - f1, math.radians(b["lon"] - a["lon"])
+    h = math.sin(df / 2) ** 2 + math.cos(f1) * math.cos(f2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def _cercanas(a, b):
+    """Dos evidencias pueden corroborarse si están a menos del doble de su precisión publicada."""
+    margen = 2 * max(a["ubicacion"]["precision_m"], b["ubicacion"]["precision_m"])
+    return distancia_m(a["ubicacion"], b["ubicacion"]) <= margen
 
 
 def _combinar(pesos):
@@ -46,41 +90,87 @@ def _combinar(pesos):
     return 1 - resto
 
 
-def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimientos, modulo, ahora):
+# ---------------------------------------------------------------- estado vigente
+def estado_vigente(evidencia, estados, modulo, reconocimientos, ahora):
+    """(estado, fuente) o (None, None). Reglas:
+    - firma válida, del 'id' de esta evidencia, y fecha no futura (tolerancia de reloj);
+    - el estado debe estar en el vocabulario 'estados' del módulo;
+    - 'oficial' solo si la clave está reconocida para esta evidencia; si no, cuenta como ciudadana;
+    - gana la fecha más reciente; en empate, la oficial; si persiste, el 'id' mayor del registro.
+    """
     ev_id = nucleo.id_registro(evidencia)
-    mejor = {"confirma": {}, "contradice": {}}  # resultado -> verificador -> (peso, método)
+    vocab = set(modulo.get("estados", []))
+    mejores = []
+    for e in estados:
+        if e["evidencia_sha256"] != ev_id or e["estado"] not in vocab:
+            continue
+        if not nucleo.firma_valida(e, e["emisor"], e["firma"]):
+            continue
+        f = nucleo.fecha(e["fecha"])
+        if f > ahora + TOLERANCIA_RELOJ:
+            continue
+        fuente = e["fuente"]
+        if fuente == "oficial" and not clave_reconocida(e["emisor"], "oficial", evidencia, reconocimientos, ahora):
+            fuente = "ciudadana"
+        mejores.append((f, fuente == "oficial", nucleo.id_registro(e), e["estado"], fuente))
+    if not mejores:
+        return None, None
+    _, _, _, estado, fuente = max(mejores)
+    return estado, fuente
+
+
+# ---------------------------------------------------------------- confianza
+def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimientos, modulo, ahora):
+    """'reconocimientos' son listas YA filtradas con listas_vigentes()."""
+    ev_id = nucleo.id_registro(evidencia)
     ignoradas = 0
+    ultima = {}  # verificador -> verificación aceptada más reciente
     for v in verificaciones:
         if v["evidencia_sha256"] != ev_id:
             continue
         valida = nucleo.firma_valida(v, v["verificador"], v["firma"])
-        valida &= v["verificador"] != evidencia["autor"]
+        valida = valida and v["verificador"] != evidencia["autor"]
+        valida = valida and nucleo.fecha(v["fecha"]) <= ahora + TOLERANCIA_RELOJ
         if valida and v["metodo"] == "fuente_oficial":
             valida = clave_reconocida(v["verificador"], "oficial", evidencia, reconocimientos, ahora)
         if valida and v["metodo"] == "corroboracion_independiente" and v["resultado"] == "confirma":
             otra = evidencias_por_id.get(v.get("evidencia_corroborante_sha256"))
-            valida = bool(otra) and otra["autor"] != evidencia["autor"] and otra["autor"] != v["verificador"] \
-                and nucleo.firma_valida(otra, otra["autor"], otra["firma"])
+            valida = bool(otra) and otra["tipo"] == evidencia["tipo"] \
+                and otra["autor"] != evidencia["autor"] and otra["autor"] != v["verificador"] \
+                and nucleo.firma_valida(otra, otra["autor"], otra["firma"]) and _cercanas(evidencia, otra)
         if not valida:
             ignoradas += 1
             continue
+        previa = ultima.get(v["verificador"])
+        clave = (nucleo.fecha(v["fecha"]), v["resultado"] == "contradice")  # empate: contradice
+        if previa is None or clave > previa[0]:
+            ultima[v["verificador"]] = (clave, v)
+
+    mejor = {"confirma": [], "contradice": []}
+    corroboradas = set()
+    for _, v in ultima.values():
         if v["resultado"] == "no_concluyente":
             continue
         peso = PESOS[v["metodo"]] * v.get("confianza", 1.0)
-        previo = mejor[v["resultado"]].get(v["verificador"])
-        if previo is None or peso > previo[0]:
-            mejor[v["resultado"]][v["verificador"]] = (peso, v["metodo"])
+        if peso <= 0:
+            ignoradas += 1
+            continue
+        if v["metodo"] == "corroboracion_independiente" and v["resultado"] == "confirma":
+            if v["evidencia_corroborante_sha256"] in corroboradas:
+                ignoradas += 1  # la misma evidencia corroborante no cuenta dos veces
+                continue
+            corroboradas.add(v["evidencia_corroborante_sha256"])
+        mejor[v["resultado"]].append((peso, v["metodo"], v["verificador"]))
 
-    conf = mejor["confirma"].values()
-    contra = mejor["contradice"].values()
-    n = lambda lista, metodo: sum(1 for _, m in lista if m == metodo)
+    conf, contra = mejor["confirma"], mejor["contradice"]
+    n = lambda lista, metodo: sum(1 for _, m, _ in lista if m == metodo)
     desglose = {
         "corroboraciones_independientes": n(conf, "corroboracion_independiente"),
         "comprobaciones_automaticas_confirman": n(conf, "comprobacion_maquina") + n(conf, "coherencia_geo_temporal"),
         "auditorias_humanas_confirman": n(conf, "auditoria_humana"),
         "oficiales_confirman": n(conf, "fuente_oficial"),
         "oficiales_contradicen": n(contra, "fuente_oficial"),
-        "contradicciones": len(mejor["contradice"]),
+        "contradicciones": len({vf for _, _, vf in contra}),
         "caducada": False,
         "cumple_minimo_modulo": False,
         "ignoradas": ignoradas,
@@ -89,32 +179,17 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
     if "valido_hasta" in evidencia:
         limite = nucleo.fecha(evidencia["valido_hasta"])
     elif "caducidad_dias" in modulo:
-        from datetime import timedelta
         limite = nucleo.fecha(evidencia["fecha_observacion"]) + timedelta(days=modulo["caducidad_dias"])
     desglose["caducada"] = bool(limite and ahora > limite)
     minimo = modulo.get("verificacion", {}).get("corroboraciones_minimas", 2)
     desglose["cumple_minimo_modulo"] = desglose["corroboraciones_independientes"] >= minimo
 
-    # Estado vigente: fecha más reciente; empate, oficial. Un 'oficial' no reconocido cuenta como ciudadano.
-    vigente, fuente = None, None
-    candidatos = []
-    for e in estados:
-        if e["evidencia_sha256"] != ev_id or not nucleo.firma_valida(e, e["emisor"], e["firma"]):
-            continue
-        f = e["fuente"]
-        if f == "oficial" and not clave_reconocida(e["emisor"], "oficial", evidencia, reconocimientos, ahora):
-            f = "ciudadana"
-        candidatos.append((nucleo.fecha(e["fecha"]), f == "oficial", e["estado"], f))
-    if candidatos:
-        _, _, vigente, fuente = max(candidatos)
-
-    a_favor = _combinar([p for p, _ in conf])
-    en_contra = _combinar([p for p, _ in contra])
+    vigente, fuente = estado_vigente(evidencia, estados, modulo, reconocimientos, ahora)
     return {
         "evidencia_sha256": ev_id,
         "algoritmo": {"nombre": NOMBRE, "version": VERSION},
         "desglose": desglose,
         "estado_vigente": vigente,
         "estado_vigente_fuente": fuente,
-        "puntuacion": round(a_favor * (1 - en_contra), 4),
+        "puntuacion": round(_combinar([p for p, _, _ in conf]) * (1 - _combinar([p for p, _, _ in contra])), 4),
     }

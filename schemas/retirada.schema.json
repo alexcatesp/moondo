@@ -72,7 +72,8 @@
             "pattern": "^[a-f0-9]{128}$"
           }
         }
-      }
+      },
+      "description": "Cada 'clave' debe aparecer una sola vez; un moderador no suma dos firmas."
     },
     "denuncias_sha256": {
       "type": "array",

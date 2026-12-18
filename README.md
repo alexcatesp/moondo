@@ -13,7 +13,7 @@ Red abierta y distribuida de **evidencias gráficas verificables**, consumible p
 - `schemas/`: JSON Schema del núcleo (`evidencia`, `verificacion`, `estado`, `retirada`, `reconocimiento`, `confianza`, `denuncia`, `revision`, `extraccion`, `perfil`) y del `modulo`.
 - `modulos/`: un archivo por dominio (`carta.restaurante`, `urbano.desperfecto`, `ambiente.ruido`, `otro`) y una plantilla.
 - `examples/`: ejemplos firmados de todos los registros (evidencia, verificación, estado, retirada, denuncia, revisión, extracción, perfil, reconocimiento).
-- `tools/`: `validar.py` (también comprueba las firmas BIP-340 de los ejemplos), `firmar_ejemplos.py` (regenera ids y firmas), `confianza.py` y `privacidad.py` (algoritmos de referencia), `bip340.py` y `nucleo.py`.
+- `tools/`: `validar.py` (también comprueba las firmas BIP-340 de los ejemplos), `firmar_ejemplos.py` (regenera ids y firmas), `confianza.py` y `privacidad.py` (algoritmos de referencia), `test_referencia.py` (casos negativos), `bip340.py` y `nucleo.py`.
 - `tools/validar.py`: valida esquemas, módulos y ejemplos, y sus referencias cruzadas (ids, vocabulario de estados, precisión, caducidad).
 
 ## Validar
@@ -21,6 +21,7 @@ Red abierta y distribuida de **evidencias gráficas verificables**, consumible p
 ```
 pip install jsonschema
 python3 tools/validar.py
+python3 tools/test_referencia.py   # casos negativos y algoritmos de referencia
 ```
 
 ## Cómo contribuir

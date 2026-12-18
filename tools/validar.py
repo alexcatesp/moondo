@@ -5,6 +5,7 @@ Uso: python3 tools/validar.py
      python3 tools/validar.py --ids   (muestra el 'id' de cada evidencia de ejemplo)
 """
 import json
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -30,11 +31,31 @@ PRECISION_POR_DEFECTO_M = 100
 
 def cargar(ruta):
     with open(ruta, encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f, object_pairs_hook=nucleo.sin_claves_duplicadas)
+
+
+def _formatos():
+    """FormatChecker que SÍ valida date-time y uri (jsonschema no lo hace sin paquetes extra)."""
+    fc = FormatChecker()
+
+    @fc.checks("date-time", raises=ValueError)
+    def _dt(valor):
+        return not isinstance(valor, str) or bool(fecha(valor))
+
+    @fc.checks("uri", raises=ValueError)
+    def _uri(valor):
+        if isinstance(valor, str) and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s/]+\S*$", valor):
+            raise ValueError("uri inválida")
+        return True
+
+    return fc
+
+
+FORMATOS = _formatos()
 
 
 def errores(esquema, instancia):
-    v = Draft202012Validator(esquema, format_checker=FormatChecker())
+    v = Draft202012Validator(esquema, format_checker=FORMATOS)
     return sorted(v.iter_errors(instancia), key=lambda e: list(e.path))
 
 
@@ -61,6 +82,8 @@ def jsonlogic(expr, datos):
         coleccion = jsonlogic(args[0], datos) or []
         return all(jsonlogic(args[1], x) for x in coleccion)
     vals = [jsonlogic(a, datos) for a in (args if isinstance(args, list) else [args])]
+    if op in ("<=", ">=", "<", ">") and any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in vals):
+        raise ValueError(f"operandos no numéricos en '{op}': {vals}")
     if op == "and":
         return all(vals)
     if op == "or":
@@ -109,6 +132,9 @@ def main():
         if ruta.name != f"{m['id']}.v{m['version']}.json":
             falla(f"{nombre}: el nombre del archivo debe ser <id>.v<N>.json")
         Draft202012Validator.check_schema(m["esquema_datos"])
+        for mg in m.get("medicion", {}).get("magnitudes", []):
+            if mg["campo"] not in m["esquema_datos"].get("properties", {}):
+                falla(f"{nombre}: la magnitud '{mg['campo']}' no está en esquema_datos.properties")
         if not m.get("ejemplos"):
             falla(f"{nombre}: falta al menos un ejemplo en 'ejemplos'")
         for i, ej in enumerate(m.get("ejemplos", [])):
@@ -153,6 +179,8 @@ def main():
                     print(f"AVISO {msg}")
         med = m.get("medicion")
         mo = ev["metodo_obtencion"]
+        if mo["metodo"] == "medicion" and not med:
+            falla(f"{ruta.name}: metodo 'medicion' en un módulo sin bloque 'medicion'")
         if med:
             if mo["metodo"] != "medicion":
                 falla(f"{ruta.name}: el módulo {ev['esquema_ref']} es de medición pero metodo_obtencion es '{mo['metodo']}'")
@@ -162,7 +190,7 @@ def main():
             for campo, mg in campos.items():
                 valor = ev["datos"].get(campo)
                 lo, hi = mg.get("rango_valido", [float("-inf"), float("inf")])
-                if valor is None or not lo <= valor <= hi:
+                if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not lo <= valor <= hi:
                     falla(f"{ruta.name}: '{campo}' ausente o fuera de rango {mg.get('rango_valido')}")
                 if campo not in mo.get("incertidumbre", {}):
                     falla(f"{ruta.name}: falta incertidumbre para '{campo}'")
@@ -177,6 +205,10 @@ def main():
         for ruta in sorted((RAIZ / "examples").glob("evidencia-*.json")):
             print(f"{ruta.name}: {id_registro(cargar(ruta))}")
 
+    # Suscripciones de los ejemplos: ÚNICO emisor de listas en el que se confía. Las claves de
+    # ejemplo son públicas y deterministas: nunca deben usarse como raíz de confianza real.
+    suscritos = {nucleo.pub_ejemplo("raiz-confianza")}
+
     # Reconocimientos: firma del emisor
     esquema_rec = cargar(RAIZ / "schemas/reconocimiento.schema.json")
     reconocimientos = []
@@ -186,6 +218,10 @@ def main():
         if not nucleo.firma_valida(r, r["emisor"], r["firma"]):
             falla(f"{ruta.name}: firma BIP-340 inválida")
         reconocimientos.append(r)
+    todas_las_listas = reconocimientos
+    reconocimientos = confianza.listas_vigentes(todas_las_listas, suscritos)
+    if len(reconocimientos) != len(todas_las_listas):
+        falla("reconocimiento: alguna lista de ejemplo no es vigente (emisor no suscrito, firma inválida o sustituida)")
 
     # Verificaciones: referencias a evidencias existentes y corroboración independiente
     esquema_ver = cargar(RAIZ / "schemas/verificacion.schema.json")
@@ -228,15 +264,21 @@ def main():
         ok &= informe(str(ruta.relative_to(RAIZ)), errores(esquema_ret, r))
         if r["umbral"] > len(r["emisores"]):
             falla(f"{ruta.name}: umbral ({r['umbral']}) mayor que el número de emisores ({len(r['emisores'])})")
+        claves = [em["clave"] for em in r["emisores"]]
+        if len(set(claves)) != len(claves):
+            falla(f"{ruta.name}: un moderador aparece más de una vez en 'emisores'")
         validas = 0
-        for em in r["emisores"]:
-            reconocido = any(en["clave"] == em["clave"] and en["rol"] == "moderador" for l in reconocimientos for en in l["entradas"])
-            if reconocido and nucleo.firma_valida(r, em["clave"], em["firma"], excluir="emisores"):
+        for clave in set(claves):
+            em = next(e for e in r["emisores"] if e["clave"] == clave)
+            if confianza.moderador_reconocido(clave, reconocimientos, fecha(r["fecha"])) \
+                    and nucleo.firma_valida(r, clave, em["firma"], excluir="emisores"):
                 validas += 1
         if validas < r["umbral"]:
             falla(f"{ruta.name}: solo {validas} firmas válidas de moderadores reconocidos; el umbral es {r['umbral']}")
         if r["objetivo_sha256"] not in evidencias:
             falla(f"{ruta.name}: objetivo_sha256 no es el id de ninguna evidencia de examples/")
+        elif "imagen_sha256" in r and r["imagen_sha256"] != evidencias[r["objetivo_sha256"]][0]["imagen"]["hash_sha256"]:
+            falla(f"{ruta.name}: imagen_sha256 no coincide con la imagen de la evidencia objetivo")
 
     # Registros auxiliares: perfil, extracción, denuncia y revisión de privacidad
     def cargar_tipo(prefijo, esquema):
@@ -274,19 +316,23 @@ def main():
 
     revisiones = [r for _, r in registros["revision"]]
     esperado = {"otro": "publicable", "carta.restaurante": "bloqueada"}
-    for ev, _ in evidencias.values():
+    ahora_ref = datetime(2027, 1, 25, tzinfo=timezone.utc)
+    for ev, mod in evidencias.values():
         if ev["tipo"] in esperado:
-            est = privacidad.estado_revision(ev, revisiones)
+            est = privacidad.estado_revision(ev, mod, revisiones, ahora_ref)
             if est != esperado[ev["tipo"]]:
                 falla(f"revisión de privacidad de {ev['tipo']}: se esperaba {esperado[ev['tipo']]} y salió {est}")
             else:
                 print(f"OK    revisión de privacidad de {ev['tipo']}: {est}")
 
-    ids_denuncia = {id_registro(r) for _, r in registros["denuncia"]}
+    denuncias = {id_registro(r): r for _, r in registros["denuncia"]}
     for ruta in sorted((RAIZ / "examples").glob("retirada-*.json")):
-        for dsha in cargar(ruta).get("denuncias_sha256", []):
-            if dsha not in ids_denuncia:
+        ret = cargar(ruta)
+        for dsha in ret.get("denuncias_sha256", []):
+            if dsha not in denuncias:
                 falla(f"{ruta.name}: denuncias_sha256 apunta a una denuncia que no está en examples/")
+            elif denuncias[dsha]["objetivo_sha256"] != ret["objetivo_sha256"]:
+                falla(f"{ruta.name}: una denuncia citada se refiere a otra evidencia")
 
     # Confianza: el algoritmo de referencia debe producir una salida válida y coherente
     esquema_conf = cargar(RAIZ / "schemas/confianza.schema.json")
@@ -297,6 +343,8 @@ def main():
     for ev_id, (ev, m) in evidencias.items():
         salida = confianza.calcular(ev, verifs, ests, por_id, reconocimientos, m, ahora)
         ok &= informe(f"confianza de {ev['esquema_ref']} ({ev_id[:8]})", errores(esquema_conf, salida))
+        if salida["desglose"]["ignoradas"]:
+            falla(f"confianza de {ev['esquema_ref']} ({ev_id[:8]}): {salida['desglose']['ignoradas']} verificaciones de examples/ ignoradas por el algoritmo (firma, autoverificación, fuente no reconocida, corroboración no válida...)")
         if ev["tipo"] == "urbano.desperfecto" and ev["autor"] == nucleo.pub_ejemplo("autor-desperfecto"):
             d = salida["desglose"]
             if d["corroboraciones_independientes"] != 1 or d["oficiales_confirman"] != 1 or salida["estado_vigente"] != "resuelto":

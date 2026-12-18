@@ -19,11 +19,20 @@
 6. **Contenido grave** (menores, desnudez, ilegal): nunca por la comunidad; rechazo o moderadores de confianza.
 7. **Denuncia** en cada evidencia (`denuncia.schema.json`: cualquiera puede denunciar, con clave desechable; sin datos de contacto en el registro público), plazo de respuesta corto y decisión motivada (campos `notas` y `denuncias_sha256` de la retirada).
 8. **Retirada** por tombstone multifirma; los nodos la respetan y bloquean el hash.
-9. **Ubicación:** publicar solo posición redondeada (~100 m). La exacta, si existe, es privada y caduca.
+9. **Ubicación:** publicar solo posición redondeada (~100 m por defecto). Un módulo puede afinarla (p. ej. 5 m en `urbano.desperfecto`) solo si ubica un objeto en espacio público. La exacta, si existe, es privada y caduca.
 10. **Usuario:** seudónimo y clave pública; mínimo de datos; versión de términos aceptados (`perfil.schema.json`: sin correo, nombre real ni ubicación).
 10b. **Sensores:** los módulos de medición guardan la magnitud, nunca la señal en bruto (p. ej. audio de un sonómetro).
 11. **Retención:** plazos fijos y borrado automático de datos privados.
 12. **Derechos:** canal de acceso y supresión para el autor y para terceros fotografiados.
+
+## Riesgos de diseño abiertos (revisión 0.2)
+
+- **Seguimiento por clave persistente:** la misma clave de autor con ubicación fina y hora exacta permite reconstruir los desplazamientos de una persona; con ubicación a 100 m y horas repetidas se puede inferir su domicilio. Mitigaciones por diseñar: rotar la clave por evidencia o por sesión, redondear la hora y no publicar `orientacion_camara_grados` ni `dispositivo` salvo necesidad.
+- **Huella del dispositivo:** `captura.firma_dispositivo` y campos libres como `dispositivo` pueden ser identificadores únicos en un registro público.
+- **Denuncias públicas e inmutables:** sin límite ni autenticación, pueden ser spam o citar los datos que denuncian. Por eso `explicacion` pide no repetirlos y se limita a 1000 caracteres; el contacto y la respuesta van por el canal del nodo, no por el registro.
+- **Perfiles:** no hay unicidad de seudónimos (suplantación posible) y publicar uno más reciente no borra el anterior en una red de solo añadir.
+- **Retiradas:** una retirada por `datos_personales` publica que esa imagen los contenía. El nodo debe borrar además el registro de evidencia y la imagen, no solo bloquear el hash.
+- **Privacidad efectiva:** el riesgo que se aplica es el mayor entre el declarado, el `riesgo_base` del módulo y «medio» si hay PII detectada (`tools/privacidad.py`). El autor no puede rebajarlo.
 
 ## Documentación obligatoria antes del lanzamiento
 

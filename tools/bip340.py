@@ -52,6 +52,8 @@ def _lift_x(x):
 
 
 def clave_publica(sk: bytes) -> bytes:
+    if len(sk) != 32:
+        raise ValueError("la clave secreta debe tener 32 bytes")
     d = int.from_bytes(sk, "big")
     if not 1 <= d < N:
         raise ValueError("clave secreta fuera de rango")
@@ -59,6 +61,8 @@ def clave_publica(sk: bytes) -> bytes:
 
 
 def firmar(msg: bytes, sk: bytes, aux: bytes = bytes(32)) -> bytes:
+    if len(sk) != 32 or len(aux) != 32:
+        raise ValueError("clave secreta y aux deben tener 32 bytes")
     d0 = int.from_bytes(sk, "big")
     if not 1 <= d0 < N:
         raise ValueError("clave secreta fuera de rango")
@@ -95,7 +99,23 @@ def autotest() -> bool:
     pub = bytes.fromhex("F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9")
     sig = bytes.fromhex("E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA8215"
                         "25F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0")
-    return clave_publica(sk) == pub and firmar(bytes(32), sk) == sig and verificar(bytes(32), pub, sig)
+    if not (clave_publica(sk) == pub and firmar(bytes(32), sk) == sig and verificar(bytes(32), pub, sig)):
+        return False
+    # Rechazos obligatorios (construidos a partir del vector 0)
+    r, s = sig[:32], sig[32:]
+    malos = [
+        sig[:-1],                                              # longitud 63
+        sig + b"\x00",                                         # longitud 65
+        bytes(32) + s,                                         # r = 0
+        P.to_bytes(32, "big") + s,                             # r >= p
+        r + N.to_bytes(32, "big"),                             # s >= n
+        bytes([sig[0] ^ 1]) + sig[1:],                         # un bit alterado
+    ]
+    if any(verificar(bytes(32), pub, m) for m in malos):
+        return False
+    if verificar(bytes(32), bytes(32), sig) or verificar(b"\x01" * 32, pub, sig):  # x=0 y otro mensaje
+        return False
+    return True
 
 
 if __name__ == "__main__":

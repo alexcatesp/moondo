@@ -76,7 +76,8 @@
         },
         "nombre": {
           "type": "string",
-          "maxLength": 200
+          "maxLength": 200,
+          "description": "Nombre legible del lugar. No debe identificar un domicilio ni a una persona."
         }
       }
     },
@@ -226,6 +227,10 @@
         },
         "incertidumbre": {
           "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          },
           "description": "Para datos medidos: campo de 'datos' -> incertidumbre expandida, en la unidad de ese campo. Debe cubrir campos declarados en 'medicion' del módulo."
         },
         "calibracion_id": {

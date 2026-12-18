@@ -37,7 +37,8 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 
 - **`id` del registro:** SHA-256 del JSON canónico (RFC 8785) del registro sin el campo `firma`. No se almacena. Verificaciones, estados y retiradas lo referencian como `evidencia_sha256` / `objetivo_sha256`. El hash de la imagen (`imagen.hash_sha256`) es otra cosa: identifica el blob.
 - **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Se firma el `id` (32 bytes). Las retiradas firman el `id` del registro sin `emisores`. `tools/bip340.py` es una implementación de referencia, comprobada con el vector 0 del BIP-340, solo para ejemplos.
-- **Números en el JSON canónico:** los enteros se escriben sin `.0` (como RFC 8785). `tools/nucleo.py` es una aproximación válida para enteros y decimales ordinarios; con notación exponencial o números extremos otro cliente podría calcular otro `id`. Se evitan en los módulos hasta tener vectores de prueba entre lenguajes.
+- **JSON canónico:** claves ordenadas por unidades UTF-16, enteros sin `.0` (como RFC 8785). `tools/nucleo.py` **rechaza** lo que un cliente conforme escribiría distinto: enteros fuera de ±2^53, decimales exponenciales (|x| < 1e-6 o ≥ 1e21), NaN/infinitos, sustitutos UTF-16 aislados y claves JSON duplicadas. Sigue pendiente publicar vectores de prueba compartidos entre lenguajes.
+- **Hex canónico:** claves y firmas se aceptan solo en minúsculas y con la longitud exacta (64 y 128).
 - **Estado vigente:** el de `fecha` más reciente con firma válida, oficial o ciudadano; empate, gana `oficial`. El estado debe estar en el vocabulario `estados` del módulo de la evidencia.
 - **Vigencia:** `valido_hasta` no puede superar `fecha_observacion + caducidad_dias` del módulo; si falta, rige ese máximo.
 - **Ubicación:** `ubicacion.precision_m` no puede ser menor que `precision_ubicacion_m` del módulo (100 m por defecto). Es el redondeo publicado, no la precisión del GPS.
