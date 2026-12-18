@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b3d6b">
+  <title>Moondo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <header>
+    <h1>Moondo</h1>
+    <nav aria-label="Secciones">
+      <button type="button" data-ir="explorar" aria-current="true">Explorar</button>
+      <button type="button" data-ir="capturar" aria-current="false">Capturar</button>
+      <button type="button" data-ir="ajustes" aria-current="false">Ajustes</button>
+    </nav>
+  </header>
+  <div id="avisos" aria-live="polite"></div>
+  <main>
+    <section id="explorar">
+      <div class="barra">
+        <label for="filtro">Tipo</label>
+        <select id="filtro"><option value="">Todos</option></select>
+        <button type="button" id="refrescar" class="secundario">Actualizar</button>
+      </div>
+      <p id="estado-lista" class="meta"></p>
+      <div id="lista"></div>
+    </section>
+
+    <section id="capturar" hidden>
+      <h2>Nueva evidencia</h2>
+      <div class="campo">
+        <label for="modulo">1. ¿Qué vas a documentar?</label>
+        <select id="modulo"><option value="" selected disabled>Elige…</option></select>
+      </div>
+      <ol id="pasos" class="pasos"></ol>
+
+      <div id="paso-foto" hidden>
+        <div class="campo">
+          <label for="foto">2. Foto (se anonimiza en tu móvil; el original no sale de él)</label>
+          <input id="foto" type="file" accept="image/*" capture="environment">
+        </div>
+        <p id="estado-foto" class="meta" role="status"></p>
+        <div id="editor" hidden>
+          <div class="herramientas" role="group" aria-label="Tapar a mano">
+            <button type="button" class="secundario" data-herr="cara" aria-pressed="false">Tapar cara</button>
+            <button type="button" class="secundario" data-herr="matricula" aria-pressed="true">Tapar matrícula</button>
+            <button type="button" class="secundario" data-herr="texto" aria-pressed="false">Tapar texto/cartel</button>
+            <button type="button" class="secundario" id="deshacer">Deshacer</button>
+          </div>
+          <p class="meta">Arrastra sobre la imagen para tapar una zona.</p>
+          <canvas id="lienzo" aria-label="Vista previa de la imagen ya anonimizada"></canvas>
+        </div>
+
+        <h3>3. Dónde</h3>
+        <button type="button" id="usar-gps">Usar mi ubicación</button>
+        <span id="estado-gps" class="meta"></span>
+        <div class="dos">
+          <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="decimal"></div>
+          <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="decimal"></div>
+        </div>
+        <p class="meta" id="precision"></p>
+        <p class="meta" id="publicada"></p>
+
+        <h3>4. Datos</h3>
+        <div class="campo"><label for="fecha-obs">Cuándo lo viste</label><input id="fecha-obs" type="datetime-local"></div>
+        <div id="datos"></div>
+        <div class="campo"><label for="etiquetas">Etiquetas (separadas por comas)</label><input id="etiquetas" maxlength="200"></div>
+
+        <div class="campo check">
+          <input id="confirmo" type="checkbox">
+          <label for="confirmo">He revisado la imagen: no aparecen menores, documentos ni interiores privados, y he tapado lo que identifica a alguien.</label>
+        </div>
+        <button type="button" id="publicar">Publicar</button>
+        <div id="resultado" role="status"></div>
+      </div>
+    </section>
+
+    <section id="ajustes" hidden>
+      <h2>Ajustes</h2>
+      <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="3"></textarea></div>
+      <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="3"></textarea></div>
+      <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
+        <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
+      <button type="button" id="guardar-ajustes">Guardar</button>
+      <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
+
+      <h3>Tu identidad</h3>
+      <p>Clave pública: <span id="pub" class="mono"></span></p>
+      <p class="meta">La clave secreta se guarda solo en este navegador. Si la pierdes, pierdes la autoría de lo que publicaste. En este MVP no está cifrada.</p>
+      <div class="acciones">
+        <button type="button" class="secundario" id="exportar-clave">Mostrar clave secreta</button>
+        <button type="button" class="secundario" id="importar-clave">Importar clave</button>
+        <button type="button" class="secundario" id="nueva-clave">Nueva identidad</button>
+      </div>
+      <div class="campo"><label for="clave-visible">Clave secreta (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
+    </section>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

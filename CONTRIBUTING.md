@@ -13,6 +13,7 @@ El proyecto está en **borrador de especificación** (sin implementación). Las 
 pip install jsonschema
 python3 tools/validar.py
 python3 tools/test_referencia.py
+node --test "app/test/*.test.mjs"
 ```
 
 Debe terminar sin errores.

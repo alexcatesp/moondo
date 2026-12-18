@@ -1,0 +1,19 @@
+// Service worker mínimo: guarda el cascarón de la app y los recursos propios para uso sin conexión.
+// No intercepta peticiones a relays ni a servidores de imágenes (otros orígenes).
+const VERSION = 'moondo-mvp-1';
+const CASCARON = ['./', './index.html', './css/estilo.css', './js/app.js', './js/nucleo.js', './js/esquema.js', './js/nostr.js', './js/imagen.js', './js/formulario.js', './vendor/noble.js', './data/indice.json', './manifest.webmanifest', './icono.svg'];
+
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CASCARON)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  e.respondWith(
+    fetch(e.request).then((r) => {
+      if (r.ok) { const copia = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copia)); }
+      return r;
+    }).catch(() => caches.match(e.request)),
+  );
+});

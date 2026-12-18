@@ -1,0 +1,130 @@
+{
+  "id": "ambiente.ruido",
+  "version": 1,
+  "titulo": "Nivel de ruido ambiental",
+  "descripcion": "Nivel sonoro continuo equivalente medido en un lugar y momento, con su incertidumbre y calibración. Solo se guarda la magnitud: nunca audio, para no recoger conversaciones.",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "leq_db",
+      "ponderacion",
+      "duracion_s"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "leq_db": {
+        "type": "number",
+        "description": "Nivel sonoro continuo equivalente, en dB.",
+        "title": "Nivel sonoro (dB)"
+      },
+      "ponderacion": {
+        "enum": [
+          "A",
+          "C"
+        ],
+        "description": "dB(A) para ruido ambiental general; dB(C) para bajas frecuencias.",
+        "title": "Ponderación"
+      },
+      "duracion_s": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Duración de la medición, en segundos.",
+        "title": "Duración (s)"
+      },
+      "fuente_dominante": {
+        "enum": [
+          "trafico",
+          "obras",
+          "ocio",
+          "industria",
+          "naturaleza",
+          "otra"
+        ],
+        "title": "Fuente dominante"
+      },
+      "dispositivo": {
+        "type": "string",
+        "maxLength": 100,
+        "description": "Modelo del móvil o sonómetro.",
+        "title": "Dispositivo"
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "leq_db": 68.4,
+      "ponderacion": "A",
+      "duracion_s": 120,
+      "fuente_dominante": "trafico",
+      "dispositivo": "Móvil de ejemplo"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Sitúate en el punto a medir, sin tapar el micrófono",
+      "Mide al menos 60 s y sin hablar cerca del dispositivo",
+      "Fotografía el lugar o la pantalla de la medición, sin que salgan personas"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "microfono",
+      "gps"
+    ],
+    "formato_original": "imagen_normal"
+  },
+  "extraccion": {
+    "metodo_por_defecto": "medicion",
+    "instrucciones": "El valor viene del sensor, no de la imagen. La app no guarda ni envía audio; solo el nivel calculado."
+  },
+  "medicion": {
+    "magnitudes": [
+      {
+        "campo": "leq_db",
+        "unidad": "dB",
+        "rango_valido": [
+          20,
+          140
+        ]
+      }
+    ],
+    "requiere_calibracion": true
+  },
+  "reglas_coherencia": [
+    {
+      "id": "duracion_minima",
+      "descripcion": "La medición debe durar al menos 60 s para ser representativa.",
+      "expresion": {
+        ">=": [
+          {
+            "var": "duracion_s"
+          },
+          60
+        ]
+      },
+      "severidad": "aviso"
+    }
+  ],
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [
+      "primer_plano_persona",
+      "menor",
+      "interior_privado"
+    ]
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "coherencia_geo_temporal",
+      "corroboracion_independiente"
+    ],
+    "corroboraciones_minimas": 2
+  },
+  "caducidad_dias": 180,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

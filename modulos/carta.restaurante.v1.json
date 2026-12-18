@@ -14,7 +14,8 @@
     "properties": {
       "moneda": {
         "type": "string",
-        "pattern": "^[A-Z]{3}$"
+        "pattern": "^[A-Z]{3}$",
+        "title": "Moneda (código, p. ej. EUR)"
       },
       "items": {
         "type": "array",
@@ -28,17 +29,21 @@
           "additionalProperties": false,
           "properties": {
             "nombre": {
-              "type": "string"
+              "type": "string",
+              "title": "Nombre"
             },
             "categoria": {
-              "type": "string"
+              "type": "string",
+              "title": "Categoría"
             },
             "precio": {
               "type": "number",
-              "minimum": 0
+              "minimum": 0,
+              "title": "Precio"
             }
           }
-        }
+        },
+        "title": "Productos"
       }
     }
   },

@@ -23,26 +23,31 @@
           "arbol",
           "residuos",
           "otro"
-        ]
+        ],
+        "title": "Categoría"
       },
       "gravedad": {
         "enum": [
           "leve",
           "moderada",
           "peligrosa"
-        ]
+        ],
+        "title": "Gravedad"
       },
       "descripcion": {
         "type": "string",
-        "maxLength": 500
+        "maxLength": 500,
+        "title": "Descripción"
       },
       "orientacion_camara_grados": {
         "type": "number",
         "minimum": 0,
-        "maximum": 360
+        "maximum": 360,
+        "title": "Orientación de la cámara (grados)"
       },
       "afecta_accesibilidad": {
-        "type": "boolean"
+        "type": "boolean",
+        "title": "Afecta a la accesibilidad"
       }
     }
   },

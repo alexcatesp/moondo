@@ -120,6 +120,17 @@ def main():
         sys.exit("FALLA tools/bip340.py: no pasa el vector de prueba de BIP-340")
     print("OK    tools/bip340.py (vector de prueba BIP-340)")
 
+    # La PWA lleva copia de módulos y esquemas (app/data): debe estar sincronizada
+    import sincronizar_app
+    sys.argv_original = sys.argv
+    sys.argv = [sys.argv[0], "--check"]
+    try:
+        sincronizar_app.main()
+    except SystemExit as e:
+        if e.code:
+            falla("app/data desincronizado: ejecuta python3 tools/sincronizar_app.py")
+    sys.argv = sys.argv_original
+
     # Todos los esquemas: válidos y con $id único
     ids_esquema = {}
     for ruta in sorted((RAIZ / "schemas").glob("*.schema.json")):

@@ -1,0 +1,28 @@
+{
+  "modulos": [
+    {
+      "id": "ambiente.ruido",
+      "version": 1,
+      "titulo": "Nivel de ruido ambiental",
+      "archivo": "ambiente.ruido.v1.json"
+    },
+    {
+      "id": "carta.restaurante",
+      "version": 1,
+      "titulo": "Carta o lista de precios de un establecimiento",
+      "archivo": "carta.restaurante.v1.json"
+    },
+    {
+      "id": "otro",
+      "version": 1,
+      "titulo": "Evidencia genérica sin módulo",
+      "archivo": "otro.v1.json"
+    },
+    {
+      "id": "urbano.desperfecto",
+      "version": 1,
+      "titulo": "Desperfecto en la vía pública",
+      "archivo": "urbano.desperfecto.v1.json"
+    }
+  ]
+}

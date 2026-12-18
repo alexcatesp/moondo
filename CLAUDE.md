@@ -13,6 +13,11 @@ Moondo: borrador 0.2 de una especificación (sin implementación): red abierta d
 - Registros del núcleo: evidencia, verificacion (veracidad), revision (privacidad), estado, retirada, denuncia, extraccion, perfil, reconocimiento. `confianza` es salida del consumidor, no un registro.
 - Módulos de medición declaran `medicion` (magnitudes, rango, calibración); el validador lo exige a sus evidencias.
 
+- `app/`: PWA del MVP (JS sin compilar). `app/data/` es una copia de módulos y esquemas: tras tocarlos, `python tools/sincronizar_app.py` (el validador lo comprueba). `app/vendor/`: noble (bundle de esbuild) y MediaPipe; no editar a mano. Pruebas: `node --test "app/test/*.test.mjs"` (interoperabilidad con los ejemplos firmados en Python y transporte contra `tools/dev_servidor.py`).
+- `tools/dev_servidor.py`: app + relay Nostr + Blossom locales (solo desarrollo). `docs/NOSTR.md`: kinds provisionales 7771/7772.
+- La app y Python deben dar el MISMO `id` y firma; cambiar la canonización exige cambiarla en `tools/nucleo.py` y `app/js/nucleo.js`.
+- La app pinta texto remoto solo con `textContent` (nunca `innerHTML`).
+
 ## Reglas del diseño
 - `id` de registro = SHA-256 del JSON canónico sin `firma` (no se almacena). Verificación/estado/retirada apuntan al `id`, no a la imagen.
 - Firmas: Schnorr BIP-340 secp256k1; claves x-only en hex.

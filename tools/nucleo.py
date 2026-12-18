@@ -27,6 +27,8 @@ def _normalizar(obj):
     if isinstance(obj, float):
         if obj != obj or obj in (float("inf"), float("-inf")):
             raise ValueError("NaN e infinitos no son JSON válido")
+        if obj == int(obj) and abs(obj) > MAX_ENTERO_SEGURO:
+            raise ValueError(f"valor entero fuera de ±2^53, no canonizable: {obj!r}")  # JS no distingue 1e21 de un entero
         return obj
     if isinstance(obj, str):
         try:
