@@ -2,22 +2,25 @@
 // Todo ocurre en el navegador: el original no se sube nunca.
 
 const LADO_MAX = 1280;
-const PRIMER_PLANO = 0.06; // cara con más de este % del área => se rechaza la foto
+const PRIMER_PLANO = 0.04; // cara con más de este % del área => se rechaza la foto
 export const DETECTOR_VERSION = 'mediapipe-blaze-face-short-range-1.5.0+manual';
+export const DETECTOR_MANUAL = 'manual';
 
-let detector = null;
+let detectorPromesa = null;
 
-async function cargarDetector() {
-  if (detector) return detector;
-  const { FilesetResolver, FaceDetector } = await import('../vendor/mediapipe/vision_bundle.mjs');
-  const base = new URL('../vendor/mediapipe/', import.meta.url).href;
-  const fileset = await FilesetResolver.forVisionTasks(base + 'wasm');
-  detector = await FaceDetector.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: base + 'blaze_face_short_range.tflite', delegate: 'CPU' },
-    runningMode: 'IMAGE',
-    minDetectionConfidence: 0.4,
-  });
-  return detector;
+function cargarDetector() {
+  // Una sola carga aunque haya varias fotos seguidas; si falla, se podrá reintentar.
+  detectorPromesa ||= (async () => {
+    const { FilesetResolver, FaceDetector } = await import('../vendor/mediapipe/vision_bundle.mjs');
+    const base = new URL('../vendor/mediapipe/', import.meta.url).href;
+    const fileset = await FilesetResolver.forVisionTasks(base + 'wasm');
+    return FaceDetector.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: base + 'blaze_face_short_range.tflite', delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      minDetectionConfidence: 0.3,
+    });
+  })().catch((e) => { detectorPromesa = null; throw e; });
+  return detectorPromesa;
 }
 
 /** Carga el archivo, reduce y re-codifica (esto elimina EXIF y GPS). */

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { canonico, idRegistro, firmaValida, firmarRegistro, nuevaClave, redondearUbicacion, riesgoEfectivo } from '../js/nucleo.js';
+import { canonico, idRegistro, firmaValida, firmarRegistro, nuevaClave, redondearUbicacion, riesgoEfectivo, fechaReal } from '../js/nucleo.js';
 import { validar } from '../js/esquema.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -75,4 +75,23 @@ test('redondeo de ubicación y riesgo efectivo', () => {
   assert.equal(riesgoEfectivo('bajo', 'bajo', { caras: 1 }), 'medio');
   assert.equal(riesgoEfectivo('bajo', 'medio', {}), 'medio');
   assert.equal(riesgoEfectivo('alto', 'bajo', {}), 'alto');
+});
+
+test('__proto__ es una clave más: cambia el id y no se cuela en la validación', () => {
+  const con = JSON.parse('{"a":1,"__proto__":{"x":1}}');
+  assert.equal(canonico(con), '{"__proto__":{"x":1},"a":1}');
+  assert.notEqual(idRegistro(con), idRegistro({ a: 1 }));
+  const ev = leer('schemas/evidencia.schema.json');
+  const r = leer('examples/evidencia-carta.json');
+  const hostil = JSON.parse(JSON.stringify(r).replace('{"version_nucleo"', '{"__proto__":{"y":1},"version_nucleo"'));
+  assert.ok(validar(ev, hostil).some((e) => e.includes('__proto__')), 'additionalProperties:false debe rechazarlo');
+});
+
+test('fechas: solo existentes, con segundo intercalar permitido', () => {
+  for (const ok of ['2026-12-19T00:00:00Z', '2024-02-29T10:00:00+01:00', '2016-12-31T23:59:60Z']) assert.ok(fechaReal(ok), ok);
+  for (const mal of ['2026-02-30T00:00:00Z', '2026-12-19T24:00:00Z', '2026-13-01T00:00:00Z', '2026-12-19', 'ayer', '2026-12-19T00:00:00+25:00']) assert.ok(!fechaReal(mal), mal);
+});
+
+test('el validador falla en cerrado con palabras clave no soportadas', () => {
+  assert.ok(validar({ oneOf: [{ type: 'string' }] }, 'x')[0].includes('oneOf'));
 });

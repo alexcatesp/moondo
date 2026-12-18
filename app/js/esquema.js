@@ -18,13 +18,20 @@ function resolver(raiz, ref) {
   return ref.slice(2).split('/').reduce((o, k) => o[k], raiz);
 }
 
-const FECHA_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+import { fechaReal } from './nucleo.js';
+
+// Palabras clave que este mini validador NO implementa: si un esquema las usa, se falla en cerrado.
+const NO_SOPORTADAS = ['oneOf', 'anyOf', 'not', 'patternProperties', 'propertyNames', 'exclusiveMinimum', 'exclusiveMaximum',
+  'multipleOf', 'dependentRequired', 'dependentSchemas', 'contains', 'minContains', 'maxContains', 'prefixItems', 'unevaluatedProperties',
+  'unevaluatedItems', 'minProperties', 'maxProperties', '$dynamicRef'];
 
 export function validar(esquema, valor, raiz = esquema, ruta = '') {
   const e = [];
   const en = ruta || '(raíz)';
   if (esquema === true) return e;
   if (esquema === false) return [`${en}: no permitido`];
+  const rara = NO_SOPORTADAS.find((k) => k in esquema);
+  if (rara) return [`${en}: el esquema usa '${rara}', que este validador no soporta`];
   if (esquema.$ref) return validar(resolver(raiz, esquema.$ref), valor, raiz, ruta);
 
   if (esquema.type) {
@@ -38,7 +45,7 @@ export function validar(esquema, valor, raiz = esquema, ruta = '') {
     if (esquema.minLength != null && [...valor].length < esquema.minLength) e.push(`${en}: demasiado corto`);
     if (esquema.maxLength != null && [...valor].length > esquema.maxLength) e.push(`${en}: máximo ${esquema.maxLength} caracteres`);
     if (esquema.pattern && !new RegExp(esquema.pattern).test(valor)) e.push(`${en}: formato inválido`);
-    if (esquema.format === 'date-time' && (!FECHA_HORA.test(valor) || Number.isNaN(Date.parse(valor)))) e.push(`${en}: fecha y hora inválidas`);
+    if (esquema.format === 'date-time' && !fechaReal(valor)) e.push(`${en}: fecha y hora inválidas`);
     if (esquema.format === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(valor)) e.push(`${en}: fecha inválida`);
     if (esquema.format === 'uri' && !/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(valor)) e.push(`${en}: URI inválida`);
   }
@@ -54,10 +61,10 @@ export function validar(esquema, valor, raiz = esquema, ruta = '') {
   }
   if (valor !== null && typeof valor === 'object' && !Array.isArray(valor)) {
     const props = esquema.properties || {};
-    for (const r of esquema.required || []) if (!(r in valor)) e.push(`${ruta ? ruta + '.' : ''}${r}: obligatorio`);
+    for (const r of esquema.required || []) if (!Object.hasOwn(valor, r)) e.push(`${ruta ? ruta + '.' : ''}${r}: obligatorio`);
     for (const k of Object.keys(valor)) {
       const sub = ruta ? `${ruta}.${k}` : k;
-      if (k in props) e.push(...validar(props[k], valor[k], raiz, sub));
+      if (Object.hasOwn(props, k)) e.push(...validar(props[k], valor[k], raiz, sub));
       else if (esquema.additionalProperties === false) e.push(`${sub}: campo no permitido`);
       else if (typeof esquema.additionalProperties === 'object') e.push(...validar(esquema.additionalProperties, valor[k], raiz, sub));
     }

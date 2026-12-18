@@ -21,14 +21,14 @@ Red abierta y distribuida de **evidencias gráficas verificables**, consumible p
 ## Probar el MVP (PWA)
 
 ```
-pip install websockets jsonschema
+pip install websockets jsonschema   # websockets también para las pruebas de Node
 python3 tools/dev_servidor.py      # app en http://localhost:8080, relay :7777, Blossom :7778
 ```
 
 Abre `http://localhost:8080`, ve a **Capturar**, elige un tipo, sube una foto, tapa lo que haga falta, rellena los datos y publica; después míralo en **Explorar** (otra identidad puede confirmarlo). Todo queda en tu máquina. La app guarda tu clave en el navegador (sin cifrar en el MVP).
 
-- **Anonimización:** caras detectadas con MediaPipe BlazeFace (en el navegador, vendorizado en `app/vendor/`) y tapadas con mosaico; **matrículas, carteles y nombres se tapan a mano** (no hay detector de matrículas en el MVP). Una cara en primer plano bloquea la publicación.
-- **Desde el móvil:** la cámara y el GPS exigen HTTPS (salvo `localhost`); sin GPS se escriben las coordenadas a mano. Para una demo real hay que alojar `app/` por HTTPS y apuntar Ajustes a un relay `wss://` y un servidor Blossom accesibles. Publicar en servidores públicos es irreversible: la app lo avisa.
+- **Anonimización:** caras detectadas con MediaPipe BlazeFace (en el navegador, vendorizado en `app/vendor/`) y tapadas con mosaico; **matrículas, carteles y nombres se tapan a mano** (no hay detector de matrículas en el MVP). Una cara en primer plano bloquea la publicación y no se puede publicar mientras el detector aún corre. **No hay garantía:** el detector no ve caras pequeñas, de perfil, parciales ni tapadas, ni personas sin cara visible; el original no sale del móvil, pero una cara no detectada y no tapada a mano sí saldría en la imagen publicada. Si el detector no carga, el registro declara `detector_version: manual` y no declara difuminado automático.
+- **Desde el móvil:** la cámara y el GPS exigen HTTPS (salvo `localhost`); sin GPS se escriben las coordenadas a mano. Para una demo real hay que alojar `app/` por HTTPS y apuntar Ajustes a un relay `wss://` y un servidor Blossom accesibles (el servidor de desarrollo solo escucha en `127.0.0.1`: para el móvil hace falta un túnel HTTPS). Publicar en servidores públicos es irreversible: la app lo avisa. La app solo descarga imágenes de los servidores de tus Ajustes (no de los `mirrors` de un registro ajeno) y aplica una CSP.
 - Detalles del transporte en `docs/NOSTR.md`.
 
 ## Validar
@@ -47,9 +47,9 @@ Lee `CONTRIBUTING.md`. Lo más útil ahora: proponer módulos nuevos, revisar lo
 ## Próximos pasos
 
 1. Hecho en el borrador 0.2: `id` = SHA-256 del JSON canónico (RFC 8785), firma Schnorr BIP-340 y ejemplos firmados. Falta publicar vectores de prueba del canonizado en otros lenguajes.
-2. Asignar *kinds* de Nostr (propuesta de NIP) y prototipar con Blossom.
+2. Asignar *kinds* de Nostr definitivos (propuesta de NIP). Prototipo con Blossom hecho en el MVP (kinds provisionales).
 3. Definir el primer módulo real (planificado: `alan.farola`) y comprobar la generalidad con módulos muy distintos.
-4. Prototipo de filtro de privacidad en móvil.
+4. Detector de matrículas y mejores caras en el filtro de privacidad del móvil (el MVP ya detecta caras y deja matrículas a mano).
 5. Constituir la entidad titular (asociación o fundación) y revisar el marco legal.
 
 ## Licencias

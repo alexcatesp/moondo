@@ -28,11 +28,13 @@ Pendientes: estado, retirada, denuncia, revisión, extracción, perfil y reconoc
 
 ## Lo que hace y no hace el lector de la PWA
 
-- Muestra solo evidencias con firma del registro válida y esquema válido (núcleo y módulo). El resto va a «Descartadas».
+- Muestra solo evidencias con firma del registro válida, esquema válido (núcleo y módulo) y reglas de módulo (`tipo` = `esquema_ref`, `precision_m` no menor que la del módulo, `valido_hasta` dentro de la caducidad, riesgo declarado no menor que el efectivo). El resto va a «Descartadas». Un registro repetido (mismo `id`) se muestra una sola vez.
 - Las verificaciones cuentan si su firma y esquema son válidos, no son del autor y son de la clave que publica el evento; cada verificador cuenta con su última verificación.
-- **Aún no** aplica la confianza agregada completa, estados, retiradas ni reconocimiento de claves: eso está en `tools/confianza.py` pero no se ha portado a la app.
+- **Aún no** aplica la confianza agregada completa, estados, retiradas, reconocimiento de claves, `rechazar_si` del módulo ni `estado_revision` (revisión comunitaria de privacidad): eso está en `tools/` pero no se ha portado a la app.
+- Las verificaciones se piden con el filtro `#e` de las evidencias mostradas. Sin reputación, claves desechables pueden inflar «confirman»: el recuento es informativo, no una confianza.
+- Solo se descargan imágenes de los servidores de Ajustes (con tiempo límite, 5 MB máximo y solo webp/jpeg/png/avif), y se comprueba el hash. Los `mirrors` de un registro ajeno se ignoran para no filtrar tu IP.
 - Todo texto remoto se pinta como texto (nunca como HTML).
 
 ## Servidor de desarrollo
 
-`python3 tools/dev_servidor.py` levanta la app (8080), un relay mínimo (7777) y un servidor Blossom (7778) **solo en tu máquina**. No es un nodo de producción: sin límites ni moderación.
+`python3 tools/dev_servidor.py` levanta la app (8080), un relay mínimo (7777) y un servidor Blossom (7778) **solo en tu máquina** (`127.0.0.1`). No es un nodo de producción: sin moderación. Valida la estructura de los eventos, el tamaño (256 KB por evento, 5 MB por imagen), la caducidad (`expiration`) de la autorización de Blossom y solo acepta webp/jpeg/png/avif.

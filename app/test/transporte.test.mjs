@@ -9,12 +9,15 @@ import { crearEvento, publicarEn, consultarEn, subirBlob, descargarBlob, KIND } 
 import { nuevaClave, firmarRegistro, firmaValida, sha256Hex } from '../js/nucleo.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const P = { app: 18080, relay: 17777, blossom: 17778 };
-const RELAY = `ws://127.0.0.1:${P.relay}`;
-const BLOSSOM = `http://127.0.0.1:${P.blossom}`;
+import net from 'node:net';
+const libre = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
+let P, RELAY, BLOSSOM;
 let srv;
 
 before(async () => {
+  P = { app: await libre(), relay: await libre(), blossom: await libre() };
+  RELAY = `ws://127.0.0.1:${P.relay}`;
+  BLOSSOM = `http://127.0.0.1:${P.blossom}`;
   srv = spawn(process.env.PYTHON || 'python', [join(RAIZ, 'tools/dev_servidor.py'), '--puerto-app', P.app, '--puerto-relay', P.relay, '--puerto-blossom', P.blossom], { stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((res, rej) => {
     const t = setTimeout(() => rej(new Error('el servidor no arrancó')), 15000);
@@ -80,4 +83,35 @@ test('relay: un evento duplicado no se repite en las consultas', async () => {
   await publicarEn(RELAY, ev);
   const res = await consultarEn(RELAY, { ids: [ev.id] });
   assert.equal(res.length, 1);
+});
+
+test('relay: un evento con created_at no entero se rechaza y no rompe las consultas de los demás', async () => {
+  const { sk, pub } = nuevaClave();
+  const ev = crearEvento({ kind: KIND.evidencia, content: '{}', tags: [], skHex: sk });
+  // Se rehace el evento con created_at como cadena, recalculando id y firma, como haría un atacante.
+  const malo = { pubkey: pub, created_at: '1700000000', kind: KIND.evidencia, tags: [], content: '{}' };
+  const { sha256, bytesToHex, schnorr, hexToBytes } = await import('../vendor/noble.js');
+  malo.id = bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([0, malo.pubkey, malo.created_at, malo.kind, malo.tags, malo.content]))));
+  malo.sig = bytesToHex(schnorr.sign(hexToBytes(malo.id), hexToBytes(sk)));
+  const r = await publicarEn(RELAY, malo);
+  assert.equal(r.ok, false);
+  assert.match(r.mensaje, /mal formado/);
+  assert.ok(Array.isArray(await consultarEn(RELAY, { kinds: [KIND.evidencia] })));
+  assert.equal(ev.kind, KIND.evidencia);
+});
+
+test('blossom: autorización caducada y tipos peligrosos (SVG) se rechazan', async () => {
+  const { sk } = nuevaClave();
+  const cuerpo = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>');
+  const h = sha256Hex(cuerpo);
+  const put = (tags, tipo) => fetch(BLOSSOM + '/upload', { method: 'PUT', headers: { 'Content-Type': tipo, Authorization: 'Nostr ' + btoa(JSON.stringify(crearEvento({ kind: 24242, content: 'x', tags, skHex: sk }))) }, body: cuerpo });
+  assert.equal((await put([['t', 'upload'], ['x', h], ['expiration', '1000']], 'image/webp')).status, 401);
+  assert.equal((await put([['t', 'upload'], ['x', h]], 'image/svg+xml')).status, 415);
+});
+
+test('descargarBlob ignora servidores que sirven tipos no imagen', async () => {
+  const { sk } = nuevaClave();
+  const hash = await subirBlob(BLOSSOM, new Blob([new Uint8Array([7, 7, 7])], { type: 'image/png' }), sk);
+  const r = await descargarBlob([BLOSSOM], hash);
+  assert.ok(r && r.blob.type === 'image/png' && r.hashCoincide);
 });

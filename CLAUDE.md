@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Moondo: borrador 0.2 de una especificación (sin implementación): red abierta de evidencias gráficas verificables. Idioma: español.
+Moondo: borrador 0.2 de una especificación y MVP de la app web (`app/`): red abierta de evidencias gráficas verificables. Idioma: español.
 
 ## Estructura
 - `schemas/`: núcleo (`evidencia`, `verificacion`, `revision`, `estado`, `retirada`, `denuncia`, `extraccion`, `perfil`, `reconocimiento`), `confianza` (salida del consumidor) y `modulo`.

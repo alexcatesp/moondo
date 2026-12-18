@@ -124,16 +124,22 @@ export async function subirBlob(servidor, blob, skHex) {
   return hash;
 }
 
-/** Descarga un blob por hash de cualquiera de los servidores y comprueba el hash. */
+const MAX_IMAGEN = 5 * 1024 * 1024;
+
+/** Descarga un blob por hash de los servidores indicados y comprueba tamaño, tipo y hash. */
 export async function descargarBlob(servidores, hash) {
   for (const s of servidores) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 10000);
     try {
-      const r = await fetch(`${s.replace(/\/$/, '')}/${hash}`);
-      if (!r.ok) continue;
-      const blob = await r.blob();
-      const real = sha256Hex(new Uint8Array(await blob.arrayBuffer()));
-      return { blob, hashCoincide: real === hash, servidor: s };
-    } catch { /* siguiente */ }
+      const r = await fetch(`${s.replace(/\/$/, '')}/${hash}`, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!r.ok || Number(r.headers.get('Content-Length') || 0) > MAX_IMAGEN) continue;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (bytes.length > MAX_IMAGEN) continue;
+      const tipo = (r.headers.get('Content-Type') || '').split(';')[0].trim();
+      if (!/^image\/(webp|jpeg|png|avif)$/.test(tipo)) continue; // nada de SVG ni HTML
+      return { blob: new Blob([bytes], { type: tipo }), hashCoincide: sha256Hex(bytes) === hash, servidor: s };
+    } catch { /* siguiente */ } finally { clearTimeout(t); }
   }
   return null;
 }

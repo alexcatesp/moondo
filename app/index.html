@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b3d6b">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src * blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Moondo</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
@@ -59,8 +60,8 @@
         <button type="button" id="usar-gps">Usar mi ubicación</button>
         <span id="estado-gps" class="meta"></span>
         <div class="dos">
-          <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="decimal"></div>
-          <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="decimal"></div>
+          <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="text" autocomplete="off" placeholder="41,652345"></div>
+          <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="text" autocomplete="off" placeholder="-4,724567"></div>
         </div>
         <p class="meta" id="precision"></p>
         <p class="meta" id="publicada"></p>

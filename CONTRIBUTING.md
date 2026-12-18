@@ -1,6 +1,6 @@
 # Cómo contribuir
 
-El proyecto está en **borrador de especificación** (sin implementación). Las contribuciones más útiles ahora:
+El proyecto está en **borrador de especificación** con un MVP de app web (`app/`, ver README). Las contribuciones más útiles ahora:
 
 1. **Proponer un módulo** (una vertical nueva): lee `docs/MODULOS.md`, copia `modulos/_plantilla.v1.json` y abre un *pull request*. El validador comprueba tu módulo y sus ejemplos.
 2. **Revisar los esquemas del núcleo** (`schemas/`) y señalar huecos o ambigüedades.

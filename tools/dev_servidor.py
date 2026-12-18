@@ -12,8 +12,10 @@ import argparse
 import asyncio
 import hashlib
 import json
+import re
 import sys
 import threading
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,7 +31,9 @@ import bip340  # noqa: E402
 
 RAIZ = AQUI.parent
 MAX_BLOB = 5 * 1024 * 1024
+MIME_OK = {"image/webp", "image/jpeg", "image/png", "image/avif"}  # nada de SVG ni HTML
 EVENTOS = []          # lista de eventos aceptados
+IDS = set()           # ids ya aceptados (duplicados en O(1))
 BLOBS = {}            # sha256 -> (bytes, mime)
 DATOS = None          # Path o None
 
@@ -40,8 +44,31 @@ def id_evento(ev):
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+HEX64 = re.compile(r"^[a-f0-9]{64}$")
+HEX128 = re.compile(r"^[a-f0-9]{128}$")
+MAX_EVENTOS = 50000
+
+
+def estructura_valida(ev):
+    """Forma exacta de un evento NIP-01: tipos estrictos, para que un evento mal formado no
+    pueda romper las consultas de los demás."""
+    return (
+        isinstance(ev, dict)
+        and isinstance(ev.get("id"), str) and HEX64.match(ev["id"])
+        and isinstance(ev.get("pubkey"), str) and HEX64.match(ev["pubkey"])
+        and isinstance(ev.get("sig"), str) and HEX128.match(ev["sig"])
+        and isinstance(ev.get("kind"), int) and not isinstance(ev["kind"], bool) and 0 <= ev["kind"] <= 65535
+        and isinstance(ev.get("created_at"), int) and not isinstance(ev["created_at"], bool) and 0 <= ev["created_at"] < 2 ** 40
+        and isinstance(ev.get("content"), str)
+        and isinstance(ev.get("tags"), list)
+        and all(isinstance(t, list) and t and all(isinstance(x, str) for x in t) for t in ev["tags"])
+    )
+
+
 def evento_valido(ev):
     try:
+        if not estructura_valida(ev):
+            return False
         if ev["id"] != id_evento(ev):
             return False
         return bip340.verificar(bytes.fromhex(ev["id"]), bytes.fromhex(ev["pubkey"]), bytes.fromhex(ev["sig"]))
@@ -78,23 +105,33 @@ async def relay(ws):
                 if d[0] == "EVENT":
                     ev = d[1]
                     if not evento_valido(ev):
-                        await ws.send(json.dumps(["OK", ev.get("id", ""), False, "invalid: firma o id incorrectos"]))
+                        await ws.send(json.dumps(["OK", ev.get("id", "") if isinstance(ev, dict) and isinstance(ev.get("id"), str) else "", False, "invalid: evento mal formado, firma o id incorrectos"]))
                         continue
                     if len(json.dumps(ev)) > 256 * 1024:
                         await ws.send(json.dumps(["OK", ev["id"], False, "invalid: evento demasiado grande"]))
                         continue
-                    if any(e["id"] == ev["id"] for e in EVENTOS):
+                    if ev["id"] in IDS:
                         await ws.send(json.dumps(["OK", ev["id"], True, "duplicate: ya lo tenía"]))
                         continue
+                    if len(EVENTOS) >= MAX_EVENTOS:
+                        await ws.send(json.dumps(["OK", ev["id"], False, "blocked: relay lleno"]))
+                        continue
                     EVENTOS.append(ev)
+                    IDS.add(ev["id"])
                     guardar_eventos()
                     await ws.send(json.dumps(["OK", ev["id"], True, ""]))
                     for otro, s in list(ACTIVOS.items()):
                         for sid, filtros in list(s.items()):
                             if any(coincide(ev, f) for f in filtros):
-                                await otro.send(json.dumps(["EVENT", sid, ev]))
+                                try:
+                                    await otro.send(json.dumps(["EVENT", sid, ev]))
+                                except websockets.ConnectionClosed:
+                                    pass  # un suscriptor caído no debe cortar al que publica
                 elif d[0] == "REQ":
                     sid, filtros = d[1], d[2:]
+                    if not isinstance(sid, str) or not all(isinstance(f, dict) for f in filtros) or len(subs) >= 20:
+                        await ws.send(json.dumps(["NOTICE", "REQ inválido"]))
+                        continue
                     subs[sid] = filtros
                     limite = min([f.get("limit", 500) for f in filtros] + [500])
                     res = [e for e in sorted(EVENTOS, key=lambda e: -e["created_at"]) if any(coincide(e, f) for f in filtros)][:limite]
@@ -129,6 +166,8 @@ CORS = {
 
 
 class Blossom(SimpleHTTPRequestHandler):
+    timeout = 15  # corta clientes lentos (slowloris)
+
     def log_message(self, *a):
         pass
 
@@ -148,8 +187,12 @@ class Blossom(SimpleHTTPRequestHandler):
     def do_PUT(self):
         if self.path.split("?")[0] != "/upload":
             return self._enviar(404, b'{"error":"no existe"}')
-        n = int(self.headers.get("Content-Length", "0"))
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self._enviar(400, b'{"error":"Content-Length invalido"}')
         if n <= 0 or n > MAX_BLOB:
+            self.close_connection = True
             return self._enviar(413, b'{"error":"tamano invalido"}')
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Nostr "):
@@ -162,11 +205,14 @@ class Blossom(SimpleHTTPRequestHandler):
             etiquetas = {t[0]: t[1] for t in ev["tags"] if len(t) > 1}
             if not evento_valido(ev) or ev["kind"] != 24242 or etiquetas.get("t") != "upload" or etiquetas.get("x") != h:
                 return self._enviar(401, b'{"error":"autorizacion invalida"}')
+            caduca = etiquetas.get("expiration")
+            if caduca is not None and (not caduca.isdigit() or int(caduca) < time.time()):
+                return self._enviar(401, b'{"error":"autorizacion caducada"}')
         except Exception:
             return self._enviar(401, b'{"error":"autorizacion ilegible"}')
-        mime = self.headers.get("Content-Type", "application/octet-stream")
-        if not mime.startswith("image/"):
-            return self._enviar(415, b'{"error":"solo imagenes"}')
+        mime = self.headers.get("Content-Type", "").split(";")[0].strip()
+        if mime not in MIME_OK:
+            return self._enviar(415, b'{"error":"solo webp, jpeg, png o avif"}')
         BLOBS[h] = (cuerpo, mime)
         if DATOS:
             (DATOS / "blobs").mkdir(exist_ok=True)
@@ -178,7 +224,8 @@ class Blossom(SimpleHTTPRequestHandler):
         h = self.path.strip("/").split(".")[0]
         if h in BLOBS:
             cuerpo, mime = BLOBS[h]
-            return self._enviar(200, cuerpo, mime, {"Cache-Control": "public, max-age=31536000, immutable"})
+            return self._enviar(200, cuerpo, mime, {"Cache-Control": "public, max-age=31536000, immutable",
+                                                    "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox"})
         self._enviar(404, b'{"error":"no existe"}')
 
     do_HEAD = do_GET
@@ -208,9 +255,14 @@ def cargar_datos():
     DATOS.mkdir(exist_ok=True)
     f = DATOS / "eventos.jsonl"
     if f.exists():
-        EVENTOS.extend(json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip())
+        for l in f.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                ev = json.loads(l)
+                if evento_valido(ev) and ev["id"] not in IDS:  # se revalida: un archivo manipulado no envenena el relay
+                    EVENTOS.append(ev)
+                    IDS.add(ev["id"])
     for p in (DATOS / "blobs").glob("*") if (DATOS / "blobs").exists() else []:
-        if not p.name.endswith(".mime"):
+        if HEX64.match(p.name):
             m = DATOS / "blobs" / (p.name + ".mime")
             BLOBS[p.name] = (p.read_bytes(), m.read_text() if m.exists() else "image/webp")
 

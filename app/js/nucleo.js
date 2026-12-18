@@ -20,10 +20,10 @@ function normalizado(v) {
   }
   if (Array.isArray(v)) return v.map(normalizado);
   if (typeof v === 'object') {
-    const o = {};
+    const o = Object.create(null); // sin prototipo: '__proto__' es una clave más, no un setter
     for (const k of Object.keys(v)) {
       if (v[k] === undefined) continue; // como JSON.stringify: sin clave
-      o[k] = normalizado(v[k]);
+      Object.defineProperty(o, k, { value: normalizado(v[k]), enumerable: true, writable: true, configurable: true });
     }
     return o;
   }
@@ -85,9 +85,18 @@ export function fecha(texto) {
   if (typeof texto !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(texto)) {
     throw new Error('fecha date-time inválida: ' + texto);
   }
-  const d = new Date(texto);
-  if (Number.isNaN(d.getTime())) throw new Error('fecha date-time inválida: ' + texto);
-  return d;
+  if (!fechaReal(texto)) throw new Error('fecha date-time inválida: ' + texto);
+  return new Date(texto.replace(/T(\d{2}:\d{2}):60/, 'T$1:59'));
+}
+
+/** Comprueba que día, hora y zona existen (p. ej. rechaza 2026-02-30 y T24:00). Admite el segundo intercalar :60. */
+export function fechaReal(texto) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$/.exec(texto);
+  if (!m) return false;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
+  const dias = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  if (mo < 1 || mo > 12 || d < 1 || d > dias || h > 23 || mi > 59 || s > 60) return false;
+  return !m[7] || (Number(m[8]) <= 23 && Number(m[9]) <= 59);
 }
 
 /** Redondea una posición a una rejilla de 'precisionM' metros (precisión publicada). */

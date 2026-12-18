@@ -2,7 +2,7 @@
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
-import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION } from './imagen.js';
+import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
@@ -25,7 +25,7 @@ const el = (tag, attrs = {}, ...hijos) => {
 const vaciar = (n) => { while (n.firstChild) n.firstChild.remove(); };
 const aviso = (texto, tipo = 'info') => {
   const a = $('#avisos');
-  const n = el('div', { class: 'aviso ' + tipo, role: 'status' }, texto);
+  const n = el('div', { class: 'aviso ' + tipo, role: tipo === 'error' ? 'alert' : 'status' }, texto);
   a.append(n);
   setTimeout(() => n.remove(), tipo === 'error' ? 12000 : 5000);
 };
@@ -37,11 +37,14 @@ function ajustes() {
 function guardarAjustes(a) { localStorage.setItem('moondo.ajustes', JSON.stringify(a)); }
 function clave() {
   let sk = localStorage.getItem('moondo.sk');
-  if (!sk || !/^[a-f0-9]{64}$/.test(sk)) {
+  try {
+    if (!sk || !/^[a-f0-9]{64}$/.test(sk)) throw new Error('clave ausente o mal formada');
+    return { sk, pub: publicaDe(sk) }; // publicaDe lanza si la clave está fuera de rango
+  } catch {
     sk = nuevaClave().sk;
     localStorage.setItem('moondo.sk', sk);
+    return { sk, pub: publicaDe(sk) };
   }
-  return { sk, pub: publicaDe(sk) };
 }
 
 const cache = { indice: null, modulos: {}, esquemas: {} };
@@ -68,7 +71,7 @@ function ir(pestana) {
 }
 
 // ------------------------------------------------------------ CAPTURAR
-const cap = { modulo: null, base: null, regiones: [], tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, primerPlano: false };
+const cap = { modulo: null, base: null, regiones: [], tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, primerPlano: false, detectando: false, detector: 'auto', token: 0 };
 
 async function iniciarCaptura() {
   const sel = $('#modulo');
@@ -79,7 +82,12 @@ async function iniciarCaptura() {
   $('#usar-gps').addEventListener('click', usarGps);
   $('#lat').addEventListener('input', ubicacionManual);
   $('#lon').addEventListener('input', ubicacionManual);
-  $('#deshacer').addEventListener('click', () => { const r = cap.regiones.pop(); if (r) pintar(); });
+  $('#deshacer').addEventListener('click', () => {
+    const i = cap.regiones.map((r) => !r.auto).lastIndexOf(true);
+    if (i < 0) return aviso('Las caras detectadas automáticamente no se pueden destapar.', 'error');
+    cap.regiones.splice(i, 1);
+    pintar();
+  });
   for (const b of document.querySelectorAll('[data-herr]')) b.addEventListener('click', () => {
     cap.tipoHerramienta = b.dataset.herr;
     for (const o of document.querySelectorAll('[data-herr]')) o.setAttribute('aria-pressed', String(o === b));
@@ -104,31 +112,45 @@ async function elegirModulo() {
 async function procesarFoto(ev) {
   const archivo = ev.target.files[0];
   if (!archivo) return;
+  const miToken = ++cap.token; // una foto nueva invalida los resultados de la anterior
+  cap.base = null;
+  cap.regiones = [];
+  cap.primerPlano = false;
+  cap.detectando = true;
+  cap.detector = 'auto';
+  $('#publicar').disabled = true;
   $('#estado-foto').textContent = 'Preparando la imagen…';
   try {
-    cap.base = await cargarImagen(archivo);
-    cap.regiones = [];
-    cap.primerPlano = false;
+    const base = await cargarImagen(archivo);
+    if (miToken !== cap.token) return;
+    cap.base = base;
     $('#editor').hidden = false;
     pintar();
-    $('#estado-foto').textContent = 'Buscando caras en tu móvil (nada se envía)…';
+    $('#estado-foto').textContent = 'Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.';
     try {
-      const { regiones, primerPlano } = await detectarCaras(cap.base);
+      const { regiones, primerPlano } = await detectarCaras(base);
+      if (miToken !== cap.token) return;
       cap.regiones.push(...regiones);
       cap.primerPlano = primerPlano;
       $('#estado-foto').textContent = primerPlano
         ? 'Hay una persona en primer plano: no se puede publicar. Haz otra foto sin gente cerca.'
         : regiones.length
-          ? `Se taparon ${regiones.length} cara(s). Revisa el resultado y tapa a mano matrículas, carteles o nombres.`
-          : 'No se detectaron caras. Revisa la imagen y tapa a mano matrículas, carteles o nombres.';
+          ? `Se taparon ${regiones.length} cara(s). Revisa el resultado: el detector no ve caras pequeñas, de perfil o tapadas. Tapa a mano esas, y las matrículas, carteles o nombres.`
+          : 'No se detectaron caras, pero el detector puede fallar (caras pequeñas, de perfil o tapadas). Revisa la imagen y tapa a mano lo que haga falta, incluidas matrículas, carteles y nombres.';
     } catch (e) {
-      cap.primerPlano = false;
-      $('#estado-foto').textContent = 'No se pudo cargar el detector de caras (' + e.message + '). Tapa a mano cualquier cara.';
-      aviso('Sin detector automático: la revisión manual es obligatoria.', 'error');
+      if (miToken !== cap.token) return;
+      cap.detector = 'manual'; // se declarará tal cual en el registro
+      $('#estado-foto').textContent = 'No se pudo cargar el detector de caras (' + e.message + '). Solo revisión manual: tapa a mano cualquier cara.';
+      aviso('Sin detector automático: la revisión manual es obligatoria y así se declarará.', 'error');
     }
     pintar();
   } catch (e) {
-    $('#estado-foto').textContent = 'No se pudo leer la imagen: ' + e.message;
+    if (miToken === cap.token) $('#estado-foto').textContent = 'No se pudo leer la imagen: ' + e.message;
+  } finally {
+    if (miToken === cap.token) {
+      cap.detectando = false;
+      $('#publicar').disabled = cap.ocupado;
+    }
   }
 }
 
@@ -168,6 +190,20 @@ function prepararLienzo() {
   });
 }
 
+function reiniciarCaptura() {
+  cap.token++; // invalida cualquier detección en curso
+  cap.base = null;
+  cap.regiones = [];
+  cap.primerPlano = false;
+  cap.detectando = false;
+  $('#foto').value = '';
+  $('#editor').hidden = true;
+  $('#confirmo').checked = false;
+  $('#estado-foto').textContent = 'Publicada. Para otra evidencia, elige una foto nueva.';
+  const c = $('#lienzo');
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+}
+
 function usarGps() {
   if (!navigator.geolocation) return aviso('Este navegador no ofrece geolocalización. Escribe las coordenadas.', 'error');
   $('#estado-gps').textContent = 'Obteniendo posición…';
@@ -184,7 +220,8 @@ function usarGps() {
 }
 
 function ubicacionManual() {
-  const lat = parseFloat($('#lat').value), lon = parseFloat($('#lon').value);
+  const num = (s) => (/^\s*-?\d+([.,]\d+)?\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
+  const lat = num($('#lat').value), lon = num($('#lon').value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { cap.ubicacion = null; return; }
   const prec = cap.modulo?.perfil_privacidad.precision_ubicacion_m ?? 100;
   cap.ubicacion = redondearUbicacion(lat, lon, prec);
@@ -198,6 +235,7 @@ async function publicarEvidencia() {
   const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); };
   const m = cap.modulo;
   if (!m) return fallo('Elige un tipo de evidencia.');
+  if (cap.detectando) return fallo('Espera: aún se está buscando caras en la foto.');
   if (!cap.base) return fallo('Falta la foto.');
   if (cap.primerPlano) return fallo('Hay una persona en primer plano: no se puede publicar esta foto.');
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
@@ -231,12 +269,12 @@ async function publicarEvidencia() {
       fecha_observacion: obs.toISOString(),
       ubicacion: cap.ubicacion,
       imagen: { hash_sha256: hash, mime: blob.type, bytes: blob.size, anonimizada: true, mirrors: cfg.blossom.map((u) => u.replace(/\/$/, '')) },
-      captura: { ediciones_declaradas: ['difuminado_automatico', ...(cap.regiones.some((r) => !r.auto) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
+      captura: { ediciones_declaradas: [...(cap.detector === 'auto' ? ['difuminado_automatico'] : []), ...(cap.regiones.some((r) => !r.auto) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
       privacidad: {
         riesgo: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii),
         pii_detectado: pii,
-        detector_version: DETECTOR_VERSION,
-        revision_humana: 'no_necesaria',
+        detector_version: cap.detector === 'auto' ? DETECTOR_VERSION : DETECTOR_MANUAL,
+        revision_humana: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii) === 'bajo' ? 'no_necesaria' : 'pendiente',
       },
       licencia: cfg.licencia,
       metodo_obtencion: { metodo: 'manual' },
@@ -266,17 +304,19 @@ async function publicarEvidencia() {
       el('ul', {}, res.map((r) => el('li', {}, `${r.relay}: ${r.ok ? 'correcto' : 'falló — ' + r.mensaje}`))),
       el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)),
     );
+    if (ok.length) reiniciarCaptura();
   } catch (e) {
     vaciar(out);
     out.append(el('p', { class: 'error' }, e.message));
   } finally {
     cap.ocupado = false;
-    $('#publicar').disabled = false;
+    $('#publicar').disabled = cap.detectando;
   }
 }
 
 // ------------------------------------------------------------ EXPLORAR
 const urls = new Set();
+let cargaActual = 0;
 async function cargarExplorar() {
   const lista = $('#lista');
   const estado = $('#estado-lista');
@@ -284,14 +324,23 @@ async function cargarExplorar() {
   estado.textContent = 'Consultando relays…';
   for (const u of urls) URL.revokeObjectURL(u);
   urls.clear();
-  const [ev, ve] = await Promise.all([
-    consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 }),
-    consultar(cfg.relays, { kinds: [KIND.verificacion], limit: 500 }),
-  ]);
+  const miCarga = ++cargaActual;
+  const ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
+  // Las verificaciones se piden solo de las evidencias mostradas (etiqueta #e), para que el spam no las expulse.
+  const ve = ev.eventos.length
+    ? await consultar(cfg.relays, { kinds: [KIND.verificacion], '#e': ev.eventos.map((e) => e.id), limit: 2000 })
+    : { eventos: [] };
+  if (miCarga !== cargaActual) return; // llegó una consulta más reciente
   vaciar(lista);
   const errores = ev.errores;
   const tarjetas = [];
-  for (const e of ev.eventos.sort((a, b) => b.created_at - a.created_at)) tarjetas.push(await analizar(e, ve.eventos, cfg));
+  const vistos = new Set(); // un mismo registro republicado no se muestra dos veces
+  for (const e of ev.eventos.sort((a, b) => a.created_at - b.created_at)) {
+    const t = await analizar(e, ve.eventos, cfg);
+    if (t.id) { if (vistos.has(t.id)) continue; vistos.add(t.id); }
+    tarjetas.push(t);
+  }
+  tarjetas.reverse();
   const filtro = $('#filtro').value;
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
   const visibles = tarjetas.filter((t) => esValida(t) && (!filtro || t.registro.tipo === filtro));
@@ -317,7 +366,10 @@ async function analizar(evento, eventosVerif, cfg) {
     const errMod = mod ? validar(mod.esquema_datos, r.datos) : ['módulo desconocido'];
     t.modulo = mod;
     t.errores.push(...errEv, ...errMod);
+    const errRegla = mod ? reglasDeModulo(r, mod) : [];
+    t.errores.push(...errRegla);
     t.chips.push(['esquema', !errEv.length && !errMod.length]);
+    t.chips.push(['reglas', !errRegla.length]);
     t.id = idRegistro(r);
     // verificaciones
     const ultimas = new Map();
@@ -334,12 +386,25 @@ async function analizar(evento, eventosVerif, cfg) {
     t.confirman = [...ultimas.values()].filter((v) => v.resultado === 'confirma').length;
     t.contradicen = [...ultimas.values()].filter((v) => v.resultado === 'contradice').length;
     t.suya = [...ultimas.values()].find((v) => v.verificador === clave().pub)?.resultado;
-    t.servidores = [...(r.imagen?.mirrors || []), ...cfg.blossom].filter((s, i, a) => a.indexOf(s) === i);
+    // Solo los servidores de TUS ajustes: los 'mirrors' de un registro ajeno no se consultan
+    // (evitan que un autor haga pedir a tu navegador URLs arbitrarias y le filtre tu IP).
+    t.servidores = cfg.blossom;
   } catch (e) {
     t.errores.push('No es una evidencia legible: ' + e.message);
     t.chips.push(['firma', false]);
   }
   return t;
+}
+
+/** Reglas que tools/validar.py aplica y el esquema solo no puede expresar. */
+function reglasDeModulo(r, mod) {
+  const e = [];
+  if (r.tipo !== r.esquema_ref.split('/')[0]) e.push(`'tipo' (${r.tipo}) no coincide con 'esquema_ref' (${r.esquema_ref})`);
+  const minimo = mod.perfil_privacidad?.precision_ubicacion_m ?? 100;
+  if (r.ubicacion.precision_m < minimo) e.push(`precision_m (${r.ubicacion.precision_m}) menor que la del módulo (${minimo}): ubicación demasiado exacta`);
+  if (mod.caducidad_dias && r.valido_hasta && fecha(r.valido_hasta) > new Date(fecha(r.fecha_observacion).getTime() + mod.caducidad_dias * 86400000)) e.push('valido_hasta supera la caducidad del módulo');
+  if (riesgoEfectivo(r.privacidad.riesgo, mod.perfil_privacidad?.riesgo_base ?? 'bajo', r.privacidad.pii_detectado) !== r.privacidad.riesgo) e.push('el riesgo declarado es menor que el efectivo');
+  return e;
 }
 
 async function pintarTarjeta(t, cfg) {
@@ -364,7 +429,7 @@ async function pintarTarjeta(t, cfg) {
 
   const datos = Object.entries(r.datos || {}).map(([k, v]) =>
     el('div', { class: 'dato' }, el('b', {}, (t.modulo?.esquema_datos?.properties?.[k]?.title || k.replace(/_/g, ' ')) + ': '),
-      Array.isArray(v) ? el('ul', {}, v.map((o) => el('li', {}, typeof o === 'object' ? Object.values(o).join(' · ') : o))) : String(v)));
+      Array.isArray(v) ? el('ul', {}, v.map((o) => el('li', {}, typeof o === 'object' ? Object.values(o).map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(' · ') : String(o)))) : (typeof v === 'object' ? JSON.stringify(v) : String(v))));
   const yo = clave().pub;
   const acciones = r.autor === yo
     ? el('small', {}, 'Es tuya.')
@@ -430,6 +495,7 @@ function iniciarAjustes() {
   $('#importar-clave').addEventListener('click', () => {
     const v = $('#clave-visible').value.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(v)) return aviso('La clave son 64 caracteres hexadecimales.', 'error');
+    try { publicaDe(v); } catch { return aviso('Esa clave no es válida (fuera de rango).', 'error'); }
     localStorage.setItem('moondo.sk', v);
     pintarAjustes();
     aviso('Clave importada.');
