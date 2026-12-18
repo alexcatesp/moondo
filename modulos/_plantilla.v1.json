@@ -1,0 +1,22 @@
+{
+  "id": "dominio.subtipo",
+  "version": 1,
+  "titulo": "Título corto del módulo",
+  "descripcion": "Qué evidencias cubre y para qué sirven los datos.",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [],
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "ejemplos": [],
+  "captura": { "pasos": [], "campos_obligatorios": ["ubicacion", "fecha_observacion"], "formato_original": "imagen_normal" },
+  "extraccion": { "metodo_por_defecto": "manual", "instrucciones": "" },
+  "reglas_coherencia": [],
+  "perfil_privacidad": { "riesgo_base": "medio", "rechazar_si": ["primer_plano_persona", "menor"] },
+  "verificacion": { "metodos": ["comprobacion_maquina", "corroboracion_independiente"], "corroboraciones_minimas": 2 },
+  "caducidad_dias": 90,
+  "autor": "0000000000000000000000000000000000000000000000000000000000000000",
+  "licencia": "CC0-1.0"
+}

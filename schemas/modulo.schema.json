@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/modulo.schema.json",
+  "title": "Módulo (perfil de evidencia)",
+  "description": "Define un dominio sobre el núcleo: esquema de 'datos', guía de captura, extracción, reglas de coherencia, perfil de privacidad y verificación.",
+  "type": "object",
+  "required": ["id", "version", "titulo", "esquema_datos", "perfil_privacidad", "autor", "licencia"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "titulo": { "type": "string", "maxLength": 120 },
+    "descripcion": { "type": "string", "maxLength": 2000 },
+    "esquema_datos": { "type": "object", "description": "JSON Schema (2020-12) que valida 'datos'." },
+    "captura": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pasos": { "type": "array", "items": { "type": "string" } },
+        "campos_obligatorios": { "type": "array", "items": { "type": "string" } },
+        "sensores": { "type": "array", "items": { "type": "string" } },
+        "formato_original": { "enum": ["imagen_normal", "raw_dng"], "default": "imagen_normal" }
+      }
+    },
+    "extraccion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metodo_por_defecto": { "enum": ["manual", "extraccion_ia", "medicion"] },
+        "instrucciones": { "type": "string", "description": "Instrucciones para el extractor (modelo de visión u OCR)." }
+      }
+    },
+    "reglas_coherencia": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "descripcion"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "descripcion": { "type": "string" },
+          "expresion": { "type": "string", "description": "Expresión evaluable (p. ej. JSONLogic) sobre 'datos'." },
+          "severidad": { "enum": ["aviso", "error"], "default": "aviso" }
+        }
+      }
+    },
+    "ejemplos": {
+      "type": "array",
+      "description": "Ejemplos de 'datos' que deben cumplir 'esquema_datos' (los comprueba el validador).",
+      "items": { "type": "object" }
+    },
+    "estados": {
+      "type": "array",
+      "description": "Vocabulario del ciclo de vida, si el dominio lo tiene (se usa con estado.schema.json).",
+      "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+      "uniqueItems": true
+    },
+    "perfil_privacidad": {
+      "type": "object",
+      "required": ["riesgo_base"],
+      "additionalProperties": false,
+      "properties": {
+        "riesgo_base": { "enum": ["bajo", "medio", "alto"] },
+        "precision_ubicacion_m": { "type": "number", "minimum": 1, "description": "Radio de redondeo de la ubicación publicada. Por defecto 100 m. Solo debe bajar si lo que se ubica es un objeto en espacio público y no a una persona." },
+        "rechazar_si": { "type": "array", "items": { "enum": ["primer_plano_persona", "menor", "documento", "interior_privado"] } }
+      }
+    },
+    "verificacion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "metodos": { "type": "array", "items": { "type": "string" } },
+        "corroboraciones_minimas": { "type": "integer", "minimum": 0, "default": 2 }
+      }
+    },
+    "caducidad_dias": { "type": "integer", "minimum": 1 },
+    "autor": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "licencia": { "type": "string" }
+  }
+}

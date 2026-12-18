@@ -1,0 +1,64 @@
+# Arquitectura (borrador 0.1)
+
+Plataforma abierta, horizontal y distribuida donde cualquiera sube **evidencias gráficas** de cosas del mundo (un árbol de Navidad en una plaza, la carta de helados de un restaurante, una farola...) y las consume un agente de IA o cualquier otra aplicación.
+
+## Principios
+
+1. **Horizontal:** núcleo mínimo y genérico; lo específico vive en *módulos*.
+2. **Sin punto único de fallo ni de coste:** el proyecto publica especificaciones y cliente; no opera servidores críticos.
+3. **Privacidad por diseño:** solo circulan imágenes ya anonimizadas.
+4. **Integridad ≠ veracidad:** el hash y la firma prueban que algo no cambió, no que sea cierto. La veracidad se modela aparte, como verificaciones firmadas.
+5. **Conocimiento libre:** licencia abierta y volcados públicos periódicos para poder bifurcar el proyecto.
+
+## Capas de datos
+
+| Capa | Qué es | Dónde vive |
+|---|---|---|
+| Imagen anonimizada | WebP ~100 KB, direccionada por SHA-256 | Servidores de blobs (réplica múltiple) |
+| Evidencia | Registro firmado (`evidencia.schema.json`) | Relays / nodos |
+| Verificaciones | Atestaciones firmadas, solo añadir (`verificacion.schema.json`) | Relays / nodos |
+| Retiradas | Tombstones multifirma (`retirada.schema.json`) | Relays / nodos, listas suscribibles |
+| Módulos | Definiciones de dominio (`modulo.schema.json`) | Registro de esquemas versionado |
+
+El agente consume `evidencia + verificaciones + confianza calculada`, nunca un "verdadero/falso".
+
+## Módulos
+
+Un módulo aporta: esquema de `datos`, guía de captura, instrucciones de extracción, reglas de coherencia, perfil de privacidad y métodos de verificación. El núcleo no sabe nada de dominios concretos. Tipos desconocidos caen en `otro` con etiquetas; los que se repiten se promocionan a módulo.
+
+Estrategia: primer módulo real acotado (p. ej. contaminación lumínica / `alan.farola`), segundo muy distinto (`carta.restaurante`) para comprobar que el núcleo es genérico. Congelar el formato de módulo solo tras dos o tres.
+
+## Flujo
+
+**En el móvil**
+1. Captura en la app (sin galería), firmada (atestación + C2PA).
+2. El usuario elige el tipo de módulo.
+3. Detección local: caras, matrículas, texto personal, personas en primer plano / menores.
+4. Rechazo (primer plano, menor) o difuminado fuerte, tapando ante la duda.
+5. Vista previa; la edición se declara en C2PA; el original no sale del móvil.
+6. Publicación de imagen anonimizada + registro firmado.
+
+**En los nodos (cada uno valida lo que recibe)**
+7. Recomprobación ligera de privacidad (mismos detectores, ~20-40 M de parámetros).
+8. Contenido ilegal (hashes conocidos) y duplicados (hash perceptual).
+9. Extracción a JSON (nodos con capacidad, o el propio móvil): resultado como atestación con versión del extractor.
+10. Riesgo bajo → publica y revisión por muestreo. Medio → revisores sobre la imagen ya difuminada (5 aprobaciones, 1 marca "no seguro" bloquea). Alto → moderador.
+11. Verificación de veracidad: coherencia geo-temporal, corroboración independiente, fuentes oficiales.
+12. Denuncia en cada evidencia; retirada por tombstone multifirma.
+13. Caducidad (`valido_hasta`) y reverificación periódica.
+
+## Tecnología candidata (a prototipar)
+
+Nostr (eventos firmados) + Blossom (blobs por SHA-256, espejado entre servidores). Alternativas evaluadas: Iroh (BLAKE3, relays), IPFS/libp2p (mala experiencia en móvil, bootstrap centralizado), protocolo AT (índice caro). Los *kinds* de Nostr para cada tipo de registro están por asignar (posible NIP).
+
+## Coste cero para el creador
+
+- Volumen mínimo: JSON de KB e imágenes ~100 KB (≈100 GB por millón de evidencias, repartidos).
+- Servidores aportados por terceros (asociaciones, universidades, centros de FP).
+- Volcados periódicos en servicios gratuitos de datos abiertos.
+- Cliente como PWA o F-Droid (las tiendas principales cobran cuota).
+- Pendiente: quién ejecuta la extracción con modelos grandes.
+
+## Riesgos abiertos
+
+Spam y cuentas falsas (reputación, límites), claves de actualización de la app, nodos de arranque, falsificación con IA, borrado en red distribuida, responsabilidad de los operadores de nodo.

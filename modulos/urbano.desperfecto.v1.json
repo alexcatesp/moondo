@@ -1,0 +1,55 @@
+{
+  "id": "urbano.desperfecto",
+  "version": 1,
+  "titulo": "Desperfecto en la vía pública",
+  "descripcion": "Baldosas rotas, baches, señales caídas, farolas apagadas y otros desperfectos del espacio público, localizables para que la administración responsable pueda repararlos.",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["categoria", "gravedad"],
+    "additionalProperties": false,
+    "properties": {
+      "categoria": {
+        "enum": ["baldosa", "bache", "acera", "senal", "farola", "mobiliario", "arbol", "residuos", "otro"]
+      },
+      "gravedad": { "enum": ["leve", "moderada", "peligrosa"] },
+      "descripcion": { "type": "string", "maxLength": 500 },
+      "orientacion_camara_grados": { "type": "number", "minimum": 0, "maximum": 360 },
+      "afecta_accesibilidad": { "type": "boolean" }
+    }
+  },
+  "ejemplos": [
+    { "categoria": "baldosa", "gravedad": "peligrosa", "descripcion": "Baldosa levantada en el paso de peatones.", "afecta_accesibilidad": true }
+  ],
+  "captura": {
+    "pasos": [
+      "Fotografía el desperfecto de cerca y otra más abierta para ubicarlo",
+      "Espera a que el GPS tenga buena precisión (aviso en la app)",
+      "Evita que salgan personas en la foto"
+    ],
+    "campos_obligatorios": ["ubicacion", "fecha_observacion"],
+    "sensores": ["gps", "brujula"],
+    "formato_original": "imagen_normal"
+  },
+  "extraccion": {
+    "metodo_por_defecto": "manual",
+    "instrucciones": "La categoría y la gravedad las elige la persona; la IA solo puede sugerirlas."
+  },
+  "reglas_coherencia": [
+    { "id": "precision_gps", "descripcion": "La precisión de la ubicación debe ser de 5 m o mejor para que sea localizable.", "severidad": "aviso" },
+    { "id": "duplicado_cercano", "descripcion": "Agrupar con evidencias de la misma categoría a menos de 10 m: cuentan como corroboración.", "severidad": "aviso" }
+  ],
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": ["primer_plano_persona", "menor"],
+    "precision_ubicacion_m": 5
+  },
+  "verificacion": {
+    "metodos": ["comprobacion_maquina", "corroboracion_independiente", "fuente_oficial"],
+    "corroboraciones_minimas": 1
+  },
+  "estados": ["comunicado", "recibido", "en_reparacion", "resuelto", "descartado"],
+  "caducidad_dias": 365,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

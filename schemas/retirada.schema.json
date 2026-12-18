@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/retirada.schema.json",
+  "title": "Retirada (tombstone)",
+  "description": "Orden firmada de retirar un contenido por hash. Los nodos la respetan y bloquean la resubida.",
+  "type": "object",
+  "required": ["version_nucleo", "objetivo_sha256", "motivo", "fecha", "emisores", "umbral"],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "objetivo_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "motivo": {
+      "enum": ["datos_personales", "contenido_ilegal", "derechos_autor", "solicitud_autor", "error", "otro"]
+    },
+    "notas": { "type": "string", "maxLength": 1000 },
+    "fecha": { "type": "string", "format": "date-time" },
+    "umbral": { "type": "integer", "minimum": 1, "description": "Firmas mínimas de moderadores (multifirma)." },
+    "emisores": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["clave", "firma"],
+        "additionalProperties": false,
+        "properties": {
+          "clave": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$" }
+        }
+      }
+    }
+  }
+}

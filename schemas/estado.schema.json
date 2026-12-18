@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/estado.schema.json",
+  "title": "Estado (atestación de ciclo de vida)",
+  "description": "Registro firmado, solo de añadir, que afirma el estado de algo observado (p. ej. un desperfecto: comunicado, recibido, en reparación, resuelto). Genérico: lo pueden usar varios módulos. El estado vigente es el último válido según fecha y fuente.",
+  "type": "object",
+  "required": ["version_nucleo", "evidencia_sha256", "estado", "emisor", "fuente", "fecha", "firma"],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "evidencia_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "estado": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Valor definido por el módulo (su vocabulario de estados). Ejemplo: 'resuelto'."
+    },
+    "emisor": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "fuente": {
+      "enum": ["oficial", "ciudadana"],
+      "description": "'oficial' si el emisor es una clave reconocida de la entidad responsable; 'ciudadana' si lo afirma un usuario (idealmente con una nueva foto)."
+    },
+    "evidencia_nueva_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Evidencia posterior que respalda el cambio (p. ej. foto del desperfecto ya arreglado)."
+    },
+    "referencia_externa": { "type": "string", "maxLength": 200, "description": "Nº de expediente u otra referencia del sistema oficial." },
+    "nota": { "type": "string", "maxLength": 500 },
+    "fecha": { "type": "string", "format": "date-time" },
+    "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$" }
+  }
+}
