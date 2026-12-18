@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from decimal import Decimal
 from datetime import datetime, timezone
 
 import bip340
@@ -13,9 +14,9 @@ MAX_ENTERO_SEGURO = 2 ** 53
 def _normalizar(obj):
     """Un decimal entero (3.0) se escribe como entero (3), igual que RFC 8785.
 
-    Se RECHAZA (ValueError) lo que Python y un cliente conforme escribirían distinto:
-    enteros que no caben exactos en un double (> 2^53), decimales en notación exponencial
-    (|x| < 1e-6 o >= 1e21), NaN/infinitos y cadenas con sustitutos UTF-16 aislados.
+    Los números se serializan como ECMAScript (Number::toString), que es lo que exige
+    RFC 8785. Se RECHAZA (ValueError) lo que no tiene una forma única: enteros que no caben
+    exactos en un double (> 2^53), NaN/infinitos y cadenas con sustitutos UTF-16 aislados.
     """
     if isinstance(obj, bool) or obj is None:
         return obj
@@ -26,9 +27,7 @@ def _normalizar(obj):
     if isinstance(obj, float):
         if obj != obj or obj in (float("inf"), float("-inf")):
             raise ValueError("NaN e infinitos no son JSON válido")
-        if obj != 0 and not 1e-6 <= abs(obj) < 1e21:
-            raise ValueError(f"decimal en notación exponencial, no canonizable: {obj!r}")
-        return int(obj) if obj == int(obj) else obj
+        return obj
     if isinstance(obj, str):
         try:
             obj.encode("utf-8")
@@ -67,7 +66,31 @@ def _serializar(obj):
         return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _serializar(obj[k]) for k in claves) + "}"
     if isinstance(obj, list):
         return "[" + ",".join(_serializar(v) for v in obj) + "]"
-    return json.dumps(obj, ensure_ascii=False)
+    if isinstance(obj, bool) or obj is None or isinstance(obj, str):
+        return json.dumps(obj, ensure_ascii=False)
+    if isinstance(obj, int):
+        return str(obj)
+    return numero_es6(obj)
+
+
+def numero_es6(x):
+    """Number::toString de ECMAScript para un double finito (RFC 8785, apartado 3.2.2.3)."""
+    if x == 0:
+        return "0"
+    signo = "-" if x < 0 else ""
+    d = Decimal(repr(abs(x)))  # repr da los dígitos más cortos que reproducen el double
+    digitos = "".join(map(str, d.as_tuple().digits)).rstrip("0") or "0"
+    n = len(d.as_tuple().digits) + d.as_tuple().exponent  # posición de la coma decimal
+    k = len(digitos)
+    if k <= n <= 21:
+        return signo + digitos + "0" * (n - k)
+    if 0 < n <= 21:
+        return signo + digitos[:n] + "." + digitos[n:]
+    if -6 < n <= 0:
+        return signo + "0." + "0" * (-n) + digitos
+    e = n - 1
+    mantisa = digitos[0] + ("." + digitos[1:] if k > 1 else "")
+    return f"{signo}{mantisa}e{'+' if e >= 0 else '-'}{abs(e)}"
 
 
 def id_registro(registro, excluir="firma"):
@@ -101,6 +124,7 @@ def fecha(texto):
     """Fecha RFC 3339 con zona horaria; ValueError si no lo es."""
     if not isinstance(texto, str) or not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", texto):
         raise ValueError(f"fecha date-time inválida: {texto!r}")
+    texto = re.sub(r"T(\d{2}:\d{2}):60", r"T\1:59", texto)  # segundo intercalar
     d = datetime.fromisoformat(texto.replace("Z", "+00:00"))
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 

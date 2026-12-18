@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Agregación de revisiones de privacidad (algoritmo de referencia, ver docs/PRIVACIDAD.md)."""
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import nucleo
 
@@ -33,6 +33,7 @@ def estado_revision(evidencia, modulo, revisiones, ahora=None):
     clave desechable puede bloquear; la selección aleatoria e independiente de revisores es
     responsabilidad del nodo.
     """
+    ahora = ahora or datetime.now(timezone.utc)
     ev_id = nucleo.id_registro(evidencia)
     riesgo = riesgo_efectivo(evidencia, modulo)
     ultima = {}
@@ -42,7 +43,7 @@ def estado_revision(evidencia, modulo, revisiones, ahora=None):
         if not nucleo.firma_valida(r, r["revisor"], r["firma"]):
             continue
         f = nucleo.fecha(r["fecha"])
-        if ahora is not None and f > ahora + TOLERANCIA_RELOJ:
+        if f > ahora + TOLERANCIA_RELOJ:
             continue
         clave = (f, r["veredicto"] != "seguro")
         if r["revisor"] not in ultima or clave > ultima[r["revisor"]][0]:

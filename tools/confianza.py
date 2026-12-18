@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import nucleo
 
-NOMBRE, VERSION = "referencia", "2"
+NOMBRE, VERSION = "referencia", "3"
 
 # Peso de cada método al confirmar o contradecir.
 PESOS = {
@@ -23,18 +23,55 @@ TOLERANCIA_RELOJ = timedelta(minutes=10)  # los registros fechados más allá de
 
 
 # ---------------------------------------------------------------- reconocimientos
-def listas_vigentes(listas, suscritos):
+def listas_vigentes(listas, suscritos, ahora=None):
     """Listas de reconocimiento que cuentan: firma válida, emisor suscrito y, de cada
     emisor, solo la más reciente (así se revoca una clave). 'suscritos' es el conjunto
     de claves de emisor que ESTE nodo o consumidor ha elegido; sin suscripción no hay
-    reconocimiento."""
+    reconocimiento. Si se da 'ahora', se ignoran las listas fechadas en el futuro. Con la
+    misma fecha gana la de mayor 'id' (determinista)."""
     ultima = {}
     for l in listas:
         if l["emisor"] not in suscritos or not nucleo.firma_valida(l, l["emisor"], l["firma"]):
             continue
+        f = nucleo.fecha(l["fecha"])
+        if ahora is not None and f > ahora + TOLERANCIA_RELOJ:
+            continue
+        clave = (f, nucleo.id_registro(l))
         previa = ultima.get(l["emisor"])
-        if previa is None or nucleo.fecha(l["fecha"]) >= nucleo.fecha(previa["fecha"]):
-            ultima[l["emisor"]] = l
+        if previa is None or clave > previa[0]:
+            ultima[l["emisor"]] = (clave, l)
+    return [l for _, l in ultima.values()]
+
+
+# ---------------------------------------------------------------- retiradas
+# Política de REFERENCIA: firmas de moderadores reconocidos y distintos que hacen falta por
+# motivo. La fija quien consume; el 'umbral' que escribe la propia retirada es solo informativo.
+POLITICA_RETIRADA = {
+    "datos_personales": 1,   # urgente: retirar primero, revisar después
+    "solicitud_autor": 1,
+    "contenido_ilegal": 2,
+    "derechos_autor": 2,
+    "error": 2,
+    "otro": 2,
+}
+
+
+def retirada_valida(retirada, reconocimientos, ahora, politica=None):
+    """(valida, firmas_validas). Cuenta moderadores distintos, reconocidos EN LA FECHA DE LA
+    RETIRADA, con firma válida; una retirada fechada en el futuro no vale."""
+    politica = politica or POLITICA_RETIRADA
+    f = nucleo.fecha(retirada["fecha"])
+    if f > ahora + TOLERANCIA_RELOJ:
+        return False, 0
+    vistas, validas = set(), 0
+    for em in retirada["emisores"]:
+        if em["clave"] in vistas:
+            continue
+        vistas.add(em["clave"])
+        if moderador_reconocido(em["clave"], reconocimientos, f) \
+                and nucleo.firma_valida(retirada, em["clave"], em["firma"], excluir="emisores"):
+            validas += 1
+    return validas >= politica.get(retirada["motivo"], 2), validas
     return list(ultima.values())
 
 
@@ -110,7 +147,8 @@ def estado_vigente(evidencia, estados, modulo, reconocimientos, ahora):
         if f > ahora + TOLERANCIA_RELOJ:
             continue
         fuente = e["fuente"]
-        if fuente == "oficial" and not clave_reconocida(e["emisor"], "oficial", evidencia, reconocimientos, ahora):
+        # La vigencia de la clave se mide en la fecha del estado (acotada arriba por 'ahora').
+        if fuente == "oficial" and not clave_reconocida(e["emisor"], "oficial", evidencia, reconocimientos, f):
             fuente = "ciudadana"
         mejores.append((f, fuente == "oficial", nucleo.id_registro(e), e["estado"], fuente))
     if not mejores:
@@ -132,8 +170,8 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
         valida = valida and v["verificador"] != evidencia["autor"]
         valida = valida and nucleo.fecha(v["fecha"]) <= ahora + TOLERANCIA_RELOJ
         if valida and v["metodo"] == "fuente_oficial":
-            valida = clave_reconocida(v["verificador"], "oficial", evidencia, reconocimientos, ahora)
-        if valida and v["metodo"] == "corroboracion_independiente" and v["resultado"] == "confirma":
+            valida = clave_reconocida(v["verificador"], "oficial", evidencia, reconocimientos, nucleo.fecha(v["fecha"]))
+        if valida and v["metodo"] == "corroboracion_independiente":
             otra = evidencias_por_id.get(v.get("evidencia_corroborante_sha256"))
             valida = bool(otra) and otra["tipo"] == evidencia["tipo"] \
                 and otra["autor"] != evidencia["autor"] and otra["autor"] != v["verificador"] \
@@ -142,12 +180,13 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
             ignoradas += 1
             continue
         previa = ultima.get(v["verificador"])
-        clave = (nucleo.fecha(v["fecha"]), v["resultado"] == "contradice")  # empate: contradice
+        rango = {"contradice": 2, "confirma": 1, "no_concluyente": 0}[v["resultado"]]
+        clave = (nucleo.fecha(v["fecha"]), rango, PESOS[v["metodo"]], nucleo.id_registro(v))  # empate determinista
         if previa is None or clave > previa[0]:
             ultima[v["verificador"]] = (clave, v)
 
     mejor = {"confirma": [], "contradice": []}
-    corroboradas = set()
+    autores_corroborantes = set()
     for _, v in ultima.values():
         if v["resultado"] == "no_concluyente":
             continue
@@ -156,10 +195,11 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
             ignoradas += 1
             continue
         if v["metodo"] == "corroboracion_independiente" and v["resultado"] == "confirma":
-            if v["evidencia_corroborante_sha256"] in corroboradas:
-                ignoradas += 1  # la misma evidencia corroborante no cuenta dos veces
+            autor_c = evidencias_por_id[v["evidencia_corroborante_sha256"]]["autor"]
+            if autor_c in autores_corroborantes:
+                ignoradas += 1  # el mismo autor corroborante no cuenta dos veces
                 continue
-            corroboradas.add(v["evidencia_corroborante_sha256"])
+            autores_corroborantes.add(autor_c)
         mejor[v["resultado"]].append((peso, v["metodo"], v["verificador"]))
 
     conf, contra = mejor["confirma"], mejor["contradice"]

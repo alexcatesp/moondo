@@ -29,9 +29,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 PRECISION_POR_DEFECTO_M = 100
 
 
+def _sin_constantes(c):
+    raise ValueError(f"constante no JSON: {c}")
+
+
 def cargar(ruta):
     with open(ruta, encoding="utf-8") as f:
-        return json.load(f, object_pairs_hook=nucleo.sin_claves_duplicadas)
+        return json.load(f, object_pairs_hook=nucleo.sin_claves_duplicadas, parse_constant=_sin_constantes)
 
 
 def _formatos():
@@ -44,7 +48,7 @@ def _formatos():
 
     @fc.checks("uri", raises=ValueError)
     def _uri(valor):
-        if isinstance(valor, str) and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s/]+\S*$", valor):
+        if isinstance(valor, str) and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:\S+$", valor):
             raise ValueError("uri inválida")
         return True
 
@@ -67,6 +71,13 @@ def informe(nombre, errs):
 
 
 def jsonlogic(expr, datos):
+    try:
+        return _jsonlogic(expr, datos)
+    except (KeyError, IndexError, TypeError, AttributeError) as e:
+        raise ValueError(f"regla JSONLogic mal formada o con datos ausentes: {type(e).__name__}: {e}") from e
+
+
+def _jsonlogic(expr, datos):
     """Subconjunto mínimo de JSONLogic: var, all, <=, >=, <, >, ==, and, or, !."""
     if not isinstance(expr, dict):
         return expr
@@ -79,9 +90,9 @@ def jsonlogic(expr, datos):
             actual = actual[parte] if isinstance(actual, dict) and parte in actual else None
         return actual
     if op == "all":
-        coleccion = jsonlogic(args[0], datos) or []
-        return all(jsonlogic(args[1], x) for x in coleccion)
-    vals = [jsonlogic(a, datos) for a in (args if isinstance(args, list) else [args])]
+        coleccion = _jsonlogic(args[0], datos) or []
+        return all(_jsonlogic(args[1], x) for x in coleccion)
+    vals = [_jsonlogic(a, datos) for a in (args if isinstance(args, list) else [args])]
     if op in ("<=", ">=", "<", ">") and any(not isinstance(v, (int, float)) or isinstance(v, bool) for v in vals):
         raise ValueError(f"operandos no numéricos en '{op}': {vals}")
     if op == "and":
@@ -171,7 +182,14 @@ def main():
             if fecha(ev["valido_hasta"]) > tope:
                 falla(f"{ruta.name}: valido_hasta supera fecha_observacion + {m['caducidad_dias']} días")
         for regla in m.get("reglas_coherencia", []):
-            if "expresion" in regla and not jsonlogic(regla["expresion"], ev["datos"]):
+            if "expresion" not in regla:
+                continue
+            try:
+                cumple = jsonlogic(regla["expresion"], ev["datos"])
+            except ValueError as e:
+                falla(f"{ruta.name}: regla '{regla['id']}': {e}")
+                continue
+            if not cumple:
                 msg = f"{ruta.name}: incumple la regla '{regla['id']}'"
                 if regla.get("severidad") == "error":
                     falla(msg)
@@ -208,6 +226,7 @@ def main():
     # Suscripciones de los ejemplos: ÚNICO emisor de listas en el que se confía. Las claves de
     # ejemplo son públicas y deterministas: nunca deben usarse como raíz de confianza real.
     suscritos = {nucleo.pub_ejemplo("raiz-confianza")}
+    ahora_ref = datetime(2027, 1, 25, tzinfo=timezone.utc)
 
     # Reconocimientos: firma del emisor
     esquema_rec = cargar(RAIZ / "schemas/reconocimiento.schema.json")
@@ -219,7 +238,7 @@ def main():
             falla(f"{ruta.name}: firma BIP-340 inválida")
         reconocimientos.append(r)
     todas_las_listas = reconocimientos
-    reconocimientos = confianza.listas_vigentes(todas_las_listas, suscritos)
+    reconocimientos = confianza.listas_vigentes(todas_las_listas, suscritos, ahora_ref)
     if len(reconocimientos) != len(todas_las_listas):
         falla("reconocimiento: alguna lista de ejemplo no es vigente (emisor no suscrito, firma inválida o sustituida)")
 
@@ -267,14 +286,9 @@ def main():
         claves = [em["clave"] for em in r["emisores"]]
         if len(set(claves)) != len(claves):
             falla(f"{ruta.name}: un moderador aparece más de una vez en 'emisores'")
-        validas = 0
-        for clave in set(claves):
-            em = next(e for e in r["emisores"] if e["clave"] == clave)
-            if confianza.moderador_reconocido(clave, reconocimientos, fecha(r["fecha"])) \
-                    and nucleo.firma_valida(r, clave, em["firma"], excluir="emisores"):
-                validas += 1
-        if validas < r["umbral"]:
-            falla(f"{ruta.name}: solo {validas} firmas válidas de moderadores reconocidos; el umbral es {r['umbral']}")
+        valida, validas = confianza.retirada_valida(r, reconocimientos, ahora_ref)
+        if not valida:
+            falla(f"{ruta.name}: la retirada no cumple la política de referencia ({validas} firmas válidas de moderadores reconocidos y distintos para el motivo '{r['motivo']}')")
         if r["objetivo_sha256"] not in evidencias:
             falla(f"{ruta.name}: objetivo_sha256 no es el id de ninguna evidencia de examples/")
         elif "imagen_sha256" in r and r["imagen_sha256"] != evidencias[r["objetivo_sha256"]][0]["imagen"]["hash_sha256"]:
@@ -316,7 +330,6 @@ def main():
 
     revisiones = [r for _, r in registros["revision"]]
     esperado = {"otro": "publicable", "carta.restaurante": "bloqueada"}
-    ahora_ref = datetime(2027, 1, 25, tzinfo=timezone.utc)
     for ev, mod in evidencias.values():
         if ev["tipo"] in esperado:
             est = privacidad.estado_revision(ev, mod, revisiones, ahora_ref)
@@ -339,7 +352,7 @@ def main():
     verifs = [cargar(r) for r in sorted((RAIZ / "examples").glob("verificacion-*.json"))]
     ests = [cargar(r) for r in sorted((RAIZ / "examples").glob("estado-*.json"))]
     por_id = {k: v[0] for k, v in evidencias.items()}
-    ahora = datetime(2027, 1, 25, tzinfo=timezone.utc)
+    ahora = ahora_ref
     for ev_id, (ev, m) in evidencias.items():
         salida = confianza.calcular(ev, verifs, ests, por_id, reconocimientos, m, ahora)
         ok &= informe(f"confianza de {ev['esquema_ref']} ({ev_id[:8]})", errores(esquema_conf, salida))
@@ -356,4 +369,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, IndexError) as e:
+        print(f"FALLA error al validar (dato mal formado): {type(e).__name__}: {e}")
+        sys.exit(1)

@@ -9,7 +9,7 @@ Dos roles se deciden fuera del núcleo, con listas firmadas y suscribibles:
 | Rol | Qué puede hacer | Ámbito |
 |---|---|---|
 | `oficial` | Emitir estados con `fuente: oficial` y verificaciones `fuente_oficial` | Obligatorio: rectángulo geográfico válido (`bbox`, mín ≤ máx, sin cruzar el antimeridiano); opcionalmente módulos y fechas |
-| `moderador` | Firmar retiradas (`umbral` firmas de moderadores reconocidos y **distintos**, vigentes en la fecha de la retirada) | Toda la red del nodo que se suscribe |
+| `moderador` | Firmar retiradas | Toda la red del nodo que se suscribe |
 
 - **Sin autoridad única.** Cada nodo o consumidor elige a qué emisores de listas se suscribe. El proyecto puede publicar una lista de arranque, pero nadie está obligado a usarla.
 - **Suscripción:** una lista solo cuenta si su emisor está entre los que el consumidor ha elegido y su firma es válida (`confianza.listas_vigentes`). Sin suscripción no hay reconocimiento: una lista autofirmada por un desconocido no concede nada.
@@ -17,14 +17,22 @@ Dos roles se deciden fuera del núcleo, con listas firmadas y suscribibles:
 - `referencia_externa` apunta a dónde contrastar la clave fuera de la red (p. ej. la web oficial del ayuntamiento). Reconocer una clave oficial es una decisión humana de quien publica la lista.
 - Un registro que dice `fuente: oficial` o `metodo: fuente_oficial` pero cuya clave **no** está reconocida (ámbito, módulo y fechas incluidos) se trata como ciudadano / se ignora.
 
+## Retiradas
+
+El `umbral` que escribe la propia retirada es **informativo**: nadie decide cuántas firmas necesita su propia orden. Cada nodo o consumidor aplica su política de firmas mínimas **por motivo**, con moderadores reconocidos y distintos, evaluados en la fecha de la retirada (que no puede ser futura). Política de referencia (`tools/confianza.py`, `POLITICA_RETIRADA`): 1 firma para `datos_personales` y `solicitud_autor` (retirar primero, revisar después); 2 para el resto. Una retirada precautoria por datos personales con una sola firma debe revisarse después.
+
+## Vigencia de las claves
+
+`desde`/`hasta` de un reconocimiento se evalúan en la **fecha del registro firmado**: lo que firmó una clave mientras era válida sigue valiendo cuando vence, y revocar una clave no reescribe el historial anterior. Para que esa fecha no sea un arma, ningún registro (verificación, estado, revisión, retirada, lista) puede fecharse en el futuro (tolerancia de 10 min). Un atacante con una clave robada puede, no obstante, fechar hacia atrás lo que firme con ella: la revocación debe publicarse con una fecha de inicio de la revocación anterior al robo.
+
 ## Confianza agregada (`confianza.schema.json`)
 
 La salida es un **desglose**, más una puntuación opcional. No se firma ni circula por la red: la calcula cada consumidor. El desglose es lo normativo; la puntuación depende del algoritmo declarado (`algoritmo.nombre` y `version`).
 
 Algoritmo de referencia (`tools/confianza.py`, no normativo, sin reputación de autores):
 
-1. **Se descartan** (y se cuentan en `ignoradas`) las verificaciones con firma inválida, las del propio autor, las fechadas en el futuro, las de fuente oficial no reconocida y las corroboraciones cuya evidencia corroborante no sea del mismo módulo, de otro autor (distinto también del verificador), con firma válida y **a menos del doble de la precisión publicada**. Una misma evidencia corroborante no cuenta dos veces, y un peso 0 (`confianza: 0`) no cuenta.
-2. **Un verificador cuenta una vez:** vale su verificación más reciente (a igual fecha, la que contradice); si cambia de opinión, la anterior deja de contar.
+1. **Se descartan** (y se cuentan en `ignoradas`) las verificaciones con firma inválida, las del propio autor, las fechadas en el futuro, las de fuente oficial no reconocida y las corroboraciones cuya evidencia corroborante no sea del mismo módulo, de otro autor (distinto también del verificador), con firma válida y **a menos del doble de la precisión publicada**. Un mismo autor corroborante no cuenta dos veces (aunque aporte varias fotos o las citen verificadores distintos), y un peso 0 (`confianza: 0`) no cuenta.
+2. **Un verificador cuenta una vez:** vale su verificación más reciente; a igual fecha gana `contradice` sobre `confirma` y ésta sobre `no_concluyente`, luego el peso mayor y por último el `id`. La corroboración independiente exige una evidencia corroborante válida tanto si confirma como si contradice.
 3. **Pesos:** `fuente_oficial` 0,9; `corroboracion_independiente` 0,5; `auditoria_humana` 0,4; `comprobacion_maquina` y `coherencia_geo_temporal` 0,2. Se multiplica por `confianza` (1 si falta).
 4. **Puntuación:** `a_favor × (1 − en_contra)`, donde cada término combina sus pesos como «al menos una señal es cierta»: `1 − Π(1 − peso)`.
 5. **`cumple_minimo_modulo`:** corroboraciones independientes ≥ `corroboraciones_minimas` del módulo (2 por defecto).

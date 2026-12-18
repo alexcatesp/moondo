@@ -180,14 +180,106 @@ class Confianza(unittest.TestCase):
             self.assertEqual(privacidad.estado_revision(ev, self.otro_mod, orden, AHORA), "bloqueada")
 
 
+class Politicas(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lista = leer(RAIZ / "examples/reconocimiento-ayuntamiento.json")
+        cls.vigentes = confianza.listas_vigentes([cls.lista], {nucleo.pub_ejemplo("raiz-confianza")}, AHORA)
+        cls.desp = leer(RAIZ / "examples/evidencia-desperfecto.json")
+
+    def retirada(self, motivo, moderadores, fecha="2027-01-10T00:00:00Z", umbral=1):
+        r = {"version_nucleo": "0.2", "objetivo_sha256": nucleo.id_registro(self.desp), "motivo": motivo, "fecha": fecha,
+             "umbral": umbral, "emisores": []}
+        r["emisores"] = [{"clave": nucleo.pub_ejemplo(m), "firma": ""} for m in moderadores]
+        for e, m in zip(r["emisores"], moderadores):
+            e["firma"] = nucleo.firmar_registro(r, nucleo.clave_ejemplo(m), "emisores")
+        return r
+
+    def test_umbral_propio_no_vincula(self):
+        r = self.retirada("contenido_ilegal", ["moderador-1"], umbral=1)
+        self.assertEqual(confianza.retirada_valida(r, self.vigentes, AHORA), (False, 1))
+
+    def test_politica_por_motivo(self):
+        self.assertTrue(confianza.retirada_valida(self.retirada("datos_personales", ["moderador-1"]), self.vigentes, AHORA)[0])
+        self.assertTrue(confianza.retirada_valida(self.retirada("contenido_ilegal", ["moderador-1", "moderador-2"]), self.vigentes, AHORA)[0])
+
+    def test_moderador_repetido_no_suma(self):
+        r = self.retirada("contenido_ilegal", ["moderador-1", "moderador-1"])
+        self.assertEqual(confianza.retirada_valida(r, self.vigentes, AHORA), (False, 1))
+
+    def test_retirada_futura_no_vale(self):
+        r = self.retirada("datos_personales", ["moderador-1"], fecha="2030-01-01T00:00:00Z")
+        self.assertEqual(confianza.retirada_valida(r, self.vigentes, AHORA), (False, 0))
+
+    def test_vigencia_en_fecha_del_registro(self):
+        lista = dict(self.lista, entradas=[{"clave": nucleo.pub_ejemplo("moderador-1"), "rol": "moderador", "entidad": "x",
+                                             "desde": "2026-01-01T00:00:00Z", "hasta": "2027-01-05T00:00:00Z"}])
+        antes = self.retirada("datos_personales", ["moderador-1"], fecha="2027-01-02T00:00:00Z")
+        despues = self.retirada("datos_personales", ["moderador-1"], fecha="2027-01-10T00:00:00Z")
+        self.assertTrue(confianza.retirada_valida(antes, [lista], AHORA)[0])   # firmada cuando era válida
+        self.assertFalse(confianza.retirada_valida(despues, [lista], AHORA)[0])
+
+    def test_lista_futura_no_revoca(self):
+        futura = firmado(dict(self.lista, entradas=[], fecha="2099-01-01T00:00:00Z"), "raiz-confianza", "emisor")
+        vig = confianza.listas_vigentes([self.lista, futura], {nucleo.pub_ejemplo("raiz-confianza")}, AHORA)
+        self.assertTrue(confianza.clave_reconocida(nucleo.pub_ejemplo("ayuntamiento"), "oficial", self.desp, vig, AHORA))
+
+    def test_listas_misma_fecha_orden_indiferente(self):
+        a = firmado(dict(self.lista, entradas=[], titulo="a"), "raiz-confianza", "emisor")
+        b = firmado(dict(self.lista, titulo="b"), "raiz-confianza", "emisor")
+        raiz = {nucleo.pub_ejemplo("raiz-confianza")}
+        x = confianza.listas_vigentes([a, b], raiz, AHORA)
+        y = confianza.listas_vigentes([b, a], raiz, AHORA)
+        self.assertEqual([nucleo.id_registro(l) for l in x], [nucleo.id_registro(l) for l in y])
+
+    def test_mismo_autor_corroborante_cuenta_una_vez(self):
+        mod = leer(RAIZ / "modulos/urbano.desperfecto.v1.json")
+        segunda = leer(RAIZ / "examples/evidencia-desperfecto-corroboracion.json")
+        tercera = dict(segunda, creado="2026-12-18T16:30:00Z")
+        tercera = firmado(tercera, "autor-desperfecto-2", "autor")
+        por_id = {nucleo.id_registro(e): e for e in (segunda, tercera)}
+        vs = []
+        for rol, corr in (("verificador", segunda), ("verificador-2", tercera)):
+            v = {"version_nucleo": "0.2", "evidencia_sha256": nucleo.id_registro(self.desp), "verificador": "", "metodo": "corroboracion_independiente",
+                 "resultado": "confirma", "evidencia_corroborante_sha256": nucleo.id_registro(corr), "fecha": "2026-12-19T00:00:00Z", "firma": ""}
+            vs.append(firmado(v, rol, "verificador"))
+        s = confianza.calcular(self.desp, vs, [], por_id, self.vigentes, mod, AHORA)
+        self.assertEqual(s["desglose"]["corroboraciones_independientes"], 1)
+
+    def test_contradiccion_por_corroboracion_exige_evidencia_valida(self):
+        mod = leer(RAIZ / "modulos/urbano.desperfecto.v1.json")
+        v = {"version_nucleo": "0.2", "evidencia_sha256": nucleo.id_registro(self.desp), "verificador": "", "metodo": "corroboracion_independiente",
+             "resultado": "contradice", "evidencia_corroborante_sha256": "f" * 64, "fecha": "2026-12-19T00:00:00Z", "firma": ""}
+        s = confianza.calcular(self.desp, [firmado(v, "verificador", "verificador")], [], {}, self.vigentes, mod, AHORA)
+        self.assertEqual((s["desglose"]["contradicciones"], s["desglose"]["ignoradas"]), (0, 1))
+
+
 class Canonico(unittest.TestCase):
     def test_enteros_y_decimales_ordinarios(self):
         self.assertEqual(nucleo.canonico({"b": 3.0, "a": [1, 0.5]}), '{"a":[1,0.5],"b":3}')
 
     def test_rechazos(self):
-        for malo in ({"x": 1e-7}, {"x": 1e21}, {"x": 2 ** 53 + 1}, {"x": float("nan")}, {"x": "\ud800"}):
+        for malo in ({"x": 2 ** 53 + 1}, {"x": float("nan")}, {"x": float("inf")}, {"x": "\ud800"}):
             with self.assertRaises(ValueError, msg=repr(malo)):
                 nucleo.canonico(malo)
+
+    def test_numeros_como_ecmascript(self):
+        casos = {0.00001: "0.00001", 1e-7: "1e-7", 1.5e-7: "1.5e-07".replace("e-07", "e-7"), 1e21: "1e+21", 100.0: "100",
+                 -0.0: "0", 123456789.12345679: "123456789.12345679", 9007199254740993.0: "9007199254740992", 5e-324: "5e-324"}
+        for x, esperado in casos.items():
+            self.assertEqual(nucleo.numero_es6(x), esperado, x)
+
+    @unittest.skipUnless(shutil.which("node"), "Node no instalado")
+    def test_coincide_con_node(self):
+        import random
+        rnd = random.Random(7)
+        valores = [rnd.choice([rnd.uniform(-1e6, 1e6), rnd.uniform(0, 1) * 10 ** rnd.randint(-12, 24), float(rnd.randint(-2 ** 60, 2 ** 60))])
+                   for _ in range(400)]
+        js = "const v=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify(v.map(x=>JSON.stringify(x))))"
+        salida = subprocess.run(["node", "-e", js], input=json.dumps(valores), capture_output=True, text=True, check=True).stdout
+        esperados = json.loads(salida)
+        for x, e in zip(valores, esperados):
+            self.assertEqual(nucleo.numero_es6(x) if x != int(x) or abs(x) >= 2 ** 53 else str(int(x)), e, repr(x))
 
     def test_orden_de_claves_utf16(self):
         # U+FF5E (BMP alto) frente a U+1F600 (par sustituto D83D): en UTF-16 el emoji va primero.
