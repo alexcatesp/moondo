@@ -1,0 +1,11 @@
+{
+  "version_nucleo": "0.2",
+  "evidencia_sha256": "5406cc908a176245b27283494c8e6ebc519a65306fe6be836df8a0d348d19467",
+  "revisor": "d0663dc8f150ba805b911d2410a64d05b697a1bde06e27a948cdbb6cc0047749",
+  "veredicto": "necesita_difuminado",
+  "motivos": [
+    "texto_personal"
+  ],
+  "fecha": "2026-12-18T18:30:00Z",
+  "firma": "49b805c6191806ad30008e6f6719c33c5cf51a8020308030508995aadbb09b9caff061e9525904c6346770a4e005f21473458e8d61dbd0c4b46a3cd0cccc19f7"
+}

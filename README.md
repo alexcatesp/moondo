@@ -10,10 +10,10 @@ Red abierta y distribuida de **evidencias gráficas verificables**, consumible p
 - `docs/PRIVACIDAD.md`: requisitos de privacidad y responsabilidad legal.
 - `docs/CONFIANZA.md`: reconocimiento de claves oficiales/moderadoras y confianza agregada.
 - `docs/MODULOS.md`: cómo añadir una vertical sin tocar el núcleo.
-- `schemas/`: JSON Schema del núcleo (`evidencia`, `verificacion`, `estado`, `retirada`, `reconocimiento`, `confianza`) y del `modulo`.
-- `modulos/`: un archivo por dominio (`carta.restaurante`, `urbano.desperfecto`) y una plantilla.
-- `examples/`: ejemplos de evidencia, verificación y estado.
-- `tools/`: `validar.py` (también comprueba las firmas BIP-340 de los ejemplos), `firmar_ejemplos.py` (regenera ids y firmas), `confianza.py` (algoritmo de referencia), `bip340.py` y `nucleo.py`.
+- `schemas/`: JSON Schema del núcleo (`evidencia`, `verificacion`, `estado`, `retirada`, `reconocimiento`, `confianza`, `denuncia`, `revision`, `extraccion`, `perfil`) y del `modulo`.
+- `modulos/`: un archivo por dominio (`carta.restaurante`, `urbano.desperfecto`, `ambiente.ruido`, `otro`) y una plantilla.
+- `examples/`: ejemplos firmados de todos los registros (evidencia, verificación, estado, retirada, denuncia, revisión, extracción, perfil, reconocimiento).
+- `tools/`: `validar.py` (también comprueba las firmas BIP-340 de los ejemplos), `firmar_ejemplos.py` (regenera ids y firmas), `confianza.py` y `privacidad.py` (algoritmos de referencia), `bip340.py` y `nucleo.py`.
 - `tools/validar.py`: valida esquemas, módulos y ejemplos, y sus referencias cruzadas (ids, vocabulario de estados, precisión, caducidad).
 
 ## Validar

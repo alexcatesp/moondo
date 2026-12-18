@@ -6,10 +6,24 @@ from datetime import datetime
 import bip340
 
 
+def _normalizar(obj):
+    """Un decimal entero (3.0) se escribe como entero (3), igual que RFC 8785."""
+    if isinstance(obj, float):
+        if obj != obj or obj in (float("inf"), float("-inf")):
+            raise ValueError("NaN e infinitos no son JSON válido")
+        return int(obj) if obj == int(obj) and abs(obj) < 1e21 else obj
+    if isinstance(obj, dict):
+        return {k: _normalizar(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_normalizar(v) for v in obj]
+    return obj
+
+
 def canonico(obj):
-    """JSON canónico (aproximación de RFC 8785 válida para los ejemplos: claves
-    ordenadas, sin espacios, UTF-8; sin números exóticos)."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """JSON canónico: claves ordenadas, sin espacios, UTF-8 y enteros sin '.0'.
+    Aproximación de RFC 8785 válida mientras los números sean enteros o decimales
+    de magnitud ordinaria (sin notación exponencial); ver docs/ARQUITECTURA.md."""
+    return json.dumps(_normalizar(obj), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def id_registro(registro, excluir="firma"):

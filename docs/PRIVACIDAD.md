@@ -15,12 +15,13 @@
 2. **Rechazo directo:** primer plano de persona, menores, documentos, interiores privados.
 3. **Recomprobación en cada nodo** con los mismos detectores; guardar qué detectó y con qué versión.
 4. **Solo circula la imagen anonimizada.** El original no sale del móvil, sin excepciones.
-5. **Revisión comunitaria** solo sobre imágenes ya difuminadas; asimétrica (1 "no seguro" bloquea; 5 aprobaciones para publicar en riesgo medio). Revisores aleatorios, independientes, con imágenes trampa para medir calidad.
+5. **Revisión comunitaria** (`revision.schema.json`) solo sobre imágenes ya difuminadas; asimétrica (1 "no seguro" bloquea; 5 aprobaciones para publicar en riesgo medio). Revisores aleatorios, independientes, con imágenes trampa para medir calidad.
 6. **Contenido grave** (menores, desnudez, ilegal): nunca por la comunidad; rechazo o moderadores de confianza.
-7. **Denuncia** en cada evidencia, plazo de respuesta corto, decisión motivada.
+7. **Denuncia** en cada evidencia (`denuncia.schema.json`: cualquiera puede denunciar, con clave desechable; sin datos de contacto en el registro público), plazo de respuesta corto y decisión motivada (campos `notas` y `denuncias_sha256` de la retirada).
 8. **Retirada** por tombstone multifirma; los nodos la respetan y bloquean el hash.
 9. **Ubicación:** publicar solo posición redondeada (~100 m). La exacta, si existe, es privada y caduca.
-10. **Usuario:** seudónimo y clave pública; mínimo de datos; versión de términos aceptados.
+10. **Usuario:** seudónimo y clave pública; mínimo de datos; versión de términos aceptados (`perfil.schema.json`: sin correo, nombre real ni ubicación).
+10b. **Sensores:** los módulos de medición guardan la magnitud, nunca la señal en bruto (p. ej. audio de un sonómetro).
 11. **Retención:** plazos fijos y borrado automático de datos privados.
 12. **Derechos:** canal de acceso y supresión para el autor y para terceros fotografiados.
 

@@ -1,0 +1,58 @@
+{
+  "version_nucleo": "0.2",
+  "tipo": "ambiente.ruido",
+  "esquema_ref": "ambiente.ruido/v1",
+  "autor": "6a70d62114bc520b6166d498340826f7fe9744c5e00783e4ea0bf657cbbcd16d",
+  "creado": "2026-12-18T21:10:00Z",
+  "fecha_observacion": "2026-12-18T21:00:00Z",
+  "valido_hasta": "2027-06-01T00:00:00Z",
+  "ubicacion": {
+    "lat": 41.652,
+    "lon": -4.724,
+    "precision_m": 100,
+    "nombre": "Calle de ejemplo"
+  },
+  "imagen": {
+    "hash_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "mime": "image/webp",
+    "bytes": 76543,
+    "anonimizada": true
+  },
+  "captura": {
+    "firma_dispositivo": "attestation-token-ejemplo",
+    "ediciones_declaradas": [
+      "difuminado_automatico"
+    ],
+    "app_version": "0.2.0"
+  },
+  "privacidad": {
+    "riesgo": "bajo",
+    "pii_detectado": {
+      "caras": 0,
+      "matriculas": 0,
+      "texto_personal": false
+    },
+    "detector_version": "privfilter-0.2",
+    "revision_humana": "no_necesaria"
+  },
+  "licencia": "CC0-1.0",
+  "metodo_obtencion": {
+    "metodo": "medicion",
+    "incertidumbre": {
+      "leq_db": 2.5
+    },
+    "calibracion_id": "calib-ejemplo-movil-2026-11"
+  },
+  "datos": {
+    "leq_db": 68.4,
+    "ponderacion": "A",
+    "duracion_s": 120,
+    "fuente_dominante": "trafico",
+    "dispositivo": "Móvil de ejemplo"
+  },
+  "etiquetas": [
+    "ruido",
+    "trafico"
+  ],
+  "firma": "bd30550cadd2a0c8f2443ff854cf059f69333d0a3036f9ce259cf4ffa177a587a451ca78b91da69555da2ebdb66abd2199281a99655dbe0a363f1bd4fff8358b"
+}

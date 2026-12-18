@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/perfil.schema.json",
+  "title": "Perfil de usuario",
+  "description": "Registro mínimo y firmado por la propia clave: seudónimo y versión de los términos aceptados. No lleva correo, nombre real ni ubicación. El autor puede retirarlo publicando uno más reciente.",
+  "type": "object",
+  "required": [
+    "version_nucleo",
+    "clave",
+    "seudonimo",
+    "version_terminos",
+    "aceptado",
+    "fecha",
+    "firma"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "clave": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340); firma el propio registro."
+    },
+    "seudonimo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "version_terminos": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "aceptado": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Cuándo aceptó los términos."
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/extraccion.schema.json",
+  "title": "Extracción (atestación)",
+  "description": "Resultado firmado de extraer 'datos' estructurados de la imagen de una evidencia (OCR, modelo de visión o persona). Es una atestación aparte, con la versión del extractor, para que varios nodos extraigan y se puedan comparar. No sustituye a 'datos' de la evidencia: el consumidor decide a cuál fiarse.",
+  "type": "object",
+  "required": [
+    "version_nucleo",
+    "evidencia_sha256",
+    "extractor",
+    "version_extractor",
+    "esquema_ref",
+    "datos",
+    "confianza",
+    "fecha",
+    "firma"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "evidencia_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "'id' del registro de evidencia (SHA-256 del JSON canónico sin 'firma')."
+    },
+    "extractor": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340) del nodo o dispositivo que extrae."
+    },
+    "version_extractor": {
+      "type": "string",
+      "description": "Modelo y versión, p. ej. 'vlm-ejemplo-0.2'."
+    },
+    "esquema_ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*/v\\d+$",
+      "description": "Módulo y versión contra el que se valida 'datos'."
+    },
+    "datos": {
+      "type": "object"
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  }
+}

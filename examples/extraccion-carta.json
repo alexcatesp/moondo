@@ -1,0 +1,25 @@
+{
+  "version_nucleo": "0.2",
+  "evidencia_sha256": "5406cc908a176245b27283494c8e6ebc519a65306fe6be836df8a0d348d19467",
+  "extractor": "cf45c350824ae2cf663debd284d6c34cd5a4a5d17a9fdebf590f30b8debfa65a",
+  "version_extractor": "vlm-ejemplo-0.2",
+  "esquema_ref": "carta.restaurante/v1",
+  "datos": {
+    "moneda": "EUR",
+    "items": [
+      {
+        "nombre": "Helado de vainilla",
+        "categoria": "helados",
+        "precio": 3.5
+      },
+      {
+        "nombre": "Helado de chocolate",
+        "categoria": "helados",
+        "precio": 3.5
+      }
+    ]
+  },
+  "confianza": 0.87,
+  "fecha": "2026-12-18T17:35:00Z",
+  "firma": "a98353d2ebb61041042e62cc6ff17236341d8a5330d617b23cd1b5b77bf958a2b3af72b37953a283536022bd5c21a8ef2c96935b7e3845028140c4efedfe3271"
+}

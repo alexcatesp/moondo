@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bip340
 import confianza
 import nucleo
+import privacidad
 from nucleo import fecha, id_registro
 
 try:
@@ -150,6 +151,24 @@ def main():
                     falla(msg)
                 else:
                     print(f"AVISO {msg}")
+        med = m.get("medicion")
+        mo = ev["metodo_obtencion"]
+        if med:
+            if mo["metodo"] != "medicion":
+                falla(f"{ruta.name}: el módulo {ev['esquema_ref']} es de medición pero metodo_obtencion es '{mo['metodo']}'")
+            if med.get("requiere_calibracion") and not mo.get("calibracion_id"):
+                falla(f"{ruta.name}: falta calibracion_id")
+            campos = {mg["campo"]: mg for mg in med["magnitudes"]}
+            for campo, mg in campos.items():
+                valor = ev["datos"].get(campo)
+                lo, hi = mg.get("rango_valido", [float("-inf"), float("inf")])
+                if valor is None or not lo <= valor <= hi:
+                    falla(f"{ruta.name}: '{campo}' ausente o fuera de rango {mg.get('rango_valido')}")
+                if campo not in mo.get("incertidumbre", {}):
+                    falla(f"{ruta.name}: falta incertidumbre para '{campo}'")
+            for campo in mo.get("incertidumbre", {}):
+                if campo not in campos:
+                    falla(f"{ruta.name}: incertidumbre de '{campo}', que el módulo no declara como magnitud")
         if not nucleo.firma_valida(ev, ev["autor"], ev["firma"]):
             falla(f"{ruta.name}: firma BIP-340 inválida (regenera con tools/firmar_ejemplos.py)")
         evidencias[id_registro(ev)] = (ev, m)
@@ -218,6 +237,56 @@ def main():
             falla(f"{ruta.name}: solo {validas} firmas válidas de moderadores reconocidos; el umbral es {r['umbral']}")
         if r["objetivo_sha256"] not in evidencias:
             falla(f"{ruta.name}: objetivo_sha256 no es el id de ninguna evidencia de examples/")
+
+    # Registros auxiliares: perfil, extracción, denuncia y revisión de privacidad
+    def cargar_tipo(prefijo, esquema):
+        esq = cargar(RAIZ / f"schemas/{esquema}.schema.json")
+        lista = []
+        for ruta in sorted((RAIZ / "examples").glob(f"{prefijo}-*.json")):
+            r = cargar(ruta)
+            ok_local = informe(str(ruta.relative_to(RAIZ)), errores(esq, r))
+            nonlocal_ok.append(ok_local)
+            lista.append((ruta, r))
+        return lista
+
+    nonlocal_ok = []
+    campo_firmante = {"perfil": "clave", "extraccion": "extractor", "denuncia": "denunciante", "revision": "revisor"}
+    registros = {}
+    for prefijo in campo_firmante:
+        registros[prefijo] = cargar_tipo(prefijo, prefijo)
+        for ruta, r in registros[prefijo]:
+            if not nucleo.firma_valida(r, r[campo_firmante[prefijo]], r["firma"]):
+                falla(f"{ruta.name}: firma BIP-340 inválida")
+            ref = r.get("evidencia_sha256") or r.get("objetivo_sha256")
+            if prefijo != "perfil" and ref not in evidencias:
+                falla(f"{ruta.name}: referencia a una evidencia que no está en examples/")
+    ok &= all(nonlocal_ok)
+
+    for ruta, x in registros["extraccion"]:
+        m = modulos.get(x["esquema_ref"])
+        ev = evidencias.get(x["evidencia_sha256"], (None, None))[0]
+        if not m:
+            falla(f"{ruta.name}: módulo {x['esquema_ref']} no encontrado")
+        else:
+            ok &= informe(f"{ruta.name}: datos frente a {x['esquema_ref']}", errores(m["esquema_datos"], x["datos"]))
+        if ev and x["esquema_ref"] != ev["esquema_ref"]:
+            falla(f"{ruta.name}: esquema_ref distinto del de la evidencia")
+
+    revisiones = [r for _, r in registros["revision"]]
+    esperado = {"otro": "publicable", "carta.restaurante": "bloqueada"}
+    for ev, _ in evidencias.values():
+        if ev["tipo"] in esperado:
+            est = privacidad.estado_revision(ev, revisiones)
+            if est != esperado[ev["tipo"]]:
+                falla(f"revisión de privacidad de {ev['tipo']}: se esperaba {esperado[ev['tipo']]} y salió {est}")
+            else:
+                print(f"OK    revisión de privacidad de {ev['tipo']}: {est}")
+
+    ids_denuncia = {id_registro(r) for _, r in registros["denuncia"]}
+    for ruta in sorted((RAIZ / "examples").glob("retirada-*.json")):
+        for dsha in cargar(ruta).get("denuncias_sha256", []):
+            if dsha not in ids_denuncia:
+                falla(f"{ruta.name}: denuncias_sha256 apunta a una denuncia que no está en examples/")
 
     # Confianza: el algoritmo de referencia debe producir una salida válida y coherente
     esquema_conf = cargar(RAIZ / "schemas/confianza.schema.json")

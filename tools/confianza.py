@@ -8,14 +8,13 @@ import nucleo
 
 NOMBRE, VERSION = "referencia", "1"
 
-# Peso de cada método al confirmar o contradecir. 'revision_privacidad' no habla de veracidad.
+# Peso de cada método al confirmar o contradecir.
 PESOS = {
     "comprobacion_maquina": 0.2,
     "coherencia_geo_temporal": 0.2,
     "corroboracion_independiente": 0.5,
     "auditoria_humana": 0.4,
     "fuente_oficial": 0.9,
-    "revision_privacidad": 0.0,
 }
 
 

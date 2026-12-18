@@ -36,8 +36,23 @@ def main():
         "desp": firmar("evidencia-desperfecto.json", "autor-desperfecto", "autor"),
         "desp2": firmar("evidencia-desperfecto-corroboracion.json", "autor-desperfecto-2", "autor"),
         "otro": firmar("evidencia-arbol-navidad.json", "autor-arbol", "autor"),
+        "ruido": firmar("evidencia-ruido.json", "autor-ruido", "autor"),
     }
     ids = {k: nucleo.id_registro(v) for k, v in ev.items()}
+
+    def con_referencia(nombre, campo, valor, rol, clave_campo):
+        d = cargar(nombre)
+        d[campo] = valor
+        guardar(nombre, d)
+        return firmar(nombre, rol, clave_campo)
+
+    # Perfil, extracción, denuncia y revisiones de privacidad
+    firmar("perfil-autor-desperfecto.json", "autor-desperfecto", "clave")
+    con_referencia("extraccion-carta.json", "evidencia_sha256", ids["carta"], "nodo-extractor", "extractor")
+    den = con_referencia("denuncia-ejemplo.json", "objetivo_sha256", ids["carta"], "denunciante", "denunciante")
+    for i in range(1, 6):
+        con_referencia(f"revision-arbol-{i}.json", "evidencia_sha256", ids["otro"], f"revisor-{i}", "revisor")
+    con_referencia("revision-arbol-bloqueo.json", "evidencia_sha256", ids["carta"], "revisor-6", "revisor")
 
     # Lista de reconocimiento (raíz de confianza de los ejemplos)
     rec = cargar("reconocimiento-ayuntamiento.json")
@@ -72,6 +87,7 @@ def main():
     # Retirada multifirma: cada moderador firma el registro sin 'emisores'
     r = cargar("retirada-ejemplo.json")
     r["objetivo_sha256"] = ids["carta"]
+    r["denuncias_sha256"] = [nucleo.id_registro(den)]
     r["imagen_sha256"] = ev["carta"]["imagen"]["hash_sha256"]
     r["emisores"] = [{"clave": nucleo.pub_ejemplo(m), "firma": ""} for m in ("moderador-1", "moderador-2")]
     for emisor, m in zip(r["emisores"], ("moderador-1", "moderador-2")):

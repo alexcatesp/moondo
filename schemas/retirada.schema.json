@@ -73,6 +73,15 @@
           }
         }
       }
+    },
+    "denuncias_sha256": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "maxItems": 50,
+      "description": "'id' de las denuncias que motivan la retirada, si las hay."
     }
   }
 }

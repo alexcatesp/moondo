@@ -18,6 +18,10 @@ Plataforma abierta, horizontal y distribuida donde cualquiera sube **evidencias 
 | Evidencia | Registro firmado (`evidencia.schema.json`) | Relays / nodos |
 | Verificaciones | Atestaciones firmadas, solo añadir (`verificacion.schema.json`) | Relays / nodos |
 | Retiradas | Tombstones multifirma (`retirada.schema.json`) | Relays / nodos, listas suscribibles |
+| Extracciones | Atestaciones firmadas del resultado de leer la imagen (`extraccion.schema.json`) | Relays / nodos |
+| Revisiones de privacidad | Votos firmados sobre imágenes ya anonimizadas (`revision.schema.json`) | Relays / nodos |
+| Denuncias | Notificaciones firmadas de contenido problemático (`denuncia.schema.json`) | Relays / nodos |
+| Perfiles | Seudónimo y términos aceptados, firmado por la propia clave (`perfil.schema.json`) | Relays / nodos |
 | Reconocimientos | Listas firmadas de claves oficiales y moderadoras (`reconocimiento.schema.json`) | Relays / nodos, suscribibles |
 | Módulos | Definiciones de dominio (`modulo.schema.json`) | Registro de esquemas versionado |
 
@@ -33,6 +37,7 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 
 - **`id` del registro:** SHA-256 del JSON canónico (RFC 8785) del registro sin el campo `firma`. No se almacena. Verificaciones, estados y retiradas lo referencian como `evidencia_sha256` / `objetivo_sha256`. El hash de la imagen (`imagen.hash_sha256`) es otra cosa: identifica el blob.
 - **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Se firma el `id` (32 bytes). Las retiradas firman el `id` del registro sin `emisores`. `tools/bip340.py` es una implementación de referencia, comprobada con el vector 0 del BIP-340, solo para ejemplos.
+- **Números en el JSON canónico:** los enteros se escriben sin `.0` (como RFC 8785). `tools/nucleo.py` es una aproximación válida para enteros y decimales ordinarios; con notación exponencial o números extremos otro cliente podría calcular otro `id`. Se evitan en los módulos hasta tener vectores de prueba entre lenguajes.
 - **Estado vigente:** el de `fecha` más reciente con firma válida, oficial o ciudadano; empate, gana `oficial`. El estado debe estar en el vocabulario `estados` del módulo de la evidencia.
 - **Vigencia:** `valido_hasta` no puede superar `fecha_observacion + caducidad_dias` del módulo; si falta, rige ese máximo.
 - **Ubicación:** `ubicacion.precision_m` no puede ser menor que `precision_ubicacion_m` del módulo (100 m por defecto). Es el redondeo publicado, no la precisión del GPS.
@@ -50,15 +55,15 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 **En los nodos (cada uno valida lo que recibe)**
 7. Recomprobación ligera de privacidad (mismos detectores, ~20-40 M de parámetros).
 8. Contenido ilegal (hashes conocidos) y duplicados (hash perceptual).
-9. Extracción a JSON (nodos con capacidad, o el propio móvil): resultado como atestación con versión del extractor.
-10. Riesgo bajo → publica y revisión por muestreo. Medio → revisores sobre la imagen ya difuminada (5 aprobaciones, 1 marca "no seguro" bloquea). Alto → moderador.
+9. Extracción a JSON (nodos con capacidad, o el propio móvil): resultado como atestación (`extraccion`) con versión del extractor.
+10. Riesgo bajo → publica y revisión por muestreo. Medio → revisores (`revision`) sobre la imagen ya difuminada (5 aprobaciones, 1 marca "no seguro" bloquea; `tools/privacidad.py`). Alto → moderador.
 11. Verificación de veracidad: coherencia geo-temporal, corroboración independiente, fuentes oficiales.
-12. Denuncia en cada evidencia; retirada por tombstone multifirma.
+12. Denuncia (`denuncia`) en cada evidencia; retirada por tombstone multifirma que cita las denuncias que la motivan.
 13. Caducidad (`valido_hasta`) y reverificación periódica.
 
 ## Tecnología candidata (a prototipar)
 
-Nostr (eventos firmados) + Blossom (blobs por SHA-256, espejado entre servidores). Alternativas evaluadas: Iroh (BLAKE3, relays), IPFS/libp2p (mala experiencia en móvil, bootstrap centralizado), protocolo AT (índice caro). Los *kinds* de Nostr para cada tipo de registro están por asignar (posible NIP).
+Nostr (eventos firmados) + Blossom (blobs por SHA-256, espejado entre servidores). Alternativas evaluadas: Iroh (BLAKE3, relays), IPFS/libp2p (mala experiencia en móvil, bootstrap centralizado), protocolo AT (índice caro). La salida de confianza (`confianza.schema.json`) no es un registro de la red: la calcula cada consumidor. Los *kinds* de Nostr para cada tipo de registro están por asignar (posible NIP).
 
 ## Coste cero para el creador
 

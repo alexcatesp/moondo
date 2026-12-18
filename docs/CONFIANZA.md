@@ -24,7 +24,7 @@ Algoritmo de referencia (`tools/confianza.py`, no normativo, sin reputación de 
 
 1. **Se descartan** (y se cuentan en `ignoradas`) las verificaciones con firma inválida, las del propio autor, las de fuente oficial no reconocida y las corroboraciones cuya evidencia corroborante no sea de otro autor ni del propio verificador, o tenga firma inválida.
 2. **Un verificador cuenta una vez** por dirección (confirma / contradice): vale su método de mayor peso.
-3. **Pesos:** `fuente_oficial` 0,9; `corroboracion_independiente` 0,5; `auditoria_humana` 0,4; `comprobacion_maquina` y `coherencia_geo_temporal` 0,2; `revision_privacidad` 0 (no habla de veracidad). Se multiplica por `confianza` (1 si falta).
+3. **Pesos:** `fuente_oficial` 0,9; `corroboracion_independiente` 0,5; `auditoria_humana` 0,4; `comprobacion_maquina` y `coherencia_geo_temporal` 0,2. Se multiplica por `confianza` (1 si falta).
 4. **Puntuación:** `a_favor × (1 − en_contra)`, donde cada término combina sus pesos como «al menos una señal es cierta»: `1 − Π(1 − peso)`.
 5. **`cumple_minimo_modulo`:** corroboraciones independientes ≥ `corroboraciones_minimas` del módulo (2 por defecto).
 6. **`caducada`:** pasado `valido_hasta` (o `fecha_observacion + caducidad_dias`). No modifica la puntuación; el consumidor decide.

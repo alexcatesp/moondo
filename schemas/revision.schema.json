@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/revision.schema.json",
+  "title": "Revisión de privacidad",
+  "description": "Voto firmado de un revisor sobre si una imagen ya anonimizada es segura de publicar. Es independiente de 'verificacion' (que habla de veracidad). Un 'no_seguro' o 'necesita_difuminado' bloquea; el umbral de aprobaciones depende del riesgo (ver docs/PRIVACIDAD.md). Las imágenes trampa para medir la calidad del revisor las gestiona el nodo y no aparecen en el registro.",
+  "type": "object",
+  "required": [
+    "version_nucleo",
+    "evidencia_sha256",
+    "revisor",
+    "veredicto",
+    "fecha",
+    "firma"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "evidencia_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "'id' del registro de evidencia (SHA-256 del JSON canónico sin 'firma')."
+    },
+    "revisor": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340)."
+    },
+    "veredicto": {
+      "enum": [
+        "seguro",
+        "no_seguro",
+        "necesita_difuminado"
+      ]
+    },
+    "motivos": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "cara_visible",
+          "matricula",
+          "texto_personal",
+          "menor",
+          "desnudez",
+          "documento",
+          "interior_privado",
+          "otro"
+        ]
+      }
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "veredicto": {
+            "enum": [
+              "no_seguro",
+              "necesita_difuminado"
+            ]
+          }
+        },
+        "required": [
+          "veredicto"
+        ]
+      },
+      "then": {
+        "required": [
+          "motivos"
+        ],
+        "properties": {
+          "motivos": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

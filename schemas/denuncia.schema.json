@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/denuncia.schema.json",
+  "title": "Denuncia (notificación)",
+  "description": "Notificación firmada de contenido problemático sobre una evidencia (aviso y retirada). Cualquiera puede denunciar, con una clave desechable si quiere. El canal de contacto y de respuesta lo gestiona el nodo fuera del registro: aquí no se publican datos de contacto. La decisión motivada es una 'retirada' (campo 'notas' y 'denuncias_sha256') o la respuesta del nodo.",
+  "type": "object",
+  "required": [
+    "version_nucleo",
+    "objetivo_sha256",
+    "denunciante",
+    "motivo",
+    "explicacion",
+    "buena_fe",
+    "fecha",
+    "firma"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "objetivo_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "'id' del registro de evidencia (SHA-256 del JSON canónico sin 'firma')."
+    },
+    "denunciante": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340); puede ser desechable."
+    },
+    "motivo": {
+      "enum": [
+        "datos_personales",
+        "contenido_ilegal",
+        "derechos_autor",
+        "informacion_falsa",
+        "otro"
+      ]
+    },
+    "explicacion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "Por qué se considera problemático, con el detalle suficiente para valorarlo."
+    },
+    "buena_fe": {
+      "const": true,
+      "description": "Declaración de que la información es exacta y completa a juicio de quien denuncia."
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  }
+}

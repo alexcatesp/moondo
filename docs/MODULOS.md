@@ -9,8 +9,9 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 3. Incluye al menos un ejemplo en `ejemplos` (el validador lo comprueba).
 4. Declara el perfil de privacidad: riesgo base, qué se rechaza y, si hace falta, `precision_ubicacion_m` (por defecto 100 m).
 5. Define cómo se verifica (corroboraciones mínimas, fuentes oficiales) y, si el dominio tiene ciclo de vida, la lista `estados`.
-6. Si usas `expresion` en una regla, escríbela en JSONLogic sobre `datos`; el validador la evalúa contra tus ejemplos.
-7. Ejecuta `python3 tools/validar.py`.
+6. Si el módulo es de medición, declara el bloque `medicion` (`magnitudes` con campo, unidad y rango; `requiere_calibracion`). El validador exige entonces `metodo: medicion`, `incertidumbre` para cada magnitud y, si procede, `calibracion_id`.
+7. Si usas `expresion` en una regla, escríbela en JSONLogic sobre `datos`; el validador la evalúa contra tus ejemplos.
+8. Ejecuta `python3 tools/validar.py`.
 
 ## Reglas
 
@@ -26,5 +27,6 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 |---|---|---|
 | `carta.restaurante` | Precios de cartas y menús | borrador |
 | `urbano.desperfecto` | Baldosas rotas, baches, señales... con ciclo de vida | borrador |
+| `ambiente.ruido` | Nivel sonoro medido (con incertidumbre y calibración) | borrador |
 | `otro` | Tipo genérico (descripción libre + etiquetas) | borrador |
 | `alan.farola` | Alumbrado y contaminación lumínica | planificado, sin definir |

@@ -226,7 +226,7 @@
         },
         "incertidumbre": {
           "type": "object",
-          "description": "Para datos medidos: magnitud -> incertidumbre. Estructura libre por módulo."
+          "description": "Para datos medidos: campo de 'datos' -> incertidumbre expandida, en la unidad de ese campo. Debe cubrir campos declarados en 'medicion' del módulo."
         },
         "calibracion_id": {
           "type": "string"

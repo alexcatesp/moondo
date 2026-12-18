@@ -35,8 +35,7 @@
         "coherencia_geo_temporal",
         "corroboracion_independiente",
         "fuente_oficial",
-        "auditoria_humana",
-        "revision_privacidad"
+        "auditoria_humana"
       ]
     },
     "resultado": {
