@@ -6,32 +6,89 @@
   "esquema_datos": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "required": ["moneda", "items"],
+    "required": [
+      "moneda",
+      "items"
+    ],
     "additionalProperties": false,
     "properties": {
-      "moneda": { "type": "string", "pattern": "^[A-Z]{3}$" },
+      "moneda": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}$"
+      },
       "items": {
         "type": "array",
         "minItems": 1,
         "items": {
           "type": "object",
-          "required": ["nombre", "precio"],
+          "required": [
+            "nombre",
+            "precio"
+          ],
           "additionalProperties": false,
           "properties": {
-            "nombre": { "type": "string" },
-            "categoria": { "type": "string" },
-            "precio": { "type": "number", "minimum": 0 }
+            "nombre": {
+              "type": "string"
+            },
+            "categoria": {
+              "type": "string"
+            },
+            "precio": {
+              "type": "number",
+              "minimum": 0
+            },
+            "tamano": {
+              "type": "string",
+              "maxLength": 50,
+              "description": "Ración o tamaño (p. ej. 'copa', '2 bolas')."
+            }
           }
         }
+      },
+      "establecimiento": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "Nombre del local tal como figura en la carta."
+      },
+      "idioma": {
+        "type": "string",
+        "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+        "description": "Código BCP 47 del idioma de la carta."
+      },
+      "impuestos_incluidos": {
+        "type": "boolean",
+        "description": "true si los precios incluyen IVA/impuestos."
+      },
+      "vigente_desde": {
+        "type": "string",
+        "format": "date"
       }
     }
   },
   "ejemplos": [
-    { "moneda": "EUR", "items": [{ "nombre": "Helado de vainilla", "categoria": "helados", "precio": 3.5 }] }
+    {
+      "moneda": "EUR",
+      "items": [
+        {
+          "nombre": "Helado de vainilla",
+          "categoria": "helados",
+          "precio": 3.5
+        }
+      ],
+      "establecimiento": "Heladería de ejemplo",
+      "idioma": "es",
+      "impuestos_incluidos": true
+    }
   ],
   "captura": {
-    "pasos": ["Encuadra la carta completa", "Evita que salgan personas en la foto"],
-    "campos_obligatorios": ["ubicacion", "fecha_observacion"],
+    "pasos": [
+      "Encuadra la carta completa",
+      "Evita que salgan personas en la foto"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
     "formato_original": "imagen_normal"
   },
   "extraccion": {
@@ -39,10 +96,42 @@
     "instrucciones": "Extrae cada producto con su precio y categoría. No inventes precios ilegibles."
   },
   "reglas_coherencia": [
-    { "id": "precio_razonable", "descripcion": "Un precio individual no debe superar 500.", "severidad": "aviso" }
+    {
+      "id": "precio_razonable",
+      "descripcion": "Un precio individual no debe superar 500.",
+      "severidad": "aviso",
+      "expresion": {
+        "all": [
+          {
+            "var": "items"
+          },
+          {
+            "<=": [
+              {
+                "var": "precio"
+              },
+              500
+            ]
+          }
+        ]
+      }
+    }
   ],
-  "perfil_privacidad": { "riesgo_base": "bajo", "rechazar_si": ["primer_plano_persona", "menor"] },
-  "verificacion": { "metodos": ["comprobacion_maquina", "corroboracion_independiente", "fuente_oficial"], "corroboraciones_minimas": 2 },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [
+      "primer_plano_persona",
+      "menor"
+    ]
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente",
+      "fuente_oficial"
+    ],
+    "corroboraciones_minimas": 2
+  },
   "caducidad_dias": 90,
   "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "licencia": "CC0-1.0"

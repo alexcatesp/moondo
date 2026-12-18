@@ -1,4 +1,4 @@
-# Arquitectura (borrador 0.1)
+# Arquitectura (borrador 0.2)
 
 Plataforma abierta, horizontal y distribuida donde cualquiera sube **evidencias gráficas** de cosas del mundo (un árbol de Navidad en una plaza, la carta de helados de un restaurante, una farola...) y las consume un agente de IA o cualquier otra aplicación.
 
@@ -26,7 +26,15 @@ El agente consume `evidencia + verificaciones + confianza calculada`, nunca un "
 
 Un módulo aporta: esquema de `datos`, guía de captura, instrucciones de extracción, reglas de coherencia, perfil de privacidad y métodos de verificación. El núcleo no sabe nada de dominios concretos. Tipos desconocidos caen en `otro` con etiquetas; los que se repiten se promocionan a módulo.
 
-Estrategia: primer módulo real acotado (p. ej. contaminación lumínica / `alan.farola`), segundo muy distinto (`carta.restaurante`) para comprobar que el núcleo es genérico. Congelar el formato de módulo solo tras dos o tres.
+Estrategia: primer módulo real acotado (planificado: contaminación lumínica / `alan.farola`, aún sin definir; mientras tanto `urbano.desperfecto` cubre farolas como categoría), segundo muy distinto (`carta.restaurante`) para comprobar que el núcleo es genérico. Congelar el formato de módulo solo tras dos o tres.
+
+## Identificadores y firma
+
+- **`id` del registro:** SHA-256 del JSON canónico (RFC 8785) del registro sin el campo `firma`. No se almacena. Verificaciones, estados y retiradas lo referencian como `evidencia_sha256` / `objetivo_sha256`. El hash de la imagen (`imagen.hash_sha256`) es otra cosa: identifica el blob.
+- **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Las retiradas firman el registro sin `emisores`.
+- **Estado vigente:** el de `fecha` más reciente con firma válida, oficial o ciudadano; empate, gana `oficial`. El estado debe estar en el vocabulario `estados` del módulo de la evidencia.
+- **Vigencia:** `valido_hasta` no puede superar `fecha_observacion + caducidad_dias` del módulo; si falta, rige ese máximo.
+- **Ubicación:** `ubicacion.precision_m` no puede ser menor que `precision_ubicacion_m` del módulo (100 m por defecto). Es el redondeo publicado, no la precisión del GPS.
 
 ## Flujo
 

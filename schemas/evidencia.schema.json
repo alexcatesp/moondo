@@ -2,103 +2,267 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/evidencia-abierta/schemas/evidencia.schema.json",
   "title": "Evidencia (núcleo)",
-  "description": "Registro firmado de una evidencia gráfica anonimizada. El núcleo es genérico; la carga específica va en 'datos' y la define un módulo.",
+  "description": "Registro firmado de una evidencia gráfica anonimizada. El núcleo es genérico; la carga específica va en 'datos' y la define un módulo. El identificador del registro ('id') no se almacena: es el SHA-256 del JSON canónico sin 'firma'.",
   "type": "object",
   "required": [
-    "version_nucleo", "tipo", "esquema_ref", "autor", "fecha_observacion",
-    "ubicacion", "imagen", "privacidad", "licencia", "metodo_obtencion",
-    "datos", "firma"
+    "version_nucleo",
+    "tipo",
+    "esquema_ref",
+    "autor",
+    "fecha_observacion",
+    "ubicacion",
+    "imagen",
+    "privacidad",
+    "licencia",
+    "metodo_obtencion",
+    "datos",
+    "firma"
   ],
   "additionalProperties": false,
   "properties": {
-    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
     "tipo": {
       "type": "string",
       "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*$",
-      "description": "Espacio de nombres del módulo, p. ej. 'carta.restaurante'. 'otro' es el tipo genérico."
+      "description": "Espacio de nombres del módulo, p. ej. 'carta.restaurante'. Debe coincidir con el módulo de 'esquema_ref' (sin la versión). 'otro' es el tipo genérico (módulo 'otro/v1')."
     },
     "esquema_ref": {
       "type": "string",
       "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)*/v\\d+$",
-      "description": "Módulo y versión que valida 'datos', p. ej. 'carta.restaurante/v1'."
+      "description": "Módulo y versión que valida 'datos', p. ej. 'carta.restaurante/v1'. Su parte de módulo debe ser igual a 'tipo'."
     },
-    "autor": { "$ref": "#/$defs/clave_publica" },
-    "creado": { "type": "string", "format": "date-time" },
-    "fecha_observacion": { "type": "string", "format": "date-time" },
-    "valido_hasta": { "type": "string", "format": "date-time" },
+    "autor": {
+      "$ref": "#/$defs/clave_publica"
+    },
+    "creado": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "fecha_observacion": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "valido_hasta": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Opcional. No puede superar fecha_observacion + 'caducidad_dias' del módulo; si falta, se toma ese máximo."
+    },
     "ubicacion": {
       "type": "object",
-      "required": ["lat", "lon", "precision_m"],
+      "required": [
+        "lat",
+        "lon",
+        "precision_m"
+      ],
       "additionalProperties": false,
       "properties": {
-        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
-        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
-        "precision_m": { "type": "number", "minimum": 1, "description": "Radio de redondeo aplicado según el perfil del módulo (por defecto 100 m; más fino solo si se ubica un objeto en espacio público, no a una persona). La posición exacta del autor no se publica." },
-        "nombre": { "type": "string", "maxLength": 200 }
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "precision_m": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Radio de redondeo aplicado a la posición publicada. Debe ser igual o mayor que 'precision_ubicacion_m' del módulo (por defecto 100 m). Más fino solo si se ubica un objeto en espacio público, nunca a una persona. No confundir con la precisión del GPS."
+        },
+        "nombre": {
+          "type": "string",
+          "maxLength": 200
+        }
       }
     },
     "imagen": {
       "type": "object",
-      "required": ["hash_sha256", "mime", "bytes", "anonimizada"],
+      "required": [
+        "hash_sha256",
+        "mime",
+        "bytes",
+        "anonimizada"
+      ],
       "additionalProperties": false,
       "properties": {
-        "hash_sha256": { "$ref": "#/$defs/sha256" },
-        "mime": { "enum": ["image/webp", "image/jpeg", "image/png", "image/avif"] },
-        "bytes": { "type": "integer", "minimum": 1 },
-        "anonimizada": { "const": true, "description": "Solo circula la versión anonimizada." },
-        "miniatura_sha256": { "$ref": "#/$defs/sha256" },
-        "mirrors": { "type": "array", "items": { "type": "string", "format": "uri" }, "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera)." }
+        "hash_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mime": {
+          "enum": [
+            "image/webp",
+            "image/jpeg",
+            "image/png",
+            "image/avif"
+          ],
+          "description": "Formato recomendado: image/webp."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "anonimizada": {
+          "const": true,
+          "description": "Solo circula la versión anonimizada."
+        },
+        "miniatura_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mirrors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          },
+          "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera)."
+        }
       }
     },
     "captura": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "firma_dispositivo": { "type": "string", "description": "Atestación del dispositivo (Play Integrity / App Attest)." },
-        "c2pa_manifest_sha256": { "$ref": "#/$defs/sha256" },
-        "ediciones_declaradas": { "type": "array", "items": { "type": "string" }, "examples": [["difuminado_automatico"]] },
-        "app_version": { "type": "string" }
+        "firma_dispositivo": {
+          "type": "string",
+          "description": "Atestación del dispositivo (Play Integrity / App Attest)."
+        },
+        "c2pa_manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "ediciones_declaradas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "examples": [
+            [
+              "difuminado_automatico"
+            ]
+          ]
+        },
+        "app_version": {
+          "type": "string"
+        }
       }
     },
     "privacidad": {
       "type": "object",
-      "required": ["riesgo", "detector_version"],
+      "required": [
+        "riesgo",
+        "detector_version"
+      ],
       "additionalProperties": false,
       "properties": {
-        "riesgo": { "enum": ["bajo", "medio", "alto"] },
+        "riesgo": {
+          "enum": [
+            "bajo",
+            "medio",
+            "alto"
+          ]
+        },
         "pii_detectado": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "caras": { "type": "integer", "minimum": 0 },
-            "matriculas": { "type": "integer", "minimum": 0 },
-            "texto_personal": { "type": "boolean" }
+            "caras": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "matriculas": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "texto_personal": {
+              "type": "boolean"
+            }
           }
         },
-        "detector_version": { "type": "string" },
-        "revision_humana": { "enum": ["no_necesaria", "pendiente", "aprobada"] }
+        "detector_version": {
+          "type": "string"
+        },
+        "revision_humana": {
+          "enum": [
+            "no_necesaria",
+            "pendiente",
+            "aprobada"
+          ]
+        }
       }
     },
-    "licencia": { "type": "string", "examples": ["CC-BY-4.0", "CC0-1.0", "ODbL-1.0"] },
+    "licencia": {
+      "type": "string",
+      "examples": [
+        "CC-BY-4.0",
+        "CC0-1.0",
+        "ODbL-1.0"
+      ]
+    },
     "metodo_obtencion": {
       "type": "object",
-      "required": ["metodo"],
+      "required": [
+        "metodo"
+      ],
       "additionalProperties": false,
       "properties": {
-        "metodo": { "enum": ["manual", "extraccion_ia", "medicion"] },
-        "version_extractor": { "type": "string" },
-        "confianza_extraccion": { "type": "number", "minimum": 0, "maximum": 1 },
-        "incertidumbre": { "type": "object", "description": "Para datos medidos: magnitud -> incertidumbre. Estructura libre por módulo." },
-        "calibracion_id": { "type": "string" }
+        "metodo": {
+          "enum": [
+            "manual",
+            "extraccion_ia",
+            "medicion"
+          ]
+        },
+        "version_extractor": {
+          "type": "string"
+        },
+        "confianza_extraccion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "incertidumbre": {
+          "type": "object",
+          "description": "Para datos medidos: magnitud -> incertidumbre. Estructura libre por módulo."
+        },
+        "calibracion_id": {
+          "type": "string"
+        }
       }
     },
-    "datos": { "type": "object", "description": "Carga específica del módulo; se valida contra el esquema de 'esquema_ref'." },
-    "etiquetas": { "type": "array", "items": { "type": "string", "maxLength": 50 }, "maxItems": 20 },
-    "firma": { "$ref": "#/$defs/firma" }
+    "datos": {
+      "type": "object",
+      "description": "Carga específica del módulo; se valida contra el esquema de 'esquema_ref'."
+    },
+    "etiquetas": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 50
+      },
+      "maxItems": 20
+    },
+    "firma": {
+      "$ref": "#/$defs/firma"
+    }
   },
   "$defs": {
-    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-    "clave_publica": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Clave pública Ed25519/secp256k1 x-only en hex." },
-    "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$", "description": "Firma sobre el hash canónico del resto del registro." }
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "clave_publica": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340) en hex, 32 bytes."
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 (secp256k1) en hex, 64 bytes, sobre el 'id' del registro: SHA-256 del JSON canónico (RFC 8785) del registro sin el campo 'firma'. Ese mismo 'id' es el que referencian verificaciones, estados y retiradas."
+    }
   }
 }

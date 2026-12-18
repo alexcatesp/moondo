@@ -2,29 +2,75 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.org/evidencia-abierta/schemas/retirada.schema.json",
   "title": "Retirada (tombstone)",
-  "description": "Orden firmada de retirar un contenido por hash. Los nodos la respetan y bloquean la resubida.",
+  "description": "Orden firmada de retirar un contenido. Los nodos la respetan y bloquean la resubida. Cada emisor firma el SHA-256 del JSON canónico (RFC 8785) del registro sin el campo 'emisores'. 'umbral' no puede superar el número de emisores.",
   "type": "object",
-  "required": ["version_nucleo", "objetivo_sha256", "motivo", "fecha", "emisores", "umbral"],
+  "required": [
+    "version_nucleo",
+    "objetivo_sha256",
+    "motivo",
+    "fecha",
+    "emisores",
+    "umbral"
+  ],
   "additionalProperties": false,
   "properties": {
-    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
-    "objetivo_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-    "motivo": {
-      "enum": ["datos_personales", "contenido_ilegal", "derechos_autor", "solicitud_autor", "error", "otro"]
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
     },
-    "notas": { "type": "string", "maxLength": 1000 },
-    "fecha": { "type": "string", "format": "date-time" },
-    "umbral": { "type": "integer", "minimum": 1, "description": "Firmas mínimas de moderadores (multifirma)." },
+    "objetivo_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "'id' del registro de evidencia a retirar (SHA-256 del JSON canónico sin 'firma')."
+    },
+    "imagen_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Opcional. Hash de la imagen a bloquear en los servidores de blobs, si la retirada afecta también a la imagen."
+    },
+    "motivo": {
+      "enum": [
+        "datos_personales",
+        "contenido_ilegal",
+        "derechos_autor",
+        "solicitud_autor",
+        "error",
+        "otro"
+      ]
+    },
+    "notas": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "umbral": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Firmas mínimas de moderadores (multifirma)."
+    },
     "emisores": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["clave", "firma"],
+        "required": [
+          "clave",
+          "firma"
+        ],
         "additionalProperties": false,
         "properties": {
-          "clave": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$" }
+          "clave": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Clave pública secp256k1 x-only (BIP-340) en hex de un moderador reconocido por el nodo."
+          },
+          "firma": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{128}$"
+          }
         }
       }
     }

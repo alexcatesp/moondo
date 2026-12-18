@@ -9,12 +9,13 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 3. Incluye al menos un ejemplo en `ejemplos` (el validador lo comprueba).
 4. Declara el perfil de privacidad: riesgo base, qué se rechaza y, si hace falta, `precision_ubicacion_m` (por defecto 100 m).
 5. Define cómo se verifica (corroboraciones mínimas, fuentes oficiales) y, si el dominio tiene ciclo de vida, la lista `estados`.
-6. Ejecuta `python3 tools/validar.py`.
+6. Si usas `expresion` en una regla, escríbela en JSONLogic sobre `datos`; el validador la evalúa contra tus ejemplos.
+7. Ejecuta `python3 tools/validar.py`.
 
 ## Reglas
 
 - **Una versión publicada es inmutable.** Un cambio incompatible es `v2`; la `v1` sigue siendo válida para lo ya publicado.
-- **Espacios de nombres:** `dominio.subtipo`. Para colisiones, gana el primer registro; el resto elige otro subtipo.
+- **Espacios de nombres:** `dominio.subtipo`. Para colisiones, gana el primero que entra en `modulos/` de este repositorio (hasta que exista un registro de esquemas); el resto elige otro subtipo.
 - **Sin dominio, no hay módulo:** lo que aún no encaja usa el tipo genérico `otro` con etiquetas. Cuando un patrón se repite, se promociona a módulo.
 - **El módulo no puede relajar el núcleo:** no puede desactivar la anonimización, la firma ni la retirada. Solo puede endurecerlas o ajustar parámetros declarados (p. ej. precisión de ubicación).
 - **Los consumidores (ayuntamientos, asociaciones, agentes de IA) no son módulos:** son clientes con filtros sobre los mismos datos.
@@ -25,4 +26,5 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 |---|---|---|
 | `carta.restaurante` | Precios de cartas y menús | borrador |
 | `urbano.desperfecto` | Baldosas rotas, baches, señales... con ciclo de vida | borrador |
-| `alan.farola` | Alumbrado y contaminación lumínica | por definir |
+| `otro` | Tipo genérico (descripción libre + etiquetas) | borrador |
+| `alan.farola` | Alumbrado y contaminación lumínica | planificado, sin definir |

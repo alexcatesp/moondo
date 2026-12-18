@@ -1,0 +1,53 @@
+{
+  "version_nucleo": "0.2",
+  "tipo": "urbano.desperfecto",
+  "esquema_ref": "urbano.desperfecto/v1",
+  "autor": "c1d2e3f4a5b60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f93",
+  "creado": "2026-12-18T10:05:00Z",
+  "fecha_observacion": "2026-12-18T09:55:00Z",
+  "valido_hasta": "2027-12-18T09:55:00Z",
+  "ubicacion": {
+    "lat": 41.65,
+    "lon": -4.72,
+    "precision_m": 5,
+    "nombre": "Paso de peatones, calle de ejemplo"
+  },
+  "imagen": {
+    "hash_sha256": "46f26c9d6cef128fe88a99b29504a7361beeb179f0c8a548daae73afd52374c4",
+    "mime": "image/webp",
+    "bytes": 87654,
+    "anonimizada": true
+  },
+  "captura": {
+    "firma_dispositivo": "attestation-token-ejemplo",
+    "ediciones_declaradas": [
+      "difuminado_automatico"
+    ],
+    "app_version": "0.2.0"
+  },
+  "privacidad": {
+    "riesgo": "bajo",
+    "pii_detectado": {
+      "caras": 0,
+      "matriculas": 0,
+      "texto_personal": false
+    },
+    "detector_version": "privfilter-0.2",
+    "revision_humana": "no_necesaria"
+  },
+  "licencia": "CC0-1.0",
+  "metodo_obtencion": {
+    "metodo": "manual"
+  },
+  "datos": {
+    "categoria": "baldosa",
+    "gravedad": "peligrosa",
+    "descripcion": "Baldosa levantada en el paso de peatones.",
+    "afecta_accesibilidad": true
+  },
+  "etiquetas": [
+    "baldosa",
+    "accesibilidad"
+  ],
+  "firma": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e"
+}

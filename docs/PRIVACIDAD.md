@@ -1,4 +1,4 @@
-# Requisitos de privacidad y responsabilidad legal (borrador 0.1)
+# Requisitos de privacidad y responsabilidad legal (borrador 0.2)
 
 > No es asesoramiento jurídico. Revisar con un abogado antes de lanzar.
 
@@ -14,7 +14,7 @@
 1. **Anonimización en origen** (móvil): caras, matrículas, texto personal. Difuminado fuerte o recuadro opaco; tapar ante la duda.
 2. **Rechazo directo:** primer plano de persona, menores, documentos, interiores privados.
 3. **Recomprobación en cada nodo** con los mismos detectores; guardar qué detectó y con qué versión.
-4. **Solo circula la imagen anonimizada.** El original no sale del móvil (salvo módulos con riesgo bajo y RAW, con perfil declarado).
+4. **Solo circula la imagen anonimizada.** El original no sale del móvil, sin excepciones.
 5. **Revisión comunitaria** solo sobre imágenes ya difuminadas; asimétrica (1 "no seguro" bloquea; 5 aprobaciones para publicar en riesgo medio). Revisores aleatorios, independientes, con imágenes trampa para medir calidad.
 6. **Contenido grave** (menores, desnudez, ilegal): nunca por la comunidad; rechazo o moderadores de confianza.
 7. **Denuncia** en cada evidencia, plazo de respuesta corto, decisión motivada.

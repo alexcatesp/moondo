@@ -1,42 +1,67 @@
 {
-  "version_nucleo": "0.1",
+  "version_nucleo": "0.2",
   "tipo": "carta.restaurante",
   "esquema_ref": "carta.restaurante/v1",
   "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
   "creado": "2026-12-18T17:30:00Z",
   "fecha_observacion": "2026-12-18T13:10:00Z",
   "valido_hasta": "2027-03-18T00:00:00Z",
-  "ubicacion": { "lat": 41.652, "lon": -4.724, "precision_m": 100, "nombre": "Valladolid, centro" },
+  "ubicacion": {
+    "lat": 41.652,
+    "lon": -4.724,
+    "precision_m": 100,
+    "nombre": "Valladolid, centro"
+  },
   "imagen": {
-    "hash_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "hash_sha256": "eacd93ef30b9829b64b6ef60ed98a7dcd72d84a85ca9161b7586253b67895aa3",
     "mime": "image/webp",
     "bytes": 98213,
     "anonimizada": true
   },
   "captura": {
     "firma_dispositivo": "attestation-token-ejemplo",
-    "ediciones_declaradas": ["difuminado_automatico"],
-    "app_version": "0.1.0"
+    "ediciones_declaradas": [
+      "difuminado_automatico"
+    ],
+    "app_version": "0.2.0"
   },
   "privacidad": {
     "riesgo": "bajo",
-    "pii_detectado": { "caras": 0, "matriculas": 0, "texto_personal": false },
-    "detector_version": "privfilter-0.1",
+    "pii_detectado": {
+      "caras": 0,
+      "matriculas": 0,
+      "texto_personal": false
+    },
+    "detector_version": "privfilter-0.2",
     "revision_humana": "no_necesaria"
   },
   "licencia": "CC-BY-4.0",
   "metodo_obtencion": {
     "metodo": "extraccion_ia",
-    "version_extractor": "vlm-ejemplo-0.1",
+    "version_extractor": "vlm-ejemplo-0.2",
     "confianza_extraccion": 0.87
   },
   "datos": {
     "moneda": "EUR",
     "items": [
-      { "nombre": "Helado de vainilla", "categoria": "helados", "precio": 3.5 },
-      { "nombre": "Helado de chocolate", "categoria": "helados", "precio": 3.5 }
-    ]
+      {
+        "nombre": "Helado de vainilla",
+        "categoria": "helados",
+        "precio": 3.5
+      },
+      {
+        "nombre": "Helado de chocolate",
+        "categoria": "helados",
+        "precio": 3.5
+      }
+    ],
+    "establecimiento": "Heladería de ejemplo",
+    "idioma": "es",
+    "impuestos_incluidos": true
   },
-  "etiquetas": ["helados", "precios"],
+  "etiquetas": [
+    "helados",
+    "precios"
+  ],
   "firma": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a"
 }

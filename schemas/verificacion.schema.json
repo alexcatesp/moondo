@@ -4,12 +4,31 @@
   "title": "Verificación (atestación)",
   "description": "Registro firmado, aparte de la evidencia, que afirma algo sobre su veracidad. Solo se añade, nunca se modifica.",
   "type": "object",
-  "required": ["version_nucleo", "evidencia_sha256", "verificador", "metodo", "resultado", "fecha", "firma"],
+  "required": [
+    "version_nucleo",
+    "evidencia_sha256",
+    "verificador",
+    "metodo",
+    "resultado",
+    "fecha",
+    "firma"
+  ],
   "additionalProperties": false,
   "properties": {
-    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
-    "evidencia_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-    "verificador": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "evidencia_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "'id' del registro de evidencia verificado (SHA-256 del JSON canónico sin 'firma'), no el hash de la imagen."
+    },
+    "verificador": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340) en hex."
+    },
     "metodo": {
       "enum": [
         "comprobacion_maquina",
@@ -20,16 +39,58 @@
         "revision_privacidad"
       ]
     },
-    "resultado": { "enum": ["confirma", "contradice", "no_concluyente"] },
-    "confianza": { "type": "number", "minimum": 0, "maximum": 1 },
-    "detalle": { "type": "string", "maxLength": 1000 },
-    "version_verificador": { "type": "string" },
+    "resultado": {
+      "enum": [
+        "confirma",
+        "contradice",
+        "no_concluyente"
+      ]
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Confianza del verificador en su propio resultado (0-1). La confianza agregada la calcula el consumidor a partir de todas las verificaciones; no es un campo del registro."
+    },
+    "detalle": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "version_verificador": {
+      "type": "string"
+    },
     "evidencia_corroborante_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$",
-      "description": "Si el método es corroboración: evidencia independiente del propio verificador."
+      "description": "'id' de una evidencia independiente de la verificada: otro autor y otro dispositivo. Obligatorio si el método es corroboracion_independiente."
     },
-    "fecha": { "type": "string", "format": "date-time" },
-    "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$" }
-  }
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "metodo": {
+            "const": "corroboracion_independiente"
+          }
+        },
+        "required": [
+          "metodo"
+        ]
+      },
+      "then": {
+        "required": [
+          "evidencia_corroborante_sha256"
+        ]
+      }
+    }
+  ]
 }

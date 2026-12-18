@@ -1,13 +1,13 @@
 {
-  "version_nucleo": "0.1",
-  "evidencia_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "version_nucleo": "0.2",
+  "evidencia_sha256": "0ecdb76f7b30d2be06039a751436fa2a8e49ca0b4de696b4a89c7ebea69386a9",
   "verificador": "b1c2d3e4f5a60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f91",
   "metodo": "corroboracion_independiente",
   "resultado": "confirma",
   "confianza": 0.8,
   "detalle": "Segunda foto de la misma carta, otro dispositivo, a 40 m, fecha coherente.",
-  "version_verificador": "app-0.1.0",
-  "evidencia_corroborante_sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+  "version_verificador": "app-0.2.0",
+  "evidencia_corroborante_sha256": "4411997fbc79bb4d3494fa9fe601a9ff98c934aa21d8ee573d70317dcd3e5ec6",
   "fecha": "2026-12-19T09:00:00Z",
   "firma": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b"
 }

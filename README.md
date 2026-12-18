@@ -12,7 +12,7 @@ Red abierta y distribuida de **evidencias gráficas verificables**, consumible p
 - `schemas/`: JSON Schema del núcleo (`evidencia`, `verificacion`, `estado`, `retirada`) y del `modulo`.
 - `modulos/`: un archivo por dominio (`carta.restaurante`, `urbano.desperfecto`) y una plantilla.
 - `examples/`: ejemplos de evidencia, verificación y estado.
-- `tools/validar.py`: valida esquemas, módulos y ejemplos.
+- `tools/validar.py`: valida esquemas, módulos y ejemplos, y sus referencias cruzadas (ids, vocabulario de estados, precisión, caducidad).
 
 ## Validar
 
@@ -27,9 +27,9 @@ Lee `CONTRIBUTING.md`. Lo más útil ahora: proponer módulos nuevos, revisar lo
 
 ## Próximos pasos
 
-1. Definir el formato canónico para el hash y la firma de los registros.
+1. Fijado en el borrador 0.2: `id` = SHA-256 del JSON canónico (RFC 8785) y firma Schnorr BIP-340. Falta implementarlo y publicar vectores de prueba.
 2. Asignar *kinds* de Nostr (propuesta de NIP) y prototipar con Blossom.
-3. Primer módulo real (p. ej. `alan.farola`) y comprobar la generalidad con módulos muy distintos.
+3. Definir el primer módulo real (planificado: `alan.farola`) y comprobar la generalidad con módulos muy distintos.
 4. Prototipo de filtro de privacidad en móvil.
 5. Constituir la entidad titular (asociación o fundación) y revisar el marco legal.
 
