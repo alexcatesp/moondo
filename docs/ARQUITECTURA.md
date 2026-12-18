@@ -18,9 +18,10 @@ Plataforma abierta, horizontal y distribuida donde cualquiera sube **evidencias 
 | Evidencia | Registro firmado (`evidencia.schema.json`) | Relays / nodos |
 | Verificaciones | Atestaciones firmadas, solo añadir (`verificacion.schema.json`) | Relays / nodos |
 | Retiradas | Tombstones multifirma (`retirada.schema.json`) | Relays / nodos, listas suscribibles |
+| Reconocimientos | Listas firmadas de claves oficiales y moderadoras (`reconocimiento.schema.json`) | Relays / nodos, suscribibles |
 | Módulos | Definiciones de dominio (`modulo.schema.json`) | Registro de esquemas versionado |
 
-El agente consume `evidencia + verificaciones + confianza calculada`, nunca un "verdadero/falso".
+El agente consume `evidencia + verificaciones + confianza calculada`, nunca un "verdadero/falso". Las claves oficiales y moderadoras se declaran en listas firmadas suscribibles (`reconocimiento`); ver `docs/CONFIANZA.md`.
 
 ## Módulos
 
@@ -31,7 +32,7 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 ## Identificadores y firma
 
 - **`id` del registro:** SHA-256 del JSON canónico (RFC 8785) del registro sin el campo `firma`. No se almacena. Verificaciones, estados y retiradas lo referencian como `evidencia_sha256` / `objetivo_sha256`. El hash de la imagen (`imagen.hash_sha256`) es otra cosa: identifica el blob.
-- **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Las retiradas firman el registro sin `emisores`.
+- **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Se firma el `id` (32 bytes). Las retiradas firman el `id` del registro sin `emisores`. `tools/bip340.py` es una implementación de referencia, comprobada con el vector 0 del BIP-340, solo para ejemplos.
 - **Estado vigente:** el de `fecha` más reciente con firma válida, oficial o ciudadano; empate, gana `oficial`. El estado debe estar en el vocabulario `estados` del módulo de la evidencia.
 - **Vigencia:** `valido_hasta` no puede superar `fecha_observacion + caducidad_dias` del módulo; si falta, rige ese máximo.
 - **Ubicación:** `ubicacion.precision_m` no puede ser menor que `precision_ubicacion_m` del módulo (100 m por defecto). Es el redondeo publicado, no la precisión del GPS.

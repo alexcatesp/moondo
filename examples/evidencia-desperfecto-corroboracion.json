@@ -2,7 +2,7 @@
   "version_nucleo": "0.2",
   "tipo": "urbano.desperfecto",
   "esquema_ref": "urbano.desperfecto/v1",
-  "autor": "b1c2d3e4f5a60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f91",
+  "autor": "9156a9a907acc76da3e89d15f631fda6ea9891bf49135019bc0e96c1d09be5c7",
   "creado": "2026-12-18T16:05:00Z",
   "fecha_observacion": "2026-12-18T15:50:00Z",
   "valido_hasta": "2027-12-18T15:50:00Z",
@@ -48,5 +48,5 @@
     "baldosa",
     "accesibilidad"
   ],
-  "firma": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d"
+  "firma": "b5fd8c6d0f678f8f5dcb40ebec3a0d1d436bbdd0d33cdb228626f141b687cf1b59e6042b49826334a12eb1f2a1c54fae6bc1a57a8475162daae66060bed53204"
 }

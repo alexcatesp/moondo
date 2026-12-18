@@ -4,11 +4,16 @@
 Uso: python3 tools/validar.py
      python3 tools/validar.py --ids   (muestra el 'id' de cada evidencia de ejemplo)
 """
-import hashlib
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bip340
+import confianza
+import nucleo
+from nucleo import fecha, id_registro
 
 try:
     from jsonschema import Draft202012Validator, FormatChecker
@@ -37,22 +42,6 @@ def informe(nombre, errs):
         print(f"  ERROR {nombre}: {'/'.join(map(str, e.path))}: {e.message}")
     print(f"{'OK   ' if not errs else 'FALLA'} {nombre}")
     return not errs
-
-
-def canonico(obj):
-    """JSON canónico (aproximación de RFC 8785 válida para los ejemplos: claves
-    ordenadas, sin espacios, UTF-8)."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def id_registro(registro, excluir="firma"):
-    """'id' del registro: SHA-256 del JSON canónico sin el campo de firma."""
-    sin = {k: v for k, v in registro.items() if k != excluir}
-    return hashlib.sha256(canonico(sin).encode("utf-8")).hexdigest()
-
-
-def fecha(texto):
-    return datetime.fromisoformat(texto.replace("Z", "+00:00"))
 
 
 def jsonlogic(expr, datos):
@@ -91,6 +80,10 @@ def main():
         nonlocal ok
         print(f"FALLA {msg}")
         ok = False
+
+    if not bip340.autotest():
+        sys.exit("FALLA tools/bip340.py: no pasa el vector de prueba de BIP-340")
+    print("OK    tools/bip340.py (vector de prueba BIP-340)")
 
     # Todos los esquemas: válidos y con $id único
     ids_esquema = {}
@@ -157,11 +150,23 @@ def main():
                     falla(msg)
                 else:
                     print(f"AVISO {msg}")
+        if not nucleo.firma_valida(ev, ev["autor"], ev["firma"]):
+            falla(f"{ruta.name}: firma BIP-340 inválida (regenera con tools/firmar_ejemplos.py)")
         evidencias[id_registro(ev)] = (ev, m)
 
     if "--ids" in sys.argv:
         for ruta in sorted((RAIZ / "examples").glob("evidencia-*.json")):
             print(f"{ruta.name}: {id_registro(cargar(ruta))}")
+
+    # Reconocimientos: firma del emisor
+    esquema_rec = cargar(RAIZ / "schemas/reconocimiento.schema.json")
+    reconocimientos = []
+    for ruta in sorted((RAIZ / "examples").glob("reconocimiento-*.json")):
+        r = cargar(ruta)
+        ok &= informe(str(ruta.relative_to(RAIZ)), errores(esquema_rec, r))
+        if not nucleo.firma_valida(r, r["emisor"], r["firma"]):
+            falla(f"{ruta.name}: firma BIP-340 inválida")
+        reconocimientos.append(r)
 
     # Verificaciones: referencias a evidencias existentes y corroboración independiente
     esquema_ver = cargar(RAIZ / "schemas/verificacion.schema.json")
@@ -171,6 +176,8 @@ def main():
         if v["evidencia_sha256"] not in evidencias:
             falla(f"{ruta.name}: evidencia_sha256 no es el id de ninguna evidencia de examples/")
             continue
+        if not nucleo.firma_valida(v, v["verificador"], v["firma"]):
+            falla(f"{ruta.name}: firma BIP-340 inválida")
         corr = v.get("evidencia_corroborante_sha256")
         if corr:
             if corr not in evidencias:
@@ -186,6 +193,11 @@ def main():
         if e["evidencia_sha256"] not in evidencias:
             falla(f"{ruta.name}: evidencia_sha256 no es el id de ninguna evidencia de examples/")
             continue
+        if not nucleo.firma_valida(e, e["emisor"], e["firma"]):
+            falla(f"{ruta.name}: firma BIP-340 inválida")
+        if e["fuente"] == "oficial" and not confianza.clave_reconocida(
+                e["emisor"], "oficial", evidencias[e["evidencia_sha256"]][0], reconocimientos, fecha(e["fecha"])):
+            falla(f"{ruta.name}: fuente 'oficial' sin reconocimiento vigente de esa clave para esta evidencia")
         vocab = evidencias[e["evidencia_sha256"]][1].get("estados", [])
         if e["estado"] not in vocab:
             falla(f"{ruta.name}: estado '{e['estado']}' no está en el vocabulario del módulo de la evidencia {vocab}")
@@ -197,8 +209,31 @@ def main():
         ok &= informe(str(ruta.relative_to(RAIZ)), errores(esquema_ret, r))
         if r["umbral"] > len(r["emisores"]):
             falla(f"{ruta.name}: umbral ({r['umbral']}) mayor que el número de emisores ({len(r['emisores'])})")
+        validas = 0
+        for em in r["emisores"]:
+            reconocido = any(en["clave"] == em["clave"] and en["rol"] == "moderador" for l in reconocimientos for en in l["entradas"])
+            if reconocido and nucleo.firma_valida(r, em["clave"], em["firma"], excluir="emisores"):
+                validas += 1
+        if validas < r["umbral"]:
+            falla(f"{ruta.name}: solo {validas} firmas válidas de moderadores reconocidos; el umbral es {r['umbral']}")
         if r["objetivo_sha256"] not in evidencias:
             falla(f"{ruta.name}: objetivo_sha256 no es el id de ninguna evidencia de examples/")
+
+    # Confianza: el algoritmo de referencia debe producir una salida válida y coherente
+    esquema_conf = cargar(RAIZ / "schemas/confianza.schema.json")
+    verifs = [cargar(r) for r in sorted((RAIZ / "examples").glob("verificacion-*.json"))]
+    ests = [cargar(r) for r in sorted((RAIZ / "examples").glob("estado-*.json"))]
+    por_id = {k: v[0] for k, v in evidencias.items()}
+    ahora = datetime(2027, 1, 25, tzinfo=timezone.utc)
+    for ev_id, (ev, m) in evidencias.items():
+        salida = confianza.calcular(ev, verifs, ests, por_id, reconocimientos, m, ahora)
+        ok &= informe(f"confianza de {ev['esquema_ref']} ({ev_id[:8]})", errores(esquema_conf, salida))
+        if ev["tipo"] == "urbano.desperfecto" and ev["autor"] == nucleo.pub_ejemplo("autor-desperfecto"):
+            d = salida["desglose"]
+            if d["corroboraciones_independientes"] != 1 or d["oficiales_confirman"] != 1 or salida["estado_vigente"] != "resuelto":
+                falla(f"confianza del desperfecto de ejemplo inesperada: {salida}")
+            if "--confianza" in sys.argv:
+                print(json.dumps(salida, ensure_ascii=False, indent=2))
 
     sys.exit(0 if ok else 1)
 

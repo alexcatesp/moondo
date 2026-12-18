@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/evidencia-abierta/schemas/confianza.schema.json",
+  "title": "Confianza calculada (salida del consumidor)",
+  "description": "NO es un registro de la red ni va firmado: es lo que un consumidor (agente de IA, aplicación) deriva de la evidencia, sus verificaciones, sus estados y las listas de reconocimiento a las que se suscribe. Lo esencial es el desglose; la puntuación es opcional y depende del algoritmo declarado.",
+  "type": "object",
+  "required": ["evidencia_sha256", "algoritmo", "desglose"],
+  "additionalProperties": false,
+  "properties": {
+    "evidencia_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "'id' del registro de evidencia." },
+    "algoritmo": {
+      "type": "object",
+      "required": ["nombre", "version"],
+      "additionalProperties": false,
+      "properties": { "nombre": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "desglose": {
+      "type": "object",
+      "required": ["corroboraciones_independientes", "contradicciones", "oficiales_confirman", "oficiales_contradicen", "caducada", "cumple_minimo_modulo"],
+      "additionalProperties": false,
+      "properties": {
+        "corroboraciones_independientes": { "type": "integer", "minimum": 0 },
+        "comprobaciones_automaticas_confirman": { "type": "integer", "minimum": 0 },
+        "auditorias_humanas_confirman": { "type": "integer", "minimum": 0 },
+        "oficiales_confirman": { "type": "integer", "minimum": 0 },
+        "oficiales_contradicen": { "type": "integer", "minimum": 0 },
+        "contradicciones": { "type": "integer", "minimum": 0, "description": "Verificadores distintos que contradicen, de cualquier método válido." },
+        "caducada": { "type": "boolean" },
+        "cumple_minimo_modulo": { "type": "boolean", "description": "Corroboraciones independientes >= 'corroboraciones_minimas' del módulo." },
+        "ignoradas": { "type": "integer", "minimum": 0, "description": "Verificaciones descartadas (firma inválida, autocorroboración, fuente oficial no reconocida...)." }
+      }
+    },
+    "estado_vigente": { "type": ["string", "null"] },
+    "estado_vigente_fuente": { "enum": ["oficial", "ciudadana", null] },
+    "puntuacion": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

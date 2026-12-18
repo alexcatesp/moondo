@@ -1,0 +1,38 @@
+{
+  "version_nucleo": "0.2",
+  "emisor": "c81f9e641ecc6f64738c6047c05f8ab807ba099875c01cb98cf87ba585adff9b",
+  "titulo": "Claves reconocidas del ayuntamiento de ejemplo",
+  "entradas": [
+    {
+      "clave": "eecf1cf2163e0f76bf1c8e168a6c8a544812fc56df19167f0cb2149901d222c7",
+      "rol": "oficial",
+      "entidad": "Ayuntamiento de ejemplo",
+      "ambito": {
+        "bbox": [
+          41.6,
+          -4.8,
+          41.7,
+          -4.6
+        ],
+        "descripcion": "Término municipal de ejemplo"
+      },
+      "modulos": [
+        "urbano.desperfecto"
+      ],
+      "desde": "2026-01-01T00:00:00Z",
+      "referencia_externa": "https://ayuntamiento.example/claves"
+    },
+    {
+      "clave": "13527a322908f978214e30276f45ad58f4999f8d342aa812bc639f8d5f9b17ff",
+      "rol": "moderador",
+      "entidad": "Moderación de ejemplo 1"
+    },
+    {
+      "clave": "999e624e2a684b26f96c96f28389587a749eb867bdf70bb112b7458c811de7e2",
+      "rol": "moderador",
+      "entidad": "Moderación de ejemplo 2"
+    }
+  ],
+  "fecha": "2026-01-01T00:00:00Z",
+  "firma": "6bc2f315f1dd7592a79dbff3efbd58bbcdc9f3ed96a3b980849221e98dbc962ba786604483bf8b6711a6dc45b98674614888863c90e9f7ff07e1b3d0e733a144"
+}

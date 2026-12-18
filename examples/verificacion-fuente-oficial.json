@@ -1,0 +1,11 @@
+{
+  "version_nucleo": "0.2",
+  "evidencia_sha256": "ab4f191980006ff1684e1b1e13b5838ab49b38a36aa90e687313f746c7e32da5",
+  "verificador": "eecf1cf2163e0f76bf1c8e168a6c8a544812fc56df19167f0cb2149901d222c7",
+  "metodo": "fuente_oficial",
+  "resultado": "confirma",
+  "confianza": 1.0,
+  "detalle": "Desperfecto incluido en el parte de incidencias municipal.",
+  "fecha": "2026-12-19T12:00:00Z",
+  "firma": "91c629d6df4addbfc4c0490ae124f1821f108725fda0426e4b2478c4aa0af31be481c65c8890ad7f61e967a04acb7b647ee82952d7a84a86214b81a287666aad"
+}

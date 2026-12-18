@@ -1,13 +1,13 @@
 {
   "version_nucleo": "0.2",
-  "evidencia_sha256": "36ef217e2ef92bb14f3b9d72800d0b11727e79602c5c83e84a11f4a70a103ed4",
-  "verificador": "b1c2d3e4f5a60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f91",
+  "evidencia_sha256": "ab4f191980006ff1684e1b1e13b5838ab49b38a36aa90e687313f746c7e32da5",
+  "verificador": "f9a301de9746aa33b7b4614662f9a88bcc4dfb737c4fdc7ab6bc1b35dc5c2f24",
   "metodo": "corroboracion_independiente",
   "resultado": "confirma",
   "confianza": 0.8,
   "detalle": "Segunda foto del mismo desperfecto, otro dispositivo, a menos de 10 m, fecha coherente.",
   "version_verificador": "app-0.2.0",
-  "evidencia_corroborante_sha256": "b1b450c566c1dc567ca7111d8d1baa98c6927d5d722dbcf6c555a257d6a73ab9",
+  "evidencia_corroborante_sha256": "b9a76ffead115ef21dac5c0f691a981dafd91b9c34b65e207cc7fb4ab90fdd5f",
   "fecha": "2026-12-19T09:00:00Z",
-  "firma": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b"
+  "firma": "d0705e4884ccbf243a4b6c2019731151eb0acd0410eaf4359ed834b347dfef559c7d641ad50dee51532b475ffc5e8a18c479705b1c48ef1914b7a276266dbd99"
 }
