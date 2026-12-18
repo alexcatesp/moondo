@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/confianza.schema.json",
+  "$id": "https://example.org/moondo/schemas/confianza.schema.json",
   "title": "Confianza calculada (salida del consumidor)",
   "description": "NO es un registro de la red ni va firmado: es lo que un consumidor (agente de IA, aplicación) deriva de la evidencia, sus verificaciones, sus estados y las listas de reconocimiento a las que se suscribe. Lo esencial es el desglose; la puntuación es opcional y depende del algoritmo declarado.",
   "type": "object",

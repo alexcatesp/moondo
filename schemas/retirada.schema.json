@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/retirada.schema.json",
+  "$id": "https://example.org/moondo/schemas/retirada.schema.json",
   "title": "Retirada (tombstone)",
   "description": "Orden firmada de retirar un contenido. Los nodos la respetan y bloquean la resubida. Cada emisor firma el SHA-256 del JSON canónico (RFC 8785) del registro sin el campo 'emisores'. 'umbral' no puede superar el número de emisores.",
   "type": "object",

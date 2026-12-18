@@ -1,8 +1,8 @@
-# Evidencia (nombre provisional)
+# Moondo
 
 Red abierta y distribuida de **evidencias gráficas verificables**, consumible por personas y por agentes de IA. Es horizontal: cualquier tipo de evidencia (una carta de precios, una baldosa rota, una farola...) entra por un núcleo común y se especializa mediante *módulos*.
 
-> **Estado: borrador de especificación, sin implementación.** El nombre definitivo está por decidir.
+> **Estado: borrador de especificación, sin implementación.**
 
 ## Contenido
 

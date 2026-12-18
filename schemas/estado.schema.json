@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/estado.schema.json",
+  "$id": "https://example.org/moondo/schemas/estado.schema.json",
   "title": "Estado (atestación de ciclo de vida)",
   "description": "Registro firmado, solo de añadir, que afirma el estado de algo observado (p. ej. un desperfecto: comunicado, recibido, en reparación, resuelto). Genérico: lo pueden usar varios módulos. El estado vigente es el de la 'fecha' más reciente con firma válida, sea oficial o ciudadano; 'fuente' informa al consumidor de quién lo afirma. Los empates se resuelven prefiriendo 'oficial'.",
   "type": "object",

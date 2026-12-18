@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/revision.schema.json",
+  "$id": "https://example.org/moondo/schemas/revision.schema.json",
   "title": "Revisión de privacidad",
   "description": "Voto firmado de un revisor sobre si una imagen ya anonimizada es segura de publicar. Es independiente de 'verificacion' (que habla de veracidad). Un 'no_seguro' o 'necesita_difuminado' bloquea; el umbral de aprobaciones depende del riesgo (ver docs/PRIVACIDAD.md). Las imágenes trampa para medir la calidad del revisor las gestiona el nodo y no aparecen en el registro.",
   "type": "object",

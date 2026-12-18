@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/modulo.schema.json",
+  "$id": "https://example.org/moondo/schemas/modulo.schema.json",
   "title": "Módulo (perfil de evidencia)",
   "description": "Define un dominio sobre el núcleo: esquema de 'datos', guía de captura, extracción, reglas de coherencia, perfil de privacidad y verificación.",
   "type": "object",

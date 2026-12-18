@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/reconocimiento.schema.json",
+  "$id": "https://example.org/moondo/schemas/reconocimiento.schema.json",
   "title": "Reconocimiento (lista de claves reconocidas)",
   "description": "Lista firmada, suscribible, que declara el rol de claves públicas: 'oficial' (entidad responsable de un ámbito, p. ej. un ayuntamiento) o 'moderador' (puede firmar retiradas). No hay autoridad única: cada nodo o consumidor elige a qué emisores de listas se suscribe. La lista más reciente de un mismo emisor sustituye a la anterior (así se revoca). Una lista solo cuenta si su emisor está en las suscripciones del que consume y su firma es válida.",
   "type": "object",

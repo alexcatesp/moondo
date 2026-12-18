@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/denuncia.schema.json",
+  "$id": "https://example.org/moondo/schemas/denuncia.schema.json",
   "title": "Denuncia (notificación)",
   "description": "Notificación firmada de contenido problemático sobre una evidencia (aviso y retirada). Cualquiera puede denunciar, con una clave desechable si quiere. El canal de contacto y de respuesta lo gestiona el nodo fuera del registro: aquí no se publican datos de contacto. La decisión motivada es una 'retirada' (campo 'notas' y 'denuncias_sha256') o la respuesta del nodo.",
   "type": "object",

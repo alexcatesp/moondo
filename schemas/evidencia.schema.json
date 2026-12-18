@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/evidencia.schema.json",
+  "$id": "https://example.org/moondo/schemas/evidencia.schema.json",
   "title": "Evidencia (núcleo)",
   "description": "Registro firmado de una evidencia gráfica anonimizada. El núcleo es genérico; la carga específica va en 'datos' y la define un módulo. El identificador del registro ('id') no se almacena: es el SHA-256 del JSON canónico sin 'firma'.",
   "type": "object",

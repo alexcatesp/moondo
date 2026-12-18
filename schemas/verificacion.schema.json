@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/verificacion.schema.json",
+  "$id": "https://example.org/moondo/schemas/verificacion.schema.json",
   "title": "Verificación (atestación)",
   "description": "Registro firmado, aparte de la evidencia, que afirma algo sobre su veracidad. Solo se añade, nunca se modifica.",
   "type": "object",

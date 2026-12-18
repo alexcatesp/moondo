@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.org/evidencia-abierta/schemas/extraccion.schema.json",
+  "$id": "https://example.org/moondo/schemas/extraccion.schema.json",
   "title": "Extracción (atestación)",
   "description": "Resultado firmado de extraer 'datos' estructurados de la imagen de una evidencia (OCR, modelo de visión o persona). Es una atestación aparte, con la versión del extractor, para que varios nodos extraigan y se puedan comparar. No sustituye a 'datos' de la evidencia: el consumidor decide a cuál fiarse.",
   "type": "object",
