@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b3d6b">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src * blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#f5f3ff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14122b" media="(prefers-color-scheme: dark)">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src * blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Moondo</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
@@ -12,13 +13,15 @@
 </head>
 <body>
   <header>
+    <span id="logo-mascota" aria-hidden="true"></span>
     <h1>Moondo</h1>
-    <nav aria-label="Secciones">
-      <button type="button" data-ir="explorar" aria-current="true">Explorar</button>
-      <button type="button" data-ir="capturar" aria-current="false">Capturar</button>
-      <button type="button" data-ir="ajustes" aria-current="false">Ajustes</button>
-    </nav>
+    <span class="lema">el mundo, documentado entre todos</span>
   </header>
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" data-ir="explorar" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explorar</button>
+    <button type="button" data-ir="capturar" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Capturar</button>
+    <button type="button" data-ir="ajustes" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Ajustes</button>
+  </nav>
   <div id="avisos" aria-live="polite"></div>
   <main>
     <section id="explorar">
@@ -28,27 +31,44 @@
         <button type="button" id="refrescar" class="secundario">Actualizar</button>
       </div>
       <p id="estado-lista" class="meta"></p>
+      <div id="vacio" class="vacio" hidden><div id="mascota-vacio"></div><p>Todavía no hay evidencias por aquí. ¡Haz la primera!</p></div>
       <div id="lista"></div>
     </section>
 
     <section id="capturar" hidden>
-      <h2>Nueva evidencia</h2>
+      <div class="mascota-fila">
+        <div id="mascota-grande"></div>
+        <p id="burbuja" class="burbuja" role="status" aria-live="polite">¡Hola! Haz una foto de lo que quieres documentar y yo me ocupo del resto.</p>
+      </div>
+      <div id="camara" class="camara" hidden>
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay" aria-hidden="true"></canvas>
+        <span id="pista" class="pildora" hidden></span>
+        <div class="camara-ctrl">
+          <button type="button" class="secundario redondo" id="cerrar-camara" aria-label="Cerrar la cámara">✕</button>
+          <button type="button" class="disparador" id="disparar" aria-label="Hacer la foto" disabled></button>
+          <span></span>
+        </div>
+      </div>
+      <div id="inicio-captura" class="grandes">
+        <button type="button" id="abrir-camara">Abrir la cámara</button>
+        <label class="boton secundario" for="foto" tabindex="-1">Elegir una foto</label>
+      </div>
       <ul class="pasos">
         <li>Encuadra bien lo que quieres documentar</li>
         <li>Evita que salgan personas en la foto</li>
       </ul>
 
       <div id="paso-foto">
-        <div class="campo">
-          <label for="foto">1. Foto (se anonimiza en tu móvil; el original no sale de él)</label>
-          <input id="foto" type="file" accept="image/*" capture="environment">
-        </div>
+        <input id="foto" class="oculto" type="file" accept="image/*" aria-label="Elegir una foto de la galería">
+        <p class="meta">La foto se anonimiza en tu móvil; el original no sale de él.</p>
         <p id="estado-foto" class="meta" role="status"></p>
         <div id="paginas" class="paginas" hidden>
           <div id="lista-paginas" role="group" aria-label="Páginas de la publicación"></div>
-          <button type="button" class="secundario" id="anadir-pagina" hidden>+ Añadir otra página</button>
+          <button type="button" class="secundario" id="anadir-pagina" hidden>+ Otra página con la cámara</button>
+          <label class="boton secundario" id="anadir-galeria" for="foto-extra" hidden>+ Otra página de la galería</label>
           <button type="button" class="secundario" id="quitar-pagina" hidden>Quitar esta página</button>
-          <input id="foto-extra" type="file" accept="image/*" capture="environment" hidden>
+          <input id="foto-extra" class="oculto" type="file" accept="image/*" aria-label="Añadir una página desde la galería">
         </div>
         <div id="editor" hidden>
           <div class="herramientas" role="group" aria-label="Tapar a mano">
@@ -62,7 +82,7 @@
         </div>
 
         <div id="paso-tipo" hidden>
-          <h3>2. ¿Qué es?</h3>
+          <h3>¿Qué es?</h3>
           <p class="meta" id="estado-tipo" role="status"></p>
           <div id="tipos" role="radiogroup" aria-label="Tipo de evidencia"></div>
           <div class="campo" id="otro-campo" hidden>
@@ -73,7 +93,7 @@
 
         <div id="paso-datos" hidden>
         <ol id="pasos" class="pasos"></ol>
-        <h3>3. Dónde</h3>
+        <h3>¿Dónde?</h3>
         <button type="button" id="usar-gps">Usar mi ubicación</button>
         <span id="estado-gps" class="meta"></span>
         <div class="dos">
@@ -83,7 +103,7 @@
         <p class="meta" id="precision"></p>
         <p class="meta" id="publicada"></p>
 
-        <h3>4. Datos</h3>
+        <h3>Los datos</h3>
         <div id="extraer" hidden>
           <button type="button" id="btn-extraer" class="secundario">Rellenar platos y precios desde la foto</button>
           <p class="meta" id="estado-extraer" role="status"></p>

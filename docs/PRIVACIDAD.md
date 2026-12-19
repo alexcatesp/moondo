@@ -25,6 +25,10 @@
 11. **Retención:** plazos fijos y borrado automático de datos privados.
 12. **Derechos:** canal de acceso y supresión para el autor y para terceros fotografiados.
 
+## Análisis en directo en la cámara
+
+La app analiza el vídeo en el propio móvil con MediaPipe (caras, personas, vehículos) y bloquea el disparador si ve una cara. Es una capa extra, **no** sustituye a la anonimización de la imagen ya hecha: un detector en directo falla con caras pequeñas, de perfil o tapadas. El fotograma se toma de un canvas (sin metadatos) y ningún fotograma ni resultado del análisis sale del dispositivo.
+
 ## Riesgos de diseño abiertos (revisión 0.2)
 
 - **Seguimiento por clave persistente:** la misma clave de autor con ubicación fina y hora exacta permite reconstruir los desplazamientos de una persona; con ubicación a 100 m y horas repetidas se puede inferir su domicilio. Mitigaciones por diseñar: rotar la clave por evidencia o por sesión, redondear la hora y no publicar `orientacion_camara_grados` ni `dispositivo` salvo necesidad.

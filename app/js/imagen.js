@@ -6,14 +6,23 @@ const PRIMER_PLANO = 0.04; // cara con más de este % del área => se rechaza la
 export const DETECTOR_VERSION = 'mediapipe-blaze-face-short-range-1.5.0+manual';
 export const DETECTOR_MANUAL = 'manual';
 
+let mpPromesa = null;
+/** Módulo de MediaPipe y fileset WASM, una sola carga compartida por la anonimización y la cámara en directo. */
+export function mediapipe() {
+  mpPromesa ||= (async () => {
+    const mod = await import('../vendor/mediapipe/vision_bundle.mjs');
+    const base = new URL('../vendor/mediapipe/', import.meta.url).href;
+    return { ...mod, base, fileset: await mod.FilesetResolver.forVisionTasks(base + 'wasm') };
+  })().catch((e) => { mpPromesa = null; throw e; });
+  return mpPromesa;
+}
+
 let detectorPromesa = null;
 
 function cargarDetector() {
   // Una sola carga aunque haya varias fotos seguidas; si falla, se podrá reintentar.
   detectorPromesa ||= (async () => {
-    const { FilesetResolver, FaceDetector } = await import('../vendor/mediapipe/vision_bundle.mjs');
-    const base = new URL('../vendor/mediapipe/', import.meta.url).href;
-    const fileset = await FilesetResolver.forVisionTasks(base + 'wasm');
+    const { FaceDetector, base, fileset } = await mediapipe();
     return FaceDetector.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: base + 'blaze_face_short_range.tflite', delegate: 'CPU' },
       runningMode: 'IMAGE',
