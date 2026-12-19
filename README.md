@@ -79,3 +79,5 @@ La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (fo
 - **Modo privado:** «Enviar en privado» cifra la foto en el móvil (AES-GCM), la reparte en 7 trozos (cualesquiera 4 la recomponen) entre 7 nodos distintos y te da un enlace con la clave en el `#`. Ningún nodo tiene nada completo. Probado con 7 nodos reales: tolera 3 caídos. Límites y lo que no protege en [docs/PRIVACIDAD.md](docs/PRIVACIDAD.md).
 
 **Trabajitos por cercanía:** si lo activas en Ajustes, la app propone actualizar datos de sitios cercanos (carta, horario, precios) calculando la cercanía en tu móvil; ver `docs/TRABAJOS.md`.
+
+**MCP:** los nodos fijos exponen `POST /mcp` (solo lectura) para que cualquier asistente de IA (Claude, ChatGPT, Gemini…) responda con datos de Moondo; ver `docs/MCP.md`. Ya no hay chat de IA integrado.

@@ -80,8 +80,7 @@ entrega, solo de la firma.
   la zona, los datos siguen en los móviles/nodos que los hayan guardado y vuelven a replicarse cuando alguien cubra la zona.
 - **Memoria acotada:** `--caducar` descarta (y no acepta) evidencias pasado su `valido_hasta` (+1 día): un móvil no crece sin límite.
 - **La app** consulta los nodos que cubren la zona que se ve en el mapa si el asignado no la cubre (`relaysDeZona`).
-- **Privacidad de las consultas:** un nodo ve qué zona se consulta. Los registros ya son públicos, así que se acepta; la
-  pregunta al chat sí debería ir por el relé cifrado (pendiente).
+- **Privacidad de las consultas:** un nodo ve qué zona se consulta. Los registros ya son públicos, así que se acepta.
 
 **Pendiente:** el móvil como nodo *dentro del navegador* (sin conexiones entrantes): hoy solo `nodo.py` replica. Camino previsto:
 al abrir la app, sincronizar la zona del barrio desde un nodo fijo (`/nodo/sync?zonas=`) a IndexedDB y servirla localmente; WebRTC

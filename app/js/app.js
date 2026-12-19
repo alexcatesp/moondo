@@ -13,7 +13,6 @@ import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, des
 import { crearMapa, zoomPara } from './mapa.js';
 import { etiquetasG, celdasQueCubren, prefijoComun } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
-import { detectarChat, preguntar, idCorto } from './consulta.js';
 import { RADIO_M, MARGEN_PUNTO_M, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
@@ -893,7 +892,6 @@ async function cargarExplorar(reintento = false) {
   $('#vacio').hidden = visibles.length > 0 || vis.modo === 'mapa';
   aplicarFiltroLista();
   marcarMapa();
-  detectarChatNodo();
 }
 
 /** Issues #4/#5: cada nodo guarda solo ciertas zonas. Si el nodo asignado no cubre lo que se mira, se consultan los que sí. */
@@ -917,7 +915,7 @@ function posicionActual() {
 }
 function mostrarTrabajito(t) {
   trabajito = t;
-  $('#trabajito').hidden = !t || vis.chat;
+  $('#trabajito').hidden = !t;
   if (!t) return;
   $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
@@ -984,66 +982,6 @@ async function verLugar(t) {
   vis.filtroLista = (x) => mismoLugar(l, lugarDe(x.registro), vis.canon);
   vis.i = 0;
   aplicarFiltroLista();
-}
-
-// ------------------------------------------------------------ chat con IA (modelo del nodo, vía /ollama/)
-let chatDetectado = { base: null, cfg: null, cuando: 0 };
-async function detectarChatNodo() {
-  const base = nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '');
-  if (!base) return;
-  const reciente = Date.now() - chatDetectado.cuando < 60000;
-  if (chatDetectado.base !== base || (!chatDetectado.cfg && !reciente)) {
-    chatDetectado = { base, cfg: await detectarChat(base, ajustes().chat?.modelo || ''), cuando: Date.now() };
-  }
-  $('#ver-chat').hidden = !chatDetectado.cfg;
-  if (!chatDetectado.cfg && vis.chat) mostrarChat(false);
-}
-function tarjetasDelAmbito() {
-  if (vis.filtroLista) return { lista: vis.todas.filter(vis.filtroLista), donde: 'del punto elegido' };
-  if (vis.modo === 'mapa' && vis.mapa) return { lista: vis.todas.filter(enZona(vis.mapa.vista().limites)), donde: 'de esta zona del mapa' };
-  return { lista: vis.todas || [], donde: 'cargadas' };
-}
-function mostrarChat(ver) {
-  vis.chat = ver;
-  $('#chat').hidden = !ver;
-  document.querySelector('#explorar .nav-tarjetas').hidden = ver;
-  $('#lista').hidden = ver || vis.modo === 'mapa';
-  $('#mapa').hidden = ver || vis.modo !== 'mapa';
-  $('#vacio').hidden = ver || vis.modo === 'mapa' || (vis.todas?.length ?? 0) > 0;
-  $('#mi-sitio').hidden = ver || vis.modo !== 'mapa';
-  $('#ver-chat').textContent = ver ? '✕' : '💬';
-  $('#ver-chat').setAttribute('aria-label', ver ? 'Cerrar el chat' : 'Preguntar a la IA');
-  if (ver) {
-    const { lista, donde } = tarjetasDelAmbito();
-    $('#chat-ambito').textContent = `Pregunto sobre ${lista.length} evidencia(s) ${donde}. Modelo del nodo: ${chatDetectado.cfg?.modelo ?? '—'}.`;
-    $('#chat-q').focus();
-  }
-}
-async function enviarPregunta(ev) {
-  ev.preventDefault();
-  const q = $('#chat-q').value.trim();
-  if (!q || !chatDetectado.cfg || $('#chat-enviar').disabled) return;
-  const resp = $('#chat-resp'), citas = $('#chat-citas');
-  vaciar(citas);
-  vaciar(resp);
-  const pq = document.createElement('p'); pq.className = 'pregunta'; pq.textContent = q;
-  const pr = document.createElement('p'); pr.textContent = 'Pensando…';
-  resp.append(pq, pr);
-  $('#chat-enviar').disabled = true;
-  try {
-    const { lista } = tarjetasDelAmbito();
-    const r = await preguntar(chatDetectado.cfg, q, lista);
-    pr.textContent = r.texto;
-    $('#chat-q').value = '';
-    for (const t of r.citas) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'secundario';
-      b.textContent = `[${idCorto(t)}] ${t.registro.ubicacion?.nombre || t.registro.tipo}`;
-      b.addEventListener('click', () => { vis.filtroLista = (x) => x === t; vis.i = 0; vis.modo = 'tarjetas'; mostrarChat(false); mostrarModo('tarjetas'); });
-      citas.append(b);
-    }
-  } catch (e) {
-    pr.textContent = 'No he podido responder: ' + (e.name === 'AbortError' ? 'el modelo tardó demasiado.' : e.message);
-  } finally { $('#chat-enviar').disabled = false; }
 }
 
 /** Qué tarjetas se recorren con ‹ ›: todas, o solo las de un punto o de la zona que se veía en el mapa. */
@@ -1508,13 +1446,11 @@ async function arrancar() {
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
   });
   $('#refrescar').addEventListener('click', () => { vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
-  $('#ver-mapa').addEventListener('click', () => { if (vis.chat) mostrarChat(false); mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
-  $('#ver-chat').addEventListener('click', () => mostrarChat(!vis.chat));
+  $('#ver-mapa').addEventListener('click', () => { mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
   $('#trabajito-si').addEventListener('click', empezarTrabajito);
   $('#trabajito-no').addEventListener('click', () => { if (trabajito) posponer(claveTarea(trabajito.poi, trabajito.tarea)); mostrarTrabajito(null); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarTrabajitos(); });
   setInterval(() => buscarTrabajitos(), 5 * 60000);
-  $('#chat-form').addEventListener('submit', enviarPregunta);
   $('#mi-sitio').addEventListener('click', irAMiSitio);
   const filtro = $('#filtro');
   for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));

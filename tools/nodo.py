@@ -42,6 +42,7 @@ import confianza
 import operadores  # noqa: E402
 import dev_servidor as ds  # noqa: E402
 import nucleo  # noqa: E402
+import mcp  # noqa: E402
 import oculto  # noqa: E402
 
 TTL_ANUNCIO = 90          # s de validez de un anuncio
@@ -633,6 +634,9 @@ def retransmitir(destino, cuerpo):
 
 
 # ------------------------------------------------------------------ HTTP: la app + /nodo*
+LIMITE_MCP = mcp.Limite()
+
+
 class Nodo(ds.Unico):
     def _saludo(self):
         """Un nodo que nos sondea nos dice su URL: pasa a ser candidato (se sondeará nosotros antes de darlo por vivo)."""
@@ -671,11 +675,29 @@ class Nodo(ds.Unico):
             return self._json({"presentes": [i for i in ids if i in ds.IDS]})
         if ruta.path == "/nodo/replicas":
             return self._json(replicas())
+        if ruta.path == "/mcp":  # el transporte solo usa POST (sin flujo SSE del servidor)
+            return self._enviar(405, b'{"error":"usa POST"}', extra={"Allow": "POST"})
         contar_peticion()
         super().do_GET()
 
+    def _mcp(self):
+        contar_peticion()
+        if not LIMITE_MCP.permitir(self.client_address[0]):
+            return self._enviar(429, b'{"error":"demasiadas peticiones"}', extra={"Retry-After": "30"})
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n < 2 or n > mcp.MAX_CUERPO:
+            self.close_connection = True
+            return self._enviar(413, b"")
+        codigo, cuerpo = mcp.atender(self.rfile.read(n), ds.EVENTOS)
+        self._enviar(codigo, cuerpo or b"", "application/json", {"Cache-Control": "no-store"})
+
     def do_POST(self):
         ruta = urllib.parse.urlsplit(self.path)
+        if ruta.path == "/mcp":
+            return self._mcp()
         if ruta.path not in ("/nodo/oculto", "/nodo/retransmitir"):
             return super().do_POST()
         contar_peticion()

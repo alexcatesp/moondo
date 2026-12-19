@@ -29,7 +29,6 @@
         <select id="filtro" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option></select>
         <button type="button" id="mi-sitio" class="secundario redondo" aria-label="Ir a mi posición" hidden>📍</button>
         <button type="button" id="ver-mapa" class="secundario redondo" aria-label="Ver en el mapa">🗺</button>
-        <button type="button" id="ver-chat" class="secundario redondo" aria-label="Preguntar a la IA" hidden>💬</button>
         <button type="button" id="refrescar" class="secundario redondo" aria-label="Actualizar">↻</button>
       </div>
       <div id="trabajito" class="trabajito" hidden role="status">
@@ -39,13 +38,6 @@
       <div id="vacio" class="vacio" hidden><div id="mascota-vacio"></div><p>Todavía no hay evidencias por aquí. ¡Haz la primera!</p></div>
       <div id="lista" class="visor" aria-live="polite"></div>
       <div id="mapa" class="mapa" hidden role="application" aria-label="Mapa de evidencias"></div>
-      <div id="chat" class="chat" hidden>
-        <p id="chat-ambito" class="meta"></p>
-        <div id="chat-resp" class="chat-resp" aria-live="polite"><p class="meta">Pregunta por precios, desperfectos, fechas… Respondo con las evidencias que ves en el mapa o en la lista.</p></div>
-        <div id="chat-citas" class="chat-citas"></div>
-        <p class="meta chat-aviso">Respuesta de un modelo de IA: puede equivocarse. Comprueba las evidencias citadas.</p>
-        <form id="chat-form" class="chat-form"><input id="chat-q" type="text" maxlength="200" placeholder="Pregunta sobre estas evidencias" autocomplete="off" aria-label="Tu pregunta"><button type="submit" id="chat-enviar">Preguntar</button></form>
-      </div>
       <div class="nav-tarjetas">
         <button type="button" id="ant" class="secundario redondo" aria-label="Evidencia anterior">‹</button>
         <span id="estado-lista" class="meta" role="status"></span>
