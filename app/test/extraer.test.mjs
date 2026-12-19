@@ -40,3 +40,15 @@ test('parsearCarta: el OCR pierde la coma ("480€" -> 4,80) solo si el resto de
   const sin = parsearCarta('Menú degustación 120€\nCafé 2€');
   assert.deepEqual(sin.items.map((i) => i.precio), [2]); // 120 sin decimales en la carta: no se adivina
 });
+
+import { sanearSugerencias } from '../js/extraer.js';
+test('sanearSugerencias: solo módulos conocidos, «otro» con etiqueta, sin repetidos', () => {
+  const ids = ['carta.restaurante', 'urbano.desperfecto'];
+  const r = sanearSugerencias({ descripcion: ' Una carta ', sugerencias: [
+    { modulo: 'carta.restaurante', motivo: 'Lista de precios' }, { modulo: 'carta.restaurante', motivo: 'repetida' },
+    { modulo: 'inventado', motivo: 'x' }, { modulo: 'otro', motivo: 'm' }, { modulo: 'otro', etiqueta: ' Árbol de Navidad ', motivo: 'm' }, null,
+  ] }, ids);
+  assert.equal(r.descripcion, 'Una carta');
+  assert.deepEqual(r.sugerencias.map((s) => [s.modulo, s.etiqueta]), [['carta.restaurante', undefined], ['otro', 'Árbol de Navidad']]);
+  assert.deepEqual(sanearSugerencias(undefined, ids), { descripcion: '', sugerencias: [] });
+});

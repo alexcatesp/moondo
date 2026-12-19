@@ -2,13 +2,13 @@
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
-import { detectarVision, extraerConVision, extraerConOcr } from './extraer.js';
+import { detectarVision, extraerConVision, extraerConOcr, clasificarConVision } from './extraer.js';
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
 const VERSION_NUCLEO = '0.2';
-const MODULOS_MVP = ['carta.restaurante', 'urbano.desperfecto'];
+const MODULOS_MVP = ['carta.restaurante', 'urbano.desperfecto', 'otro'];
 // En local: relay y Blossom en sus puertos de desarrollo. Servida desde otro origen (p. ej. un túnel HTTPS
 // hacia tools/dev_servidor.py), la app usa el relay y Blossom de ese mismo origen (/relay y /blossom).
 const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
@@ -80,10 +80,9 @@ function ir(pestana) {
 const cap = { modulo: null, base: null, regiones: [], tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, primerPlano: false, detectando: false, detector: 'auto', token: 0 };
 
 async function iniciarCaptura() {
-  const sel = $('#modulo');
-  const ind = (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id));
-  for (const m of ind) sel.append(el('option', { value: `${m.id}/v${m.version}` }, m.titulo));
-  sel.addEventListener('change', elegirModulo);
+  cap.catalogo = (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id) && m.id !== 'otro');
+  pintarTipos([]);
+  $('#otro-etiqueta').addEventListener('input', () => { if (cap.modulo?.id === 'otro') sincronizarOtro(); });
   $('#foto').addEventListener('change', procesarFoto);
   $('#usar-gps').addEventListener('click', usarGps);
   $('#lat').addEventListener('input', ubicacionManual);
@@ -104,8 +103,47 @@ async function iniciarCaptura() {
   prepararLienzo();
 }
 
+/** Lista de tipos: primero lo que sugiere el modelo (si lo hay), luego el resto y «otra cosa». */
+function pintarTipos(sugerencias, descripcion = '') {
+  const grupo = $('#tipos');
+  vaciar(grupo);
+  const opciones = [];
+  for (const s of sugerencias) {
+    const m = cap.catalogo.find((x) => x.id === s.modulo);
+    opciones.push({ id: s.modulo, etiqueta: s.etiqueta, titulo: s.modulo === 'otro' ? `Otra cosa: ${s.etiqueta}` : m.titulo, nota: s.motivo, sugerida: true, descripcion });
+  }
+  for (const m of cap.catalogo) if (!opciones.some((o) => o.id === m.id)) opciones.push({ id: m.id, titulo: m.titulo });
+  if (!opciones.some((o) => o.id === 'otro' && o.sugerida && o.etiqueta === '')) opciones.push({ id: 'otro', etiqueta: '', titulo: 'Otra cosa (la describo yo)', descripcion });
+  opciones.forEach((o, i) => {
+    const id = 'tipo_' + i;
+    const radio = el('input', { type: 'radio', name: 'tipo', id });
+    radio.addEventListener('change', () => elegirTipo(o));
+    grupo.append(el('label', { class: 'tipo', for: id }, radio, el('span', {}, o.titulo, o.sugerida ? el('em', {}, ' · sugerido') : null, o.nota ? el('small', {}, o.nota) : null)));
+  });
+}
+
+function sincronizarOtro() {
+  const e = $('#otro-etiqueta').value.trim();
+  const campo = $('#datos').querySelector('[data-campo="descripcion"]');
+  if (campo && !campo.dataset.tocado) campo.value = [e, cap.descripcionIA].filter(Boolean).join(': ').slice(0, 1000);
+}
+
+async function elegirTipo(o) {
+  const id = o.id;
+  const ind = (await indice()).modulos.find((m) => m.id === id);
+  cap.modulo = await modulo(`${id}/v${ind.version}`);
+  cap.descripcionIA = o.descripcion || '';
+  $('#otro-campo').hidden = id !== 'otro';
+  if (id === 'otro') $('#otro-etiqueta').value = o.etiqueta || '';
+  await elegirModulo();
+  if (id === 'otro') {
+    const campo = $('#datos').querySelector('[data-campo="descripcion"]');
+    campo?.addEventListener('input', () => { campo.dataset.tocado = '1'; });
+    sincronizarOtro();
+  }
+}
+
 async function elegirModulo() {
-  cap.modulo = await modulo($('#modulo').value);
   const m = cap.modulo;
   $('#pasos').replaceChildren(...(m.captura?.pasos || []).map((p) => el('li', {}, p)));
   cap.form = formularioDatos(m.esquema_datos);
@@ -114,7 +152,7 @@ async function elegirModulo() {
   $('#datos').replaceChildren(cap.form.nodo);
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
   $('#precision').textContent = `Se publicará tu posición redondeada a ${prec} m.`;
-  $('#paso-foto').hidden = false;
+  $('#paso-datos').hidden = false;
   if (cap.ubicacion) ubicacionManual();
 }
 
@@ -127,6 +165,12 @@ async function procesarFoto(ev) {
   cap.primerPlano = false;
   cap.detectando = true;
   cap.detector = 'auto';
+  cap.modulo = null;
+  cap.form = null;
+  $('#paso-datos').hidden = true;
+  $('#paso-tipo').hidden = true;
+  $('#otro-campo').hidden = true;
+  pintarTipos([]);
   $('#publicar').disabled = true;
   $('#estado-foto').textContent = 'Preparando la imagen…';
   try {
@@ -134,6 +178,8 @@ async function procesarFoto(ev) {
     if (miToken !== cap.token) return;
     cap.base = base;
     $('#editor').hidden = false;
+    $('#paso-tipo').hidden = false;
+    $('#estado-tipo').textContent = 'Elige qué has fotografiado' + (cap.token === miToken ? ' (si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras).' : '.');
     pintar();
     $('#estado-foto').textContent = 'Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.';
     try {
@@ -153,6 +199,8 @@ async function procesarFoto(ev) {
       aviso('Sin detector automático: la revisión manual es obligatoria y así se declarará.', 'error');
     }
     pintar();
+    if (!cap.primerPlano) sugerirTipo(miToken); // sin await: no bloquea nada
+    else $('#estado-tipo').textContent = '';
   } catch (e) {
     if (miToken === cap.token) $('#estado-foto').textContent = 'No se pudo leer la imagen: ' + e.message;
   } finally {
@@ -199,6 +247,28 @@ function prepararLienzo() {
   });
 }
 
+/** Pide a un modelo de visión (si lo hay) que proponga el tipo, sobre la imagen YA anonimizada. */
+async function sugerirTipo(miToken) {
+  const estado = $('#estado-tipo');
+  try {
+    const vision = await detectarVision(ajustes().vision || {});
+    if (miToken !== cap.token) return;
+    if (!vision) { estado.textContent = 'Elige qué has fotografiado.'; return; }
+    if (!esLocal(vision.url)) { estado.textContent = 'Elige qué has fotografiado.'; return; } // no se envía a servidores no locales sin pedirlo
+    estado.textContent = `Analizando la foto con ${vision.modelo} para proponerte opciones… ya puedes elegir tú.`;
+    const r = await clasificarConVision(vision, renderizar(cap.base, cap.regiones), cap.catalogo);
+    if (miToken !== cap.token) return;
+    const elegido = document.querySelector('#tipos input:checked');
+    if (elegido) { estado.textContent = ''; return; } // la persona ya eligió: no se le cambia la lista
+    pintarTipos(r.sugerencias, r.descripcion);
+    estado.textContent = r.sugerencias.length
+      ? `${r.descripcion ? r.descripcion + ' ' : ''}Opciones propuestas arriba; elige una o describe otra cosa.`
+      : 'No hay una propuesta clara. Elige qué has fotografiado.';
+  } catch (e) {
+    if (miToken === cap.token) estado.textContent = 'No se pudo analizar la foto (' + e.message + '). Elige qué has fotografiado.';
+  }
+}
+
 async function extraerDatos() {
   const estado = $('#estado-extraer'), boton = $('#btn-extraer');
   if (!cap.base) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
@@ -243,6 +313,10 @@ function reiniciarCaptura() {
   cap.detectando = false;
   $('#foto').value = '';
   $('#editor').hidden = true;
+  $('#paso-tipo').hidden = true;
+  $('#paso-datos').hidden = true;
+  cap.modulo = null;
+  cap.form = null;
   $('#confirmo').checked = false;
   $('#estado-foto').textContent = 'Publicada. Para otra evidencia, elige una foto nueva.';
   const c = $('#lienzo');
@@ -279,7 +353,7 @@ async function publicarEvidencia() {
   vaciar(out);
   const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); };
   const m = cap.modulo;
-  if (!m) return fallo('Elige un tipo de evidencia.');
+  if (!m) return fallo('Elige qué has fotografiado.');
   if (cap.detectando) return fallo('Espera: aún se está buscando caras en la foto.');
   if (!cap.base) return fallo('Falta la foto.');
   if (cap.primerPlano) return fallo('Hay una persona en primer plano: no se puede publicar esta foto.');
@@ -301,6 +375,8 @@ async function publicarEvidencia() {
     const ahora = new Date();
     const datos = cap.form.obtener();
     const etiquetas = $('#etiquetas').value.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20);
+    const libre = m.id === 'otro' ? $('#otro-etiqueta').value.trim() : '';
+    if (libre && !etiquetas.some((e) => e.toLowerCase() === libre.toLowerCase())) etiquetas.unshift(libre);
 
     const errDatos = validar(m.esquema_datos, datos);
     if (errDatos.length) throw new Error('Datos incompletos: ' + errDatos.join('; '));

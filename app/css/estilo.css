@@ -37,3 +37,11 @@ input, select, textarea { font:inherit; width:100%; padding:.5rem; border:1px so
 .fila { border:1px dashed var(--borde); border-radius:8px; padding:.5rem; margin:.5rem 0; }
 fieldset { border:1px solid var(--borde); border-radius:8px; margin:.6rem 0; }
 .verifs { font-weight:600; }
+
+/* Elección del tipo de evidencia */
+#tipos { display: grid; gap: .5rem; margin-bottom: 1rem; }
+label.tipo { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .8rem; border: 1px solid #c9d3dd; border-radius: 8px; background: #fff; min-height: 44px; cursor: pointer; }
+label.tipo:has(input:checked) { border-color: #0b3d6b; box-shadow: 0 0 0 2px #0b3d6b33; }
+label.tipo input { margin-top: .25rem; }
+label.tipo small { display: block; color: #4a5a6a; }
+label.tipo em { color: #0b6b3d; font-style: normal; font-weight: 600; }

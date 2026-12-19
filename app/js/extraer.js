@@ -168,3 +168,45 @@ export async function extraerConVision({ url, modelo }, canvas) {
   const crudo = JSON.parse(cuerpo.message?.content || '{}');
   return { ...sanearExtraccion(crudo), motor: `modelo de visión (${modelo})` };
 }
+
+// ------------------------------------------------------------ ¿qué hay en la foto? (sugerir el tipo)
+/** Limpia las sugerencias de un modelo: solo módulos conocidos, etiquetas cortas, sin repetidos. */
+export function sanearSugerencias(crudo, ids) {
+  const vistos = new Set();
+  const sugerencias = [];
+  for (const s of Array.isArray(crudo?.sugerencias) ? crudo.sugerencias : []) {
+    const modulo = s?.modulo;
+    if (modulo !== 'otro' && !ids.includes(modulo)) continue;
+    const etiqueta = modulo === 'otro' && typeof s.etiqueta === 'string' ? s.etiqueta.trim().slice(0, 60) : undefined;
+    if (modulo === 'otro' && !etiqueta) continue;
+    if (vistos.has(modulo) || sugerencias.length >= 4) continue; // un tipo, una sola vez (también «otro»)
+    vistos.add(modulo);
+    sugerencias.push({ modulo, ...(etiqueta ? { etiqueta } : {}), motivo: typeof s.motivo === 'string' ? s.motivo.trim().slice(0, 160) : '' });
+  }
+  return { descripcion: typeof crudo?.descripcion === 'string' ? crudo.descripcion.trim().slice(0, 300) : '', sugerencias };
+}
+
+export async function clasificarConVision({ url, modelo }, canvas, modulos) {
+  const ids = modulos.map((m) => m.id);
+  const esquema = {
+    type: 'object',
+    properties: {
+      descripcion: { type: 'string' },
+      sugerencias: { type: 'array', maxItems: 3, items: { type: 'object',
+        properties: { modulo: { type: 'string', enum: [...ids, 'otro'] }, etiqueta: { type: 'string' }, motivo: { type: 'string' } }, required: ['modulo', 'motivo'] } },
+    },
+    required: ['descripcion', 'sugerencias'],
+  };
+  const prompt = 'Mira la imagen y di qué es lo que se ha fotografiado, para archivarlo como evidencia. ' +
+    'Tipos disponibles:\n' + modulos.map((m) => `- ${m.id}: ${m.titulo}. ${m.descripcion || ''}`).join('\n') + '\n- otro: cualquier cosa que no encaje en los anteriores.\n' +
+    'Responde en español con: "descripcion" (una frase sobre lo que se ve; no identifiques a personas) y "sugerencias" (de 1 a 3, de más a menos probable). ' +
+    'Cada sugerencia lleva "modulo" (uno de los tipos), "motivo" (breve) y, solo si es "otro", "etiqueta" (2-4 palabras que nombren lo fotografiado). ' +
+    'Si algún tipo encaja claramente, ponlo primero y NO añadas "otro". Usa "otro" solo cuando ningún tipo encaje.';
+  const b64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+  const r = await conTiempo(`${url}/api/chat`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: modelo, stream: false, think: false, format: esquema, options: { temperature: 0 }, messages: [{ role: 'user', content: prompt, images: [b64] }] }),
+  }, 120000);
+  if (!r.ok) throw new Error('el modelo respondió ' + r.status);
+  return sanearSugerencias(JSON.parse((await r.json()).message?.content || '{}'), ids);
+}

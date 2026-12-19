@@ -33,15 +33,14 @@
 
     <section id="capturar" hidden>
       <h2>Nueva evidencia</h2>
-      <div class="campo">
-        <label for="modulo">1. ¿Qué vas a documentar?</label>
-        <select id="modulo"><option value="" selected disabled>Elige…</option></select>
-      </div>
-      <ol id="pasos" class="pasos"></ol>
+      <ul class="pasos">
+        <li>Encuadra bien lo que quieres documentar</li>
+        <li>Evita que salgan personas en la foto</li>
+      </ul>
 
-      <div id="paso-foto" hidden>
+      <div id="paso-foto">
         <div class="campo">
-          <label for="foto">2. Foto (se anonimiza en tu móvil; el original no sale de él)</label>
+          <label for="foto">1. Foto (se anonimiza en tu móvil; el original no sale de él)</label>
           <input id="foto" type="file" accept="image/*" capture="environment">
         </div>
         <p id="estado-foto" class="meta" role="status"></p>
@@ -56,6 +55,18 @@
           <canvas id="lienzo" aria-label="Vista previa de la imagen ya anonimizada"></canvas>
         </div>
 
+        <div id="paso-tipo" hidden>
+          <h3>2. ¿Qué es?</h3>
+          <p class="meta" id="estado-tipo" role="status"></p>
+          <div id="tipos" role="radiogroup" aria-label="Tipo de evidencia"></div>
+          <div class="campo" id="otro-campo" hidden>
+            <label for="otro-etiqueta">¿Qué es? En pocas palabras (p. ej. «árbol de Navidad»)</label>
+            <input id="otro-etiqueta" maxlength="60" autocomplete="off">
+          </div>
+        </div>
+
+        <div id="paso-datos" hidden>
+        <ol id="pasos" class="pasos"></ol>
         <h3>3. Dónde</h3>
         <button type="button" id="usar-gps">Usar mi ubicación</button>
         <span id="estado-gps" class="meta"></span>
@@ -81,6 +92,7 @@
         </div>
         <button type="button" id="publicar">Publicar</button>
         <div id="resultado" role="status"></div>
+        </div>
       </div>
     </section>
 
