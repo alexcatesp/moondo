@@ -1,7 +1,7 @@
 // Service worker mínimo: guarda el cascarón de la app y los recursos propios para uso sin conexión.
 // No intercepta peticiones a relays ni a servidores de imágenes (otros orígenes).
-const VERSION = 'moondo-mvp-9';
-const CASCARON = ['./', './index.html', './css/estilo.css', './js/app.js', './js/nucleo.js', './js/esquema.js', './js/nostr.js', './js/imagen.js', './js/formulario.js', './js/red.js', './js/privado.js', './js/anonimato.js', './js/sellado.js', './js/oculto.js', './js/mapa.js', './js/consulta.js', './js/categorias.js', './js/lugar.js', './js/geohash.js', './js/envio.js', './vendor/noble.js', './data/indice.json', './manifest.webmanifest', './icono.svg'];
+const VERSION = 'moondo-mvp-10';
+const CASCARON = ['./', './index.html', './css/estilo.css', './js/app.js', './js/nucleo.js', './js/esquema.js', './js/nostr.js', './js/imagen.js', './js/formulario.js', './js/red.js', './js/privado.js', './js/anonimato.js', './js/sellado.js', './js/oculto.js', './js/mapa.js', './js/consulta.js', './js/trabajos.js', './js/categorias.js', './js/lugar.js', './js/geohash.js', './js/envio.js', './vendor/noble.js', './data/indice.json', './manifest.webmanifest', './icono.svg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CASCARON)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
@@ -17,4 +17,10 @@ self.addEventListener('fetch', (e) => {
       return r;
     }).catch(() => caches.match(e.request)),
   );
+});
+
+// Aviso local de un «trabajito» cercano (lo muestra la propia app con showNotification; no hay servidor de push): al tocarlo se abre la app.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => (cs.length ? cs[0].focus() : self.clients.openWindow('./'))));
 });

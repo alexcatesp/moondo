@@ -14,6 +14,7 @@ import { crearMapa, zoomPara } from './mapa.js';
 import { etiquetasG, celdasQueCubren, prefijoComun } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { detectarChat, preguntar, idCorto } from './consulta.js';
+import { RADIO_M, MARGEN_PUNTO_M, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
@@ -577,6 +578,7 @@ function reiniciarCaptura() {
   cap.form = null;
   cap.sinFoto = false;
   cap.preelegido = null;
+  cap.nombreLugar = null;
   nav.categoria = null;
   $('#rapida').hidden = true;
   $('#inicio-captura').hidden = !!camara;
@@ -735,7 +737,7 @@ function ubicacionManual() {
   const lat = num($('#lat').value), lon = num($('#lon').value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { cap.ubicacion = null; return; }
   const prec = cap.modulo?.perfil_privacidad.precision_ubicacion_m ?? 100;
-  cap.ubicacion = redondearUbicacion(lat, lon, prec);
+  cap.ubicacion = { ...redondearUbicacion(lat, lon, prec), ...(cap.nombreLugar ? { nombre: cap.nombreLugar } : {}) };
   $('#publicada').textContent = `Posición publicada: ${cap.ubicacion.lat}, ${cap.ubicacion.lon} (±${prec} m)`;
 }
 
@@ -903,6 +905,56 @@ async function relaysDeZona(cfg, celdas) {
     const otros = nodosQueCubren(await nodosVivos(), gh).slice(0, 2);
     return otros.length ? otros.map((n) => n.relay) : cfg.relays;
   } catch { return cfg.relays; }
+}
+
+// ------------------------------------------------------------ «trabajitos» por cercanía (fase 1, local; docs/TRABAJOS.md)
+let trabajito = null, ultimaBusqueda = 0;
+function posicionActual() {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => ok(null), { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+  });
+}
+function mostrarTrabajito(t) {
+  trabajito = t;
+  $('#trabajito').hidden = !t || vis.chat;
+  if (!t) return;
+  $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then((r) => r.showNotification('Moondo: un trabajito cerca', { body: TEXTO_TAREA[t.tarea](t.poi.nombre), tag: 'trabajito', icon: './icono.svg' })).catch(() => {});
+  }
+}
+async function buscarTrabajitos(forzar = false) {
+  if (!ajustesGuardados().trabajitos) return mostrarTrabajito(null);
+  if (!forzar && Date.now() - ultimaBusqueda < 120000) return;
+  ultimaBusqueda = Date.now();
+  try {
+    const pos = await posicionActual();
+    const base = (nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
+    if (!pos || !base) return mostrarTrabajito(null);
+    const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_M, 5).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    const puntos = r.ok ? (await r.json()).puntos : [];
+    const cerca = tareasCercanas(puntos, pos, [], { max: 50 }).map((x) => x.poi); // primero: ¿hay algo cerca?
+    if (!cerca.length) return mostrarTrabajito(null);
+    const celdas = [...new Set(cerca.flatMap((p) => celdasParaRadio(p.lat, p.lon, MARGEN_PUNTO_M, 6)))];
+    const ev = await consultar(ajustes().relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
+    const registros = [];
+    for (const e of ev.eventos) { try { const x = JSON.parse(e.content); if (x.autor === e.pubkey && firmaValida(x, x.autor, x.firma)) registros.push(x); } catch { /* ajeno */ } }
+    mostrarTrabajito(tareasCercanas(puntos, pos, registros, { ignoradas: leerPospuestas(), max: 1 })[0] || null);
+  } catch { mostrarTrabajito(null); }
+}
+function empezarTrabajito() {
+  const t = trabajito;
+  if (!t) return;
+  posponer(claveTarea(t.poi, t.tarea), undefined, undefined, 6 * 3600000); // si lo deja a medias, no insistimos hasta dentro de 6 h
+  mostrarTrabajito(null);
+  ir('capturar');
+  reiniciarCaptura();
+  cap.nombreLugar = t.poi.nombre; // la evidencia lleva el nombre del sitio: así queda ligada a ese punto
+  const c = porId(t.tarea);
+  nav.sector = c.sector;
+  pintarNivel();
+  elegirCategoria(c);
 }
 
 // ------------------------------------------------------------ lugares (issue #2: geohash de 8 + nombre normalizado; fusiones corroboradas)
@@ -1390,6 +1442,7 @@ function pintarAjustes() {
   const cfg = ajustesGuardados();
   pintarNodo();
   $('#pruebas').checked = cfg.pruebas === true;
+  $('#trabajitos').checked = cfg.trabajitos === true;
   $('#retraso').value = cfg.retraso ?? '10 min';
   $('#relays').value = cfg.relays.join('\n');
   $('#blossom').value = cfg.blossom.join('\n');
@@ -1406,7 +1459,7 @@ function iniciarAjustes() {
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
     const visionUrl = $('#vision-url').value.trim();
     if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
-    guardarAjustes({ auto, pruebas: $('#pruebas').checked, retraso: $('#retraso').value, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
+    guardarAjustes({ auto, trabajitos: $('#trabajitos').checked, pruebas: $('#pruebas').checked, retraso: $('#retraso').value, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
     aviso('Ajustes guardados.');
     if (auto && !nodoActual) buscarNodo().then(pintarNodo);
     pintarNodo();
@@ -1418,6 +1471,7 @@ function iniciarAjustes() {
     pintarNodo();
     aviso(n ? `Nodo asignado: ${n.url}` : 'No encontré ningún nodo.', n ? 'info' : 'error');
   });
+  $('#trabajitos').addEventListener('change', () => { if ($('#trabajitos').checked && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); });
   $('#nueva-clave').addEventListener('click', () => {
     if (!confirm('Se generará un secreto nuevo. Si no guardaste el actual, ya no podrás retirar lo que publicaste desde este móvil ni cambiar tus verificaciones. ¿Continuar?')) return;
     localStorage.setItem('moondo.sk', nuevaClave().sk);
@@ -1456,6 +1510,10 @@ async function arrancar() {
   $('#refrescar').addEventListener('click', () => { vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
   $('#ver-mapa').addEventListener('click', () => { if (vis.chat) mostrarChat(false); mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
   $('#ver-chat').addEventListener('click', () => mostrarChat(!vis.chat));
+  $('#trabajito-si').addEventListener('click', empezarTrabajito);
+  $('#trabajito-no').addEventListener('click', () => { if (trabajito) posponer(claveTarea(trabajito.poi, trabajito.tarea)); mostrarTrabajito(null); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarTrabajitos(); });
+  setInterval(() => buscarTrabajitos(), 5 * 60000);
   $('#chat-form').addEventListener('submit', enviarPregunta);
   $('#mi-sitio').addEventListener('click', irAMiSitio);
   const filtro = $('#filtro');
@@ -1466,6 +1524,7 @@ async function arrancar() {
   await iniciarCaptura();
   await eligiendo;
   ir('explorar');
+  buscarTrabajitos(true);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 

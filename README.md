@@ -77,3 +77,5 @@ La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (fo
 - **Operadores:** cada nodo puede llevar un certificado de operador; el modo privado solo reparte trozos entre operadores de confianza, proveedores distintos y como mucho 2 por país (`tools/operadores.py`, docs/PRIVACIDAD.md).
 - **Retirar:** el botón «Retirar» de tus evidencias pide a todos los nodos que borren el evento y su imagen (NIP-09); los moderadores que reconoce un nodo pueden retirar con un registro `retirada`. Se propaga entre nodos.
 - **Modo privado:** «Enviar en privado» cifra la foto en el móvil (AES-GCM), la reparte en 7 trozos (cualesquiera 4 la recomponen) entre 7 nodos distintos y te da un enlace con la clave en el `#`. Ningún nodo tiene nada completo. Probado con 7 nodos reales: tolera 3 caídos. Límites y lo que no protege en [docs/PRIVACIDAD.md](docs/PRIVACIDAD.md).
+
+**Trabajitos por cercanía:** si lo activas en Ajustes, la app propone actualizar datos de sitios cercanos (carta, horario, precios) calculando la cercanía en tu móvil; ver `docs/TRABAJOS.md`.

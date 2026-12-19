@@ -1,0 +1,39 @@
+[
+  {
+    "nombre": "Bar Sol",
+    "lat": 41.65215,
+    "lon": -4.72435,
+    "tareas": [
+      "carta",
+      "horario",
+      "abierto"
+    ]
+  },
+  {
+    "nombre": "La Plaza",
+    "lat": 41.6526,
+    "lon": -4.7238,
+    "tareas": [
+      "carta",
+      "abierto"
+    ]
+  },
+  {
+    "nombre": "Mercadona de ejemplo",
+    "lat": 41.6519,
+    "lon": -4.725,
+    "tareas": [
+      "precio",
+      "oferta",
+      "horario"
+    ]
+  },
+  {
+    "nombre": "Casa Pepe",
+    "lat": 41.6602,
+    "lon": -4.7301,
+    "tareas": [
+      "carta"
+    ]
+  }
+]

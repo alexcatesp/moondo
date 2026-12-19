@@ -760,6 +760,8 @@ async def principal(args):
     ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
+    if args.puntos:
+        print(f"{ds.cargar_puntos(args.puntos)} puntos de interés cargados", flush=True)
     if args.sin_teselas:
         ds.TESELAS["plantilla"] = None
     elif args.teselas:
@@ -818,6 +820,7 @@ if __name__ == "__main__":
     ap.add_argument("--certificado", help="archivo JSON con el certificado de operador de este nodo (tools/operadores.py certificar)")
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo pruebas)")
+    ap.add_argument("--puntos", metavar="ARCHIVO", help="lista JSON de puntos de interés (nombre, lat, lon, tareas) para los «trabajitos» por cercanía")
     ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
     ap.add_argument("--zona", action="append", default=[], help="prefijo de geohash (1-8 caracteres) que cubre este nodo; repetible. Sin --zona cubre todo (nodo fijo grande)")
     ap.add_argument("--tipo", choices=TIPOS_NODO, default="fijo", help="«movil» = intermitente (el resto de nodos no cuenta con él para consultas)")

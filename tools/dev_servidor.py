@@ -16,6 +16,7 @@ import json
 import re
 import sys
 import threading
+import urllib.parse
 import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -269,6 +270,51 @@ class Blossom(SimpleHTTPRequestHandler):
     do_HEAD = do_GET
 
 
+# ------------------------------------------------------------------ puntos de interés (trabajitos por cercanía)
+PUNTOS = {"lista": []}  # [{nombre, lat, lon, tareas: [ids de categoría]}]; la app decide qué hace falta actualizar
+_G32 = "0123456789bcdefghjkmnpqrstuvwxyz"
+
+
+def _gh(lat, lon, largo):
+    s_, n, o, e = -90.0, 90.0, -180.0, 180.0
+    par, bit, ch, out = True, 0, 0, ""
+    while len(out) < largo:
+        if par:
+            m = (o + e) / 2
+            ch, o, e = (ch * 2 + 1, m, e) if lon >= m else (ch * 2, o, m)
+        else:
+            m = (s_ + n) / 2
+            ch, s_, n = (ch * 2 + 1, m, n) if lat >= m else (ch * 2, s_, m)
+        par = not par
+        bit += 1
+        if bit == 5:
+            out += _G32[ch]
+            bit = ch = 0
+    return out
+
+
+def cargar_puntos(ruta):
+    """Lee una lista de puntos de interés (JSON) y se queda solo con campos de forma segura. Devuelve cuántos admitió."""
+    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    ok = []
+    for p in datos if isinstance(datos, list) else []:
+        try:
+            lat, lon, nombre = float(p["lat"]), float(p["lon"]), str(p["nombre"]).strip()[:100]
+            tareas = [t for t in p.get("tareas", []) if isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t)][:6]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if nombre and tareas and -90 <= lat <= 90 and -180 <= lon <= 180:
+            ok.append({"nombre": nombre, "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": _gh(lat, lon, 8)})
+    PUNTOS["lista"] = ok
+    return len(ok)
+
+
+def puntos_de(prefijos, maximo=300):
+    """Puntos cuyo geohash empieza por alguno de los prefijos (1-6 caracteres: una zona gruesa, nunca una posición exacta)."""
+    ps = [p for p in prefijos if re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{3,6}", p)][:6]
+    return [{k: v for k, v in x.items() if k != "g"} for x in PUNTOS["lista"] if any(x["g"].startswith(p) for p in ps)][:maximo]
+
+
 # ------------------------------------------------------------------ teselas del mapa (caché de la fuente)
 TESELAS = {
     "plantilla": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",  # None = desactivadas. OSM pide uso moderado: en producción, tu propia fuente
@@ -394,6 +440,10 @@ class Unico(Estatico):
     def do_GET(self):
         if self.path.split("?")[0].startswith("/tiles/"):
             return self._tesela()
+        if self.path.split("?")[0] == "/puntos":
+            self._sin_cache = True
+            g = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("g", [""])[0].split(",")
+            return self._enviar(200, json.dumps({"puntos": puntos_de(g)}, ensure_ascii=False).encode(), "application/json", {"Cache-Control": "no-store"})
         if self.path.split("?")[0] == "/relay":
             return self._relay()
         if self._es_ollama():
@@ -488,6 +538,8 @@ async def principal(args):
     cargar_datos()
     Unico.puerto_relay = args.puerto_relay
     Unico.ollama = args.ollama
+    if args.puntos:
+        print(f"{cargar_puntos(args.puntos)} puntos de interés cargados")
     if args.sin_teselas:
         TESELAS["plantilla"] = None
     elif args.teselas:
@@ -505,6 +557,7 @@ if __name__ == "__main__":
     ap.add_argument("--pow", type=int, default=0, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434", help="activa /ollama/ hacia tu Ollama local (extracción de cartas con un modelo de visión)")
     ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo para pruebas: pide uso moderado y atribución)")
+    ap.add_argument("--puntos", metavar="ARCHIVO", help="lista JSON de puntos de interés (nombre, lat, lon, tareas) para los «trabajitos» por cercanía")
     ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)

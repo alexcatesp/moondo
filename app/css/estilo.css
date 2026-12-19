@@ -300,3 +300,7 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .como { display: flex; flex-direction: column; gap: .6rem; width: 100%; } .como[hidden] { display: none; }
 .como button { flex: none; min-height: 54px; width: 100%; } .como .meta { margin: .2rem 0 0; }
 #inicio-captura .rejilla-cat { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
+
+.trabajito { flex: none; display: flex; flex-direction: column; gap: .4rem; padding: .6rem .8rem; border-radius: 16px; background: color-mix(in srgb, #ffb24a 22%, var(--superficie)); border: 1.5px solid #ffb24a; font-size: .92rem; }
+.trabajito[hidden] { display: none; } .trabajito span { font-weight: 600; }
+.trabajito-bt { display: flex; gap: .5rem; } .trabajito-bt button { flex: 1; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }
