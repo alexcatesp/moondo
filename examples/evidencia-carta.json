@@ -16,7 +16,8 @@
     "hash_sha256": "eacd93ef30b9829b64b6ef60ed98a7dcd72d84a85ca9161b7586253b67895aa3",
     "mime": "image/webp",
     "bytes": 98213,
-    "anonimizada": true
+    "anonimizada": true,
+    "descartada": true
   },
   "captura": {
     "firma_dispositivo": "attestation-token-ejemplo",
@@ -60,7 +61,7 @@
     "helados",
     "precios"
   ],
-  "firma": "e83e3622dad63f78fac2430674441138b3f64f88b4424fa0293b18ab317fda2b059481da8ed1961d547b19856dddc67dcabc0dab09cccba9755824d9ba04ad39",
+  "firma": "59d5d63f9a39ed7181a0a71c540778df73fdf575df85c50f2f9bfe74b1e9f9f00cc5c3af0e720fc04523ece67ae13fda35e4ba67e898557027cbe9659e929772",
   "imagenes_adicionales": [
     {
       "hash_sha256": "7b1f0c52d6a9e84a3f0d1c2b5e7a9486d3c1f0e2a4b6c8d0e1f2a3b4c5d6e7f8",

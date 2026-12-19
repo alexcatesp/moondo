@@ -1,6 +1,6 @@
 {
   "version_nucleo": "0.2",
-  "objetivo_sha256": "1e62c71b2dd11f87b8f0b4c1e7a217f3cde9b240812057c2861479a84351f448",
+  "objetivo_sha256": "652829a423c4ba4cbc173efe8d1082aa81f194a6d276cf6904d75444e4e519b8",
   "imagen_sha256": "eacd93ef30b9829b64b6ef60ed98a7dcd72d84a85ca9161b7586253b67895aa3",
   "motivo": "datos_personales",
   "notas": "Cartel con texto personal en la imagen: la revisión pidió difuminarlo y se retira hasta que se vuelva a publicar anonimizada.",
@@ -9,14 +9,14 @@
   "emisores": [
     {
       "clave": "13527a322908f978214e30276f45ad58f4999f8d342aa812bc639f8d5f9b17ff",
-      "firma": "6bc3f1b5bc96bdcb74b150b135435c25132ee070d5d0802eda75b44114dcea74e1bdbf5e8604e4834c57f348b33888f8064f8421420695f5299c91251835d26e"
+      "firma": "6e1fe23cfcc0dfb126d657ea83c1281b8b732df87c9e4d507fb6a6c256ba87427b3ce0f4b182dfee8cd4bdefee5a4710dd22c7095f5be7364568550a01113c16"
     },
     {
       "clave": "999e624e2a684b26f96c96f28389587a749eb867bdf70bb112b7458c811de7e2",
-      "firma": "b49196f7932075bdfdde4665aa069e95fb8d6ae5592cc86ee18445a3287930b68e49fdebc25a142ea7bf71eff8cd1fcd966156b765c893841cd41ef3d1b31bb2"
+      "firma": "def6891b485c0a1b4c459c36ed01cae02207a96a1b68760c46f4ac25471c3936d46f4d12d7a941785176890ae2db0849944f6a10b864863bacd53529940ed71f"
     }
   ],
   "denuncias_sha256": [
-    "07d4eaab07abd63a8596e6d319e53e3f44004f738860c07aa1146852cf29a1cd"
+    "2d89c86e6de552dc87d8e0677888ee6e49013ffdfa38b42e7a0a0588f0c8e230"
   ]
 }

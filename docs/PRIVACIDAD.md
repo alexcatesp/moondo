@@ -156,3 +156,21 @@ persona cuentan como un solo testigo. Coste de privacidad: dentro de esa hora, s
 (misma clave) —con lo que ya eran enlazables por lugar y hora—; entre sesiones distintas no hay enlace. La hora de inicio
 no se publica; el móvil solo guarda localmente el inicio de sus sesiones (`moondo.sesiones`) para reconocer y retirar lo suyo.
 La subida diferida sigue ocultando la hora real de envío, que no depende de la clave.
+
+## Minimización: la foto se descarta tras leerla (issue #1)
+
+Decisión: **la imagen existe solo el tiempo justo y necesario para que un modelo de IA (o el propio usuario) extraiga
+la información, y después se descarta.** La foto anonimizada nunca se sube a un nodo:
+
+- La app lee los datos en el móvil (OCR local o un modelo de visión al que la imagen se envía de forma efímera y sin
+  guardarla) y publica el registro con `imagen.descartada: true`, el **hash** de la imagen y, si hubo extracción,
+  `metodo_obtencion.version_extractor` (obligatorio en ese caso: permite detectar errores sistemáticos de un modelo).
+- El hash firmado prueba qué firmó la persona en ese momento (integridad); nadie puede comprobar la foto después.
+- Desaparecen los riesgos de caras, matrículas o texto personal en servidores, y no hay nada que sellar, trocear ni
+  repartir entre custodios para las evidencias nuevas.
+- **Costes asumidos:** sin imagen no hay arbitraje si dos extracciones difieren, y no se puede re-extraer cuando mejore el
+  modelo. La verificación descansa en la corroboración independiente (varias personas, claves de sesión distintas, GPS) y
+  el consumidor recibe la distribución completa de extracciones, no solo la moda. No habrá versión web de escritorio
+  con aportaciones sin foto: la captura sigue siendo solo con cámara en directo y GPS.
+- **Lo anterior no se borra:** las evidencias ya publicadas con imagen `sellada` (fases 3-4) siguen siendo válidas y se
+  muestran. El código de sellado, custodios y trozos queda como compatibilidad y puede retirarse (issue #4).

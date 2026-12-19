@@ -1,10 +1,10 @@
 {
   "version_nucleo": "0.2",
-  "objetivo_sha256": "1e62c71b2dd11f87b8f0b4c1e7a217f3cde9b240812057c2861479a84351f448",
+  "objetivo_sha256": "652829a423c4ba4cbc173efe8d1082aa81f194a6d276cf6904d75444e4e519b8",
   "denunciante": "1edeab2e7814d20ee102723e8ee3a5f304e02ecfc63606276bd6f5057098a7b9",
   "motivo": "datos_personales",
   "explicacion": "En el borde derecho de la imagen se lee parte de un nombre en un cartel de reserva.",
   "buena_fe": true,
   "fecha": "2026-12-19T08:00:00Z",
-  "firma": "b6b6634a67f53b255606f0a89b9abf4c606b290dfff12753eaa371e6a0f433dc36d1a6cd2007a68e8c33d75de0b72df708ce9579c97f530250180a7598af6642"
+  "firma": "e2382f7b211110092e9c23467db481669f49ab4d98cd24425b48b6e99f8df54c02b096344754a118fa6d00bbe14aa4f2cb1a1bafaf07315af82beaff09eda375"
 }

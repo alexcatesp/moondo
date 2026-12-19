@@ -536,6 +536,7 @@ async function extraerDatos() {
     }
     if (!todos.length) return (estado.textContent = 'No se pudo leer ningún producto con precio. Hazla más de cerca y recta, o escribe los datos a mano.');
     cap.form.rellenar({ moneda: moneda || 'EUR', items: todos });
+    cap.extractor = motor || 'extractor desconocido'; // se anota en metodo_obtencion.version_extractor
     decir(`Listo: he leído ${todos.length} producto(s). Revísalos antes de publicar.`, 'contento');
     estado.textContent = `${todos.length} producto(s) leídos de ${lienzos.length} imagen(es) con ${motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
   } catch (e) {
@@ -556,6 +557,7 @@ function reiniciarCaptura() {
   cap.idx = 0;
   $('#paginas').hidden = true;
   cap.mensajeTipo = '';
+  cap.extractor = null;
   cap.modulo = null;
   cap.form = null;
   $('#confirmo').checked = false;
@@ -610,9 +612,9 @@ async function publicarEvidencia() {
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
   if (!$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();
-  if (!cfg.relays.length || !cfg.blossom.length) return fallo('Configura al menos un relay y un servidor de imágenes en Ajustes.');
-  const externos = [...cfg.relays, ...cfg.blossom].filter((u) => !esLocal(u));
-  if (externos.length && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLos datos serán públicos y no se podrán borrar de forma fiable; la imagen va cifrada y troceada. ¿Continuar?`)) return;
+  if (!cfg.relays.length) return fallo('Configura al menos un relay en Ajustes.');
+  const externos = cfg.relays.filter((u) => !esLocal(u));
+  if (externos.length && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLos datos serán públicos y no se podrán borrar de forma fiable. La foto NO se sube: se descarta en tu móvil y solo se publica su huella (hash). ¿Continuar?`)) return;
 
   cap.ocupado = true;
   $('#publicar').disabled = true;
@@ -626,10 +628,9 @@ async function publicarEvidencia() {
     }
     if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
     const { sk, pub } = claveParaEvidencia(new Date($('#fecha-obs').value || Date.now()).getTime()); // clave de sesión: 1 h desde la primera foto (issue #3)
-    out.append(el('p', {}, 'Cifrando y repartiendo la imagen…'));
-    const tareasTrozos = [];
-    const sellos = await sellarYSubir(blobs, cfg, tareasTrozos); // la imagen nunca sale en claro: trozos cifrados en nodos distintos y clave entre custodios
-    const refImagen = (b, i) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, sellada: sellos[i] });
+    // Minimización de datos (issue #1): la foto sirvió para leer los datos en este móvil y aquí termina; no se sube a ningún nodo.
+    // Solo se publica su huella (hash), que prueba qué firmó la persona sin poder reconstruirla.
+    const refImagen = (b) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, descartada: true });
     const obs = new Date($('#fecha-obs').value || Date.now());
     const ahora = new Date();
     const datos = cap.form.obtener();
@@ -648,7 +649,7 @@ async function publicarEvidencia() {
       creado: ahora.toISOString(),
       fecha_observacion: obs.toISOString(),
       ubicacion: cap.ubicacion,
-      imagen: refImagen(blobs[0], 0),
+      imagen: refImagen(blobs[0]),
       captura: { ediciones_declaradas: [...(cap.paginas.every((p) => p.detector === 'auto') ? ['difuminado_automatico'] : []), ...(cap.paginas.some((p) => p.regiones.some((r) => !r.auto)) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
       privacidad: {
         riesgo: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii),
@@ -657,20 +658,22 @@ async function publicarEvidencia() {
         revision_humana: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii) === 'bajo' ? 'no_necesaria' : 'pendiente',
       },
       licencia: cfg.licencia,
-      metodo_obtencion: { metodo: 'manual' },
+      metodo_obtencion: cap.extractor ? { metodo: 'extraccion_ia', version_extractor: cap.extractor.slice(0, 120) } : { metodo: 'manual' },
       datos,
     };
     if (m.caducidad_dias) registro.valido_hasta = new Date(obs.getTime() + m.caducidad_dias * 86400000).toISOString();
     if (etiquetas.length) registro.etiquetas = etiquetas;
-    if (blobs.length > 1) registro.imagenes_adicionales = blobs.slice(1).map((b, i) => refImagen(b, i + 1));
+    if (blobs.length > 1) registro.imagenes_adicionales = blobs.slice(1).map((b) => refImagen(b));
     registro.firma = firmarRegistro(registro, sk);
 
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
-    const paramsEv = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
-    if (!pruebas()) { // producción: todo se encola y sale por el relé cifrado, a horas aleatorias (los trozos antes que el evento)
-      await programarEnvio({ trozos: tareasTrozos, eventos: redDiversa.slice(0, 3).map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
+    const paramsEv = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) { // producción: se encola y sale por el relé cifrado, a una hora aleatoria
+      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
       vaciar(out);
       out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
       reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
@@ -1014,10 +1017,11 @@ function pintarTarjeta(t, cfg) {
     const mal = [...estadoImg.values()].filter((v) => !v).length;
     chipImg.hidden = false;
     chipImg.className = 'chip ' + (mal ? 'mal' : 'ok');
-    chipImg.textContent = mal ? `imagen ✗ (${mal}/${imagenes.length})` : imagenes.every((x) => x.sellada) ? 'sellada 🔒' : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`;
+    chipImg.textContent = mal ? `imagen ✗ (${mal}/${imagenes.length})` : imagenes.every((x) => x.descartada) ? 'foto descartada 🗑' : imagenes.every((x) => x.sellada) ? 'sellada 🔒' : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`;
   };
   const pedir = (i) => {
     const im = imagenes[i];
+    if (im.descartada) { imgCache.set(im.hash_sha256, 'descartada'); estadoImg.set(i, true); resumenImg(); return; }
     if (im.sellada) { imgCache.set(im.hash_sha256, 'sellada'); estadoImg.set(i, true); resumenImg(); return; }
     if (imgCache.has(im.hash_sha256) || estadoImg.has(i)) return;
     descargarBlob(t.servidores, im.hash_sha256).then((d) => {
@@ -1031,6 +1035,7 @@ function pintarTarjeta(t, cfg) {
     const im = imagenes[k], v = imgCache.get(im.hash_sha256);
     if (!v) marco.append(el('span', { class: 'meta' }, 'Cargando imagen…'));
     else if (v === 'hash') marco.append(el('span', { class: 'error' }, 'La imagen no coincide con su hash: descartada.'));
+    else if (v === 'descartada') marco.append(el('div', { class: 'sellada' }, el('b', {}, '🗑 Foto descartada'), el('span', { class: 'meta' }, `La foto solo sirvió para leer los datos y no se guardó (minimización de datos). Queda su huella: ${im.hash_sha256.slice(0, 10)}… Lo confirman otras personas desde el lugar.`)))
     else if (v === 'sellada') marco.append(el('div', { class: 'sellada' }, el('b', {}, '🔒 Foto sellada'), el('span', { class: 'meta' }, `Cifrada y repartida en ${im.sellada.n} nodos; solo la abren ${im.sellada.umbral} de ${im.sellada.sobres.length} custodios (orden judicial o auditoría) y cada acceso queda registrado. Hash ${im.hash_sha256.slice(0, 10)}…`)));
     else if (v === 'falta') marco.append(el('span', { class: 'error' }, 'Imagen no disponible en los servidores.'));
     else marco.append(el('img', { src: v, alt: imagenes.length > 1 ? `Página ${k + 1} de ${imagenes.length}, anonimizada` : 'Imagen anonimizada de la evidencia' }));
@@ -1142,7 +1147,7 @@ async function sellarYSubir(blobs, cfg, tareas) {
 }
 
 async function retirar(t, cfg) {
-  if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren junto con su imagen. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
+  if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
   const params = { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: miClave(t.registro)?.sk };
   if (!pruebas()) return enviarProgramado(params, 'Retirada programada: se pedirá de forma anónima a varios nodos.');
   const { resultados: res } = await publicarMinando(cfg.relays, params);

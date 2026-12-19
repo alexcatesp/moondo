@@ -1,6 +1,6 @@
 {
   "version_nucleo": "0.2",
-  "evidencia_sha256": "1e62c71b2dd11f87b8f0b4c1e7a217f3cde9b240812057c2861479a84351f448",
+  "evidencia_sha256": "652829a423c4ba4cbc173efe8d1082aa81f194a6d276cf6904d75444e4e519b8",
   "extractor": "cf45c350824ae2cf663debd284d6c34cd5a4a5d17a9fdebf590f30b8debfa65a",
   "version_extractor": "vlm-ejemplo-0.2",
   "esquema_ref": "carta.restaurante/v1",
@@ -21,5 +21,5 @@
   },
   "confianza": 0.87,
   "fecha": "2026-12-18T17:35:00Z",
-  "firma": "90958fdc862d1ecb965da9fd8ce85a6d61dc49a5bb7614f429a0c54db49c16b35c6f85fefdc058548ddf243ac82c3be5e6fb2068a31705a6d339431c0efa73db"
+  "firma": "b84acca7bfc036116b2b5a97ade475815e6339ff759880a82f9732ff8ac793d39a5a1d6c47d4bb7c66a65ffcfb761e905128fa57cc0b1256e76cca333db80485"
 }

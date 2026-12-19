@@ -385,6 +385,10 @@
               }
             }
           }
+        },
+        "descartada": {
+          "const": true,
+          "description": "Minimización de datos (issue #1): la foto sirvió para leer los datos en el móvil y NO se subió a ningún nodo. Solo se conserva su huella ('hash_sha256'): prueba qué firmó la persona sin poder reconstruir la imagen. Excluyente con 'sellada' y 'mirrors'. Si el método de obtención es 'extraccion_ia', 'metodo_obtencion.version_extractor' es obligatorio (permite detectar errores sistemáticos de un mismo modelo). Sin imagen no hay arbitraje: la verificación descansa en la corroboración independiente (docs/CONFIANZA.md)."
         }
       }
     }

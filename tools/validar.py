@@ -192,6 +192,12 @@ def main():
         if len(imagenes) > max_img:
             falla(f"{ruta.name}: {len(imagenes)} imágenes, pero el módulo admite {max_img} (captura.max_imagenes)")
         for img in imagenes:
+            if img.get("descartada"):
+                if "sellada" in img or img.get("mirrors"):
+                    falla(f"{ruta.name}: una imagen descartada no puede ser sellada ni llevar 'mirrors' (no existe en ningún nodo)")
+                mo = ev["metodo_obtencion"]
+                if mo["metodo"] == "extraccion_ia" and not mo.get("version_extractor"):
+                    falla(f"{ruta.name}: con imagen descartada y extracción por IA, 'version_extractor' es obligatorio")
             if "sellada" in img:
                 if img.get("mirrors"):
                     falla(f"{ruta.name}: una imagen sellada no lleva 'mirrors' (no se pide por hash)")
