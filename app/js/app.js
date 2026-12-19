@@ -123,7 +123,7 @@ function actualizarBarra() {
 async function avanzar() {
   const fallo = (t) => decir(t, 'alerta');
   switch (cap.paso) {
-    case 'foto': if (!cap.paginas.length) return fallo('Primero haz o elige una foto.'); break;
+    case 'foto': if (!cap.paginas.length) return fallo('Primero haz una foto con la cámara.'); break;
     case 'revisar':
       if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras en tu foto…', 'pensando');
       if (cap.paginas.some((p) => p.primerPlano)) return fallo('Hay una persona en primer plano: quita esa página o haz otra foto sin gente.');
@@ -135,7 +135,7 @@ async function avanzar() {
       break;
     case 'donde':
       ubicacionManual();
-      if (!cap.ubicacion) return fallo('Necesito la ubicación: usa el GPS o escribe latitud y longitud.');
+      if (!cap.ubicacion) return fallo('Necesito la ubicación del GPS: pulsa «Actualizar ubicación».');
       break;
     case 'datos': {
       const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
@@ -174,8 +174,11 @@ function cerrarCamara() {
 
 async function abrirCamara(extra) {
   if (camara) return;
-  if (!camaraDisponible()) return decir('Este navegador no me deja usar la cámara (hace falta HTTPS). Elige una foto de la galería.', 'pensando');
+  if (!camaraDisponible()) return decir('Este navegador no me deja usar la cámara (hace falta HTTPS y darle permiso). Sin cámara no se puede capturar.', 'alerta');
   if (extra && cap.paginas.length >= maxImagenes()) return aviso(`Este tipo admite como máximo ${maxImagenes()} imagen(es).`, 'error');
+  // Sin ubicación no hay captura: se pide antes de abrir la cámara (y se refresca al disparar).
+  decir('Un momento: busco tu ubicación…', 'pensando');
+  try { await ubicar(); } catch (e) { return decir(`Necesito tu ubicación para capturar (${e.message}). Actívala en el navegador y vuelve a intentarlo.`, 'alerta'); }
   camaraExtra = extra;
   $('#camara').hidden = false;
   $('#inicio-captura').hidden = true;
@@ -187,13 +190,13 @@ async function abrirCamara(extra) {
     actualizarBarra();
   } catch (e) {
     cerrarCamara();
-    decir(`No pude abrir la cámara (${e.message}). Puedes elegir una foto de la galería.`, 'alerta');
+    decir(`No pude abrir la cámara (${e.message}). Revisa el permiso de cámara del navegador.`, 'alerta');
   }
 }
 
 function alAnalizar(s) {
   if (!camara) return;
-  if (s.error) { $('#disparar').disabled = true; return decir('El análisis en directo ha fallado (' + s.error + '). Cierra la cámara y usa la galería.', 'alerta'); }
+  if (s.error) { $('#disparar').disabled = true; return decir('El análisis en directo ha fallado (' + s.error + '). Cierra la cámara y vuelve a abrirla.', 'alerta'); }
   ultimoAnalisis = s;
   $('#disparar').disabled = !!s.bloqueo;
   $('#camara').classList.toggle('bloqueada', !!s.bloqueo);
@@ -216,6 +219,8 @@ async function disparar() {
   const pista = camaraExtra ? null : ultimoAnalisis.pista;
   try {
     const archivo = await camara.foto();
+    try { await ubicar(); } catch (e) { return decir(`Se me ha perdido la ubicación (${e.message}). Inténtalo de nuevo.`, 'alerta'); }
+    if (!camaraExtra) fijarFecha();
     cerrarCamara();
     await procesarArchivo(archivo, camaraExtra, pista);
   } catch (e) { decir('No pude hacer la foto: ' + e.message, 'alerta'); }
@@ -225,19 +230,15 @@ async function iniciarCaptura() {
   cap.catalogo = (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id) && m.id !== 'otro');
   pintarTipos([]);
   $('#otro-etiqueta').addEventListener('input', () => { if (cap.modulo?.id === 'otro') sincronizarOtro(); });
-  $('#foto').addEventListener('change', (ev) => procesarFoto(ev, false));
-  $('#foto-extra').addEventListener('change', (ev) => procesarFoto(ev, true));
   mascotaGrande = crearMascota(86);
   $('#mascota-grande').append(mascotaGrande);
   $('#abrir-camara').addEventListener('click', () => abrirCamara(false));
-  $('#cerrar-camara').addEventListener('click', () => { cerrarCamara(); decir('Vale. Cuando quieras, abre la cámara o elige una foto.', 'feliz'); });
+  $('#cerrar-camara').addEventListener('click', () => { cerrarCamara(); decir('Vale. Cuando quieras, abre la cámara.', 'feliz'); });
   $('#disparar').addEventListener('click', disparar);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cerrarCamara(); });
   $('#anadir-pagina').addEventListener('click', () => abrirCamara(true));
   $('#quitar-pagina').addEventListener('click', quitarPagina);
-  $('#usar-gps').addEventListener('click', usarGps);
-  $('#lat').addEventListener('input', ubicacionManual);
-  $('#lon').addEventListener('input', ubicacionManual);
+  $('#usar-gps').addEventListener('click', () => ubicar().catch((e) => decir('No pude obtener la ubicación: ' + e.message, 'alerta')));
   $('#deshacer').addEventListener('click', () => {
     if (!pag()) return;
     const i = pag().regiones.map((r) => !r.auto).lastIndexOf(true);
@@ -255,7 +256,7 @@ async function iniciarCaptura() {
   new ResizeObserver(ajustarLienzo).observe($('#editor'));
   irPaso('foto');
   $('#btn-extraer').addEventListener('click', extraerDatos);
-  $('#fecha-obs').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  fijarFecha();
   prepararLienzo();
 }
 
@@ -310,12 +311,6 @@ async function elegirModulo() {
   $('#precision').textContent = `Se publicará tu posición redondeada a ${prec} m.`;
   pintarPaginas();
   if (cap.ubicacion) ubicacionManual();
-}
-
-async function procesarFoto(ev, extra) {
-  const archivo = ev.target.files[0];
-  ev.target.value = ''; // permite volver a elegir la misma foto
-  if (archivo) await procesarArchivo(archivo, extra, null);
 }
 
 async function procesarArchivo(archivo, extra, pista) {
@@ -391,7 +386,6 @@ function pintarPaginas() {
   vaciar(lista);
   if (n > 1) cap.paginas.forEach((q, i) => lista.append(el('button', { type: 'button', class: 'secundario', 'aria-pressed': String(i === cap.idx), onclick: () => { cap.idx = i; pintarPaginas(); pintar(); } }, `Página ${i + 1}` + (q.primerPlano ? ' ⚠' : ''))));
   $('#anadir-pagina').hidden = !puedeMas;
-  $('#anadir-galeria').hidden = !puedeMas;
   $('#quitar-pagina').hidden = n < 2;
   if (cap.modulo && n > maxImagenes()) $('#estado-foto').textContent = `Este tipo admite ${maxImagenes()} imagen(es) y hay ${n}: quita las que sobren.`;
 }
@@ -518,30 +512,37 @@ function reiniciarCaptura() {
   cap.paginas = [];
   cap.idx = 0;
   $('#paginas').hidden = true;
-  $('#foto').value = '';
   cap.mensajeTipo = '';
   cap.modulo = null;
   cap.form = null;
   $('#confirmo').checked = false;
-  $('#estado-foto').textContent = 'Publicada. Para otra evidencia, elige una foto nueva.';
+  $('#estado-foto').textContent = 'Publicada. Para otra evidencia, abre la cámara.';
   const c = $('#lienzo');
   c.getContext('2d').clearRect(0, 0, c.width, c.height);
   irPaso('foto');
 }
 
-function usarGps() {
-  if (!navigator.geolocation) return aviso('Este navegador no ofrece geolocalización. Escribe las coordenadas.', 'error');
-  $('#estado-gps').textContent = 'Obteniendo posición…';
-  navigator.geolocation.getCurrentPosition(
-    (p) => {
-      $('#lat').value = p.coords.latitude.toFixed(6);
-      $('#lon').value = p.coords.longitude.toFixed(6);
-      $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(p.coords.accuracy)} m`;
-      ubicacionManual();
-    },
-    (e) => { $('#estado-gps').textContent = 'No se pudo obtener la posición: ' + e.message; },
-    { enableHighAccuracy: true, timeout: 15000 },
-  );
+function fijarFecha() {
+  $('#fecha-obs').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+/** Posición actual del GPS (obligatoria: la ubicación no se escribe a mano). */
+function ubicar() {
+  return new Promise((ok, ko) => {
+    if (!navigator.geolocation) return ko(new Error('este navegador no ofrece geolocalización'));
+    $('#estado-gps').textContent = 'Obteniendo posición…';
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        $('#lat').value = p.coords.latitude.toFixed(6);
+        $('#lon').value = p.coords.longitude.toFixed(6);
+        $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(p.coords.accuracy)} m`;
+        ubicacionManual();
+        ok();
+      },
+      (e) => { $('#estado-gps').textContent = 'No se pudo obtener la posición: ' + e.message; ko(e); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+    );
+  });
 }
 
 function ubicacionManual() {

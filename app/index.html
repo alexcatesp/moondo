@@ -59,9 +59,7 @@
           </div>
           <div id="inicio-captura" class="grandes">
             <button type="button" id="abrir-camara">Abrir la cámara</button>
-            <label class="boton secundario" for="foto" tabindex="-1">Elegir una foto</label>
-            <input id="foto" class="oculto" type="file" accept="image/*" aria-label="Elegir una foto de la galería">
-            <p class="meta">Encuadra bien lo que quieres documentar y evita que salgan personas. La foto se anonimiza en tu móvil; el original no sale de él.</p>
+            <p class="meta">Encuadra bien lo que quieres documentar y evita que salgan personas. Solo se admiten fotos hechas ahora con la cámara y con tu ubicación activada: no se pueden subir fotos de la galería. La foto se anonimiza en tu móvil; el original no sale de él.</p>
           </div>
         </div>
 
@@ -70,9 +68,7 @@
           <div id="paginas" class="paginas" hidden>
             <div id="lista-paginas" role="group" aria-label="Páginas de la publicación"></div>
             <button type="button" class="secundario" id="anadir-pagina" hidden>+ Cámara</button>
-            <label class="boton secundario" id="anadir-galeria" for="foto-extra" hidden>+ Galería</label>
             <button type="button" class="secundario" id="quitar-pagina" hidden>Quitar</button>
-            <input id="foto-extra" class="oculto" type="file" accept="image/*" aria-label="Añadir una página desde la galería">
           </div>
           <div class="herramientas" role="group" aria-label="Tapar a mano">
             <button type="button" class="secundario" data-herr="cara" aria-pressed="false">Cara</button>
@@ -93,14 +89,14 @@
         </div>
 
         <div class="paso" id="p-donde" hidden>
-          <div class="acciones"><button type="button" id="usar-gps">Usar mi ubicación</button><span id="estado-gps" class="meta"></span></div>
+          <div class="acciones"><button type="button" id="usar-gps" class="secundario">Actualizar ubicación</button><span id="estado-gps" class="meta"></span></div>
           <div class="dos">
-            <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="text" autocomplete="off" placeholder="41,652345"></div>
-            <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="text" autocomplete="off" placeholder="-4,724567"></div>
+            <div class="campo"><label for="lat">Latitud</label><input id="lat" readonly></div>
+            <div class="campo"><label for="lon">Longitud</label><input id="lon" readonly></div>
           </div>
           <p class="meta" id="precision"></p>
           <p class="meta" id="publicada"></p>
-          <div class="campo"><label for="fecha-obs">Cuándo lo viste</label><input id="fecha-obs" type="datetime-local"></div>
+          <div class="campo"><label for="fecha-obs">Cuándo hiciste la foto</label><input id="fecha-obs" type="datetime-local" readonly></div>
         </div>
 
         <div class="paso" id="p-datos" hidden>
