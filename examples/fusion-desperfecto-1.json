@@ -1,0 +1,10 @@
+{
+  "version_nucleo": "0.2",
+  "lugares": [
+    "ezksuw4u:paso de peatones calle de ejemplo",
+    "ezksuw5h:paso de peatones calle de ejemplo"
+  ],
+  "fecha": "2026-12-19T01:00:00Z",
+  "autor": "f6af17232a0d5fbd5fb438495219a584be9fa1403c82d15d63ef1ba14f6d9a5f",
+  "firma": "f828e4422922381d636508b6b76484c0f59896f984641e411e489270a252ddce4266e380ac0318b6721a5a41bff11d5dbee22235615e057163f3c5d715bcc8d2"
+}

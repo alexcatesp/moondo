@@ -12,6 +12,7 @@ import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara } from './mapa.js';
 import { etiquetasG, celdasQueCubren } from './geohash.js';
+import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { detectarChat, preguntar, idCorto } from './consulta.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
@@ -710,8 +711,8 @@ async function cargarExplorar(reintento = false) {
   imgCache.clear();
   const miCarga = ++cargaActual;
   let ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
-  if (vis.vista) { // el mapa se ha movido: además, lo que haya en las celdas (geohash) de lo que se ve, aunque no esté entre las 100 más recientes
-    const { celdas } = celdasQueCubren(vis.vista.limites);
+  if (vis.vista || vis.celdasExtra) { // el mapa se ha movido o se mira un lugar: además, lo que haya en esas celdas (geohash), aunque no esté entre las 100 más recientes
+    const celdas = [...(vis.vista ? celdasQueCubren(vis.vista.limites).celdas : []), ...(vis.celdasExtra || [])];
     const z = await consultar(cfg.relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
     const ids = new Set(ev.eventos.map((e) => e.id));
     ev = { ...ev, eventos: [...ev.eventos, ...z.eventos.filter((e) => !ids.has(e.id))] };
@@ -737,6 +738,7 @@ async function cargarExplorar(reintento = false) {
   const visibles = tarjetas.filter((t) => esValida(t) && (!filtro || t.registro.tipo === filtro));
   const descartadas = tarjetas.filter((t) => !esValida(t));
   vis.todas = visibles;
+  vis.canon = await cargarFusiones(visibles, cfg);
   vis.descartadas = descartadas;
   vis.cfg = cfg;
   vis.sinRespuesta = ev.errores.map((x) => x.relay);
@@ -746,6 +748,35 @@ async function cargarExplorar(reintento = false) {
   aplicarFiltroLista();
   marcarMapa();
   detectarChatNodo();
+}
+
+// ------------------------------------------------------------ lugares (issue #2: geohash de 8 + nombre normalizado; fusiones corroboradas)
+/** Fusiones de lugares (kind 7775) de los sitios que se ven: solo valen con firma propia y corroboradas por ≥2 autores distintos. */
+async function cargarFusiones(tarjetas, cfg) {
+  const lugares = [...new Set(tarjetas.map((t) => lugarDe(t.registro)).filter(Boolean))].slice(0, 200);
+  if (!lugares.length) return (x) => x;
+  const r = await consultar(cfg.relays, { kinds: [KIND.fusion], '#l': lugares, limit: 500 });
+  const validas = [];
+  for (const e of r.eventos) {
+    try {
+      const f = JSON.parse(e.content);
+      if (f.autor === e.pubkey && Array.isArray(f.lugares) && f.lugares.length === 2 && f.lugares.every(esIdLugar) && firmaValida(f, f.autor, f.firma)) validas.push(f);
+    } catch { /* evento ajeno o mal formado */ }
+  }
+  return fusionar(validas, 2);
+}
+/** Las evidencias cargadas que son del mismo lugar que `t` (incluida ella): misma celda o vecina con el mismo nombre, o fusionadas. */
+function delMismoLugar(t) {
+  const l = lugarDe(t.registro);
+  return l ? vis.todas.filter((x) => mismoLugar(l, lugarDe(x.registro), vis.canon)) : [t];
+}
+async function verLugar(t) {
+  const l = lugarDe(t.registro);
+  vis.celdasExtra = celdasDeLugar(l); // se piden también las 8 celdas vecinas: un local en el borde no se parte
+  await cargarExplorar();
+  vis.filtroLista = (x) => mismoLugar(l, lugarDe(x.registro), vis.canon);
+  vis.i = 0;
+  aplicarFiltroLista();
 }
 
 // ------------------------------------------------------------ chat con IA (modelo del nodo, vía /ollama/)
@@ -1027,6 +1058,7 @@ function pintarTarjeta(t, cfg) {
     el('p', { class: 'meta' }, `${new Date(r.fecha_observacion).toLocaleString('es-ES')} · `,
       el('a', { href: `https://www.openstreetmap.org/?mlat=${r.ubicacion.lat}&mlon=${r.ubicacion.lon}#map=18/${r.ubicacion.lat}/${r.ubicacion.lon}`, target: '_blank', rel: 'noopener noreferrer' }, `${r.ubicacion.lat}, ${r.ubicacion.lon}`),
       ` (±${r.ubicacion.precision_m} m)`),
+    (() => { const n = delMismoLugar(t).length; return el('p', { class: 'meta' }, n > 1 ? `${n} evidencias en este lugar · ` : 'Una evidencia en este lugar · ', el('button', { type: 'button', class: 'secundario enlace', onclick: () => verLugar(t) }, 'Ver el lugar')); })(),
     el('p', { class: 'meta mono' }, 'autor ' + r.autor.slice(0, 12) + '… · ' + r.licencia),
     t.errores.length ? el('p', { class: 'error' }, 'Problemas: ' + t.errores.slice(0, 2).join('; ')) : null);
   caraDatos.hidden = true;
@@ -1242,7 +1274,7 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(crearMascota(38));
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.filtroLista = null; cargarExplorar(); });
+  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.filtroLista = null; vis.celdasExtra = null; cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
@@ -1256,7 +1288,7 @@ async function arrancar() {
     for (const o of document.querySelectorAll('[data-aj]')) { o.setAttribute('aria-pressed', String(o === b)); $('#aj-' + o.dataset.aj).hidden = o !== b; }
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
   });
-  $('#refrescar').addEventListener('click', cargarExplorar);
+  $('#refrescar').addEventListener('click', () => { vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
   $('#ver-mapa').addEventListener('click', () => { if (vis.chat) mostrarChat(false); mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
   $('#ver-chat').addEventListener('click', () => mostrarChat(!vis.chat));
   $('#chat-form').addEventListener('submit', enviarPregunta);

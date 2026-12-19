@@ -42,8 +42,8 @@ test('geohash: valores conocidos y etiquetas con todos los prefijos', () => {
   assert.equal(codificar(57.64911, 10.40744, 11), 'u4pruydqqvj');
   assert.equal(codificar(42.6, -5.6, 5), 'ezs42');
   const g = etiquetasG(40.4168, -3.7038);
-  assert.equal(g.length, 6);
-  assert.ok(g.every(([k, v], i) => k === 'g' && v.length === i + 1 && g[5][1].startsWith(v)));
+  assert.equal(g.length, 8);
+  assert.ok(g.every(([k, v], i) => k === 'g' && v.length === i + 1 && g[7][1].startsWith(v)));
 });
 
 test('celdasQueCubren: pocas celdas, y cada punto visible cae en una de ellas', () => {

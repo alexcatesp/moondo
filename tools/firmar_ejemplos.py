@@ -54,6 +54,14 @@ def main():
         con_referencia(f"revision-arbol-{i}.json", "evidencia_sha256", ids["otro"], f"revisor-{i}", "revisor")
     con_referencia("revision-arbol-bloqueo.json", "evidencia_sha256", ids["carta"], "revisor-6", "revisor")
 
+    # Fusión de lugares: las dos evidencias del desperfecto caen en celdas vecinas y la declaran las dos autoras
+    import lugar
+    par = sorted([lugar.lugar_de(ev["desp"]), lugar.lugar_de(ev["desp2"])])
+    for i, rol in ((1, "autor-desperfecto"), (2, "autor-desperfecto-2")):
+        d = {"version_nucleo": "0.2", "lugares": par, "fecha": f"2026-12-19T0{i}:00:00Z"}
+        guardar(f"fusion-desperfecto-{i}.json", d)
+        firmar(f"fusion-desperfecto-{i}.json", rol, "autor")
+
     # Lista de reconocimiento (raíz de confianza de los ejemplos)
     rec = cargar("reconocimiento-ayuntamiento.json")
     rec["entradas"] = [

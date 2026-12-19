@@ -274,3 +274,4 @@ fieldset { min-width: 0; max-width: 100%; }
 .chat-citas button { flex: none; min-height: 0; padding: .35rem .7rem; font-size: .85rem; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; }
 .chat-aviso, .chat .meta { margin: 0; font-size: .8rem; }
 .chat-form { flex: none; display: flex; gap: .5rem; } .chat-form input { flex: 1; min-width: 0; } .chat-form button { flex: none; }
+button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-radius: 10px; }

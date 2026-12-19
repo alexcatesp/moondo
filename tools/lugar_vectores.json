@@ -1,0 +1,248 @@
+{
+ "normalizar": [
+  [
+   "Bar Sol",
+   "bar sol"
+  ],
+  [
+   "  BAR   sol ",
+   "bar sol"
+  ],
+  [
+   "Café «El Rincón», S.L.",
+   "cafe el rincon s l"
+  ],
+  [
+   "Mesón Niño — Piña & Co.",
+   "meson nino pina co"
+  ],
+  [
+   "Casa Ñandú (2)",
+   "casa nandu 2"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "La Plaza!!!",
+   "la plaza"
+  ],
+  [
+   "Ünïcödé 123",
+   "unicode 123"
+  ],
+  [
+   "日本 食堂",
+   "日本 食堂"
+  ]
+ ],
+ "ids": [
+  {
+   "lat": 41.652,
+   "lon": -4.724,
+   "nombre": "Bar Sol",
+   "id": "ezksuw80:bar sol"
+  },
+  {
+   "lat": 40.4168,
+   "lon": -3.7038,
+   "nombre": "  BAR   sol ",
+   "id": "ezjmgtwu:bar sol"
+  },
+  {
+   "lat": 0,
+   "lon": 0,
+   "nombre": "Café «El Rincón», S.L.",
+   "id": "s0000000:cafe el rincon s l"
+  },
+  {
+   "lat": -33.9,
+   "lon": 151.2,
+   "nombre": "Mesón Niño — Piña & Co.",
+   "id": "r3gx0ssq:meson nino pina co"
+  },
+  {
+   "lat": 64.1,
+   "lon": -21.9,
+   "nombre": "Casa Ñandú (2)",
+   "id": "ge2ktthc:casa nandu 2"
+  },
+  {
+   "lat": 41.65002,
+   "lon": -4.72003,
+   "nombre": "",
+   "id": "ezksuw4u:"
+  }
+ ],
+ "vecinas": [
+  [
+   "ezs42",
+   [
+    "ezefp",
+    "ezs40",
+    "ezs41",
+    "ezefr",
+    "ezs42",
+    "ezs43",
+    "ezefx",
+    "ezs48",
+    "ezs49"
+   ]
+  ],
+  [
+   "ezzzzzzz",
+   [
+    "ezzzzzzw",
+    "ezzzzzzy",
+    "spbpbpbn",
+    "ezzzzzzx",
+    "ezzzzzzz",
+    "spbpbpbp",
+    "gbpbpbp8",
+    "gbpbpbpb",
+    "u0000000"
+   ]
+  ],
+  [
+   "u4pruydq",
+   [
+    "u4pruydj",
+    "u4pruydm",
+    "u4pruydt",
+    "u4pruydn",
+    "u4pruydq",
+    "u4pruydw",
+    "u4pruydp",
+    "u4pruydr",
+    "u4pruydx"
+   ]
+  ],
+  [
+   "bpbpbpbp",
+   [
+    "zzzzzzzy",
+    "bpbpbpbn",
+    "bpbpbpbq",
+    "zzzzzzzz",
+    "bpbpbpbp",
+    "bpbpbpbr"
+   ]
+  ],
+  [
+   "8888888b",
+   [
+    "8888882x",
+    "8888882z",
+    "8888883p",
+    "88888888",
+    "8888888b",
+    "88888890",
+    "88888889",
+    "8888888c",
+    "88888891"
+   ]
+  ]
+ ],
+ "fusiones": [
+  {
+   "fusiones": [
+    {
+     "autor": "x",
+     "lugares": [
+      "ezksuw80:bar sol",
+      "ezjmgtwu:bar sol"
+     ]
+    },
+    {
+     "autor": "y",
+     "lugares": [
+      "ezjmgtwu:bar sol",
+      "ezksuw80:bar sol"
+     ]
+    }
+   ],
+   "umbral": 2,
+   "esperado": {
+    "ezksuw80:bar sol": "ezjmgtwu:bar sol",
+    "ezjmgtwu:bar sol": "ezjmgtwu:bar sol",
+    "s0000000:cafe el rincon s l": "s0000000:cafe el rincon s l"
+   }
+  },
+  {
+   "fusiones": [
+    {
+     "autor": "x",
+     "lugares": [
+      "ezksuw80:bar sol",
+      "ezjmgtwu:bar sol"
+     ]
+    },
+    {
+     "autor": "x",
+     "lugares": [
+      "ezjmgtwu:bar sol",
+      "ezksuw80:bar sol"
+     ]
+    }
+   ],
+   "umbral": 2,
+   "esperado": {
+    "ezksuw80:bar sol": "ezksuw80:bar sol",
+    "ezjmgtwu:bar sol": "ezjmgtwu:bar sol"
+   }
+  },
+  {
+   "fusiones": [
+    {
+     "autor": "x",
+     "lugares": [
+      "ezksuw80:bar sol",
+      "ezjmgtwu:bar sol"
+     ]
+    },
+    {
+     "autor": "y",
+     "lugares": [
+      "ezksuw80:bar sol",
+      "ezjmgtwu:bar sol"
+     ]
+    },
+    {
+     "autor": "x",
+     "lugares": [
+      "ezjmgtwu:bar sol",
+      "s0000000:cafe el rincon s l"
+     ]
+    },
+    {
+     "autor": "z",
+     "lugares": [
+      "s0000000:cafe el rincon s l",
+      "ezjmgtwu:bar sol"
+     ]
+    },
+    {
+     "autor": "y",
+     "lugares": [
+      "r3gx0ssq:meson nino pina co",
+      "r3gx0ssq:meson nino pina co"
+     ]
+    },
+    {
+     "autor": "y",
+     "lugares": [
+      "mal",
+      "ezksuw80:bar sol"
+     ]
+    }
+   ],
+   "umbral": 2,
+   "esperado": {
+    "ezksuw80:bar sol": "ezjmgtwu:bar sol",
+    "s0000000:cafe el rincon s l": "ezjmgtwu:bar sol",
+    "r3gx0ssq:meson nino pina co": "r3gx0ssq:meson nino pina co"
+   }
+  }
+ ]
+}

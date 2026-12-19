@@ -331,7 +331,7 @@ def main():
         return lista
 
     nonlocal_ok = []
-    campo_firmante = {"perfil": "clave", "extraccion": "extractor", "denuncia": "denunciante", "revision": "revisor"}
+    campo_firmante = {"perfil": "clave", "extraccion": "extractor", "denuncia": "denunciante", "revision": "revisor", "fusion": "autor"}
     registros = {}
     for prefijo in campo_firmante:
         registros[prefijo] = cargar_tipo(prefijo, prefijo)
@@ -339,7 +339,7 @@ def main():
             if not nucleo.firma_valida(r, r[campo_firmante[prefijo]], r["firma"]):
                 falla(f"{ruta.name}: firma BIP-340 inválida")
             ref = r.get("evidencia_sha256") or r.get("objetivo_sha256")
-            if prefijo != "perfil" and ref not in evidencias:
+            if prefijo not in ("perfil", "fusion") and ref not in evidencias:
                 falla(f"{ruta.name}: referencia a una evidencia que no está en examples/")
     ok &= all(nonlocal_ok)
 
@@ -352,6 +352,25 @@ def main():
             ok &= informe(f"{ruta.name}: datos frente a {x['esquema_ref']}", errores(m["esquema_datos"], x["datos"]))
         if ev and x["esquema_ref"] != ev["esquema_ref"]:
             falla(f"{ruta.name}: esquema_ref distinto del de la evidencia")
+
+    # Fusión de lugares: los ejemplos unen las dos celdas del desperfecto solo con dos autores distintos
+    import lugar
+    lugares_ev = {lugar.lugar_de(e) for e, _ in evidencias.values()}
+    fus = [r for _, r in registros["fusion"]]
+    canon = lugar.fusionar(fus, 2)
+    for _, r in registros["fusion"]:
+        if r["lugares"] != sorted(r["lugares"]):
+            falla("fusion: 'lugares' debe ir ordenado alfabéticamente")
+        if not set(r["lugares"]) <= lugares_ev:
+            falla("fusion: un lugar no corresponde a ninguna evidencia de examples/")
+    if fus:
+        a, b = fus[0]["lugares"]
+        if canon(a) != canon(b):
+            falla("fusion: con dos autores distintos los lugares deberían quedar unidos")
+        elif lugar.fusionar(fus[:1], 2)(b) == lugar.fusionar(fus[:1], 2)(a):
+            falla("fusion: un solo autor no debería bastar")
+        else:
+            print("OK    fusión de lugares: unidos con 2 autores, no con 1")
 
     revisiones = [r for _, r in registros["revision"]]
     esperado = {"otro": "publicable", "carta.restaurante": "bloqueada"}
