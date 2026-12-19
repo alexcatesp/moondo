@@ -18,6 +18,7 @@ Es un prototipo para desarrollo: sin límites de tasa, sin reputación de nodos 
 """
 import argparse
 import asyncio
+import http.client
 import ipaddress
 import json
 import os
@@ -41,6 +42,7 @@ import confianza
 import operadores  # noqa: E402
 import dev_servidor as ds  # noqa: E402
 import nucleo  # noqa: E402
+import oculto  # noqa: E402
 
 TTL_ANUNCIO = 90          # s de validez de un anuncio
 MAX_ANUNCIO = 600         # un anuncio no puede declarar más validez que esto
@@ -419,6 +421,74 @@ async def bucle(intervalo):
         await asyncio.sleep(intervalo)
 
 
+# ------------------------------------------------------------------ relé cifrado (tools/oculto.py)
+_RELES = threading.BoundedSemaphore(8)  # reenvíos simultáneos como máximo: el relé no debe ser un agujero de recursos
+
+
+def _evento_local(cuerpo):
+    """Publica un evento en ESTE nodo por su propio relay (así pasa por las mismas comprobaciones que uno directo)."""
+    async def ir():
+        ev = json.loads(cuerpo)
+        async with ds.websockets.connect(f"ws://127.0.0.1:{Nodo.puerto_relay}", max_size=512 * 1024, open_timeout=5) as ws:
+            await ws.send(json.dumps(["EVENT", ev]))
+            while True:
+                d = json.loads(await asyncio.wait_for(ws.recv(), 20))
+                if d[0] == "OK" and d[1] == ev.get("id"):
+                    return {"ok": d[2] is True, "mensaje": str(d[3])[:200]}
+    try:
+        return asyncio.run(ir())
+    except (OSError, ValueError, asyncio.TimeoutError, TypeError, KeyError, ds.websockets.WebSocketException):
+        return {"ok": False, "mensaje": "invalid: no se pudo publicar el evento"}
+
+
+def _blob_local(cab, cuerpo):
+    """Sube un trozo a ESTE nodo por su propio Blossom con la autorización que traía el sobre."""
+    try:
+        con = http.client.HTTPConnection("127.0.0.1", Nodo.puerto_blossom, timeout=20)
+        con.request("PUT", "/upload", body=cuerpo, headers={"Authorization": str(cab.get("auth", "")), "Content-Type": str(cab.get("mime", "")), "X-SHA-256": ""})
+        r = con.getresponse()
+        datos = r.read(4096)
+        con.close()
+        return {"estado": r.status, "respuesta": datos.decode("utf-8", "replace")}
+    except (OSError, http.client.HTTPException):
+        return {"estado": 502, "respuesta": ""}
+
+
+def atender_oculto(cuerpo):
+    """Abre un sobre dirigido a este nodo y devuelve la respuesta ya cifrada. Lanza ValueError si no se puede abrir."""
+    cab, datos, kr = oculto.abrir(E.sk, cuerpo)
+    t = cab.get("t")
+    if t == "evento":
+        resp = _evento_local(datos)
+    elif t == "blob":
+        resp = _blob_local(cab, datos)
+    elif t == "senuelo":
+        resp = {"ok": True}  # tráfico falso: el nodo lo gasta y no lo guarda
+    else:
+        resp = {"ok": False, "mensaje": "invalid: tipo desconocido"}
+    return oculto.cerrar_respuesta(kr, resp)
+
+
+def retransmitir(destino, cuerpo):
+    """Reenvía un sobre CIFRADO a otro nodo sin mirarlo. Ni el destino ve la IP del móvil ni este relé ve el contenido.
+    No añade cabeceras de identificación, no guarda nada y no sigue redirecciones. Devuelve (estado, bytes)."""
+    if not _url_ok(destino) or destino.rstrip("/") == E.url or not url_permitida(destino):
+        return 400, b""
+    if not _RELES.acquire(blocking=False):
+        return 503, b""
+    try:
+        req = urllib.request.Request(destino.rstrip("/") + "/nodo/oculto", data=cuerpo, method="POST",
+                                     headers={"Content-Type": "application/octet-stream", "User-Agent": "moondo-nodo/0"})
+        with _abridor.open(req, timeout=40) as r:
+            return r.status, r.read(oculto.MAX_SOBRE + 1)[:oculto.MAX_SOBRE]
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except (OSError, ValueError):
+        return 502, b""
+    finally:
+        _RELES.release()
+
+
 # ------------------------------------------------------------------ HTTP: la app + /nodo*
 class Nodo(ds.Unico):
     def _saludo(self):
@@ -450,6 +520,28 @@ class Nodo(ds.Unico):
             return self._json({"eventos": lote, "siguiente": desde + len(lote), "total": len(ds.EVENTOS), "gen": E.gen})
         contar_peticion()
         super().do_GET()
+
+    def do_POST(self):
+        ruta = urllib.parse.urlsplit(self.path)
+        if ruta.path not in ("/nodo/oculto", "/nodo/retransmitir"):
+            return super().do_POST()
+        contar_peticion()
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = 0
+        if n < 60 or n > oculto.MAX_SOBRE:
+            self.close_connection = True
+            return self._enviar(413, b"")
+        cuerpo = self.rfile.read(n)
+        if ruta.path == "/nodo/oculto":
+            try:
+                return self._enviar(200, atender_oculto(cuerpo), "application/octet-stream", {"Cache-Control": "no-store"})
+            except ValueError:
+                return self._enviar(400, b"")
+        destino = (urllib.parse.parse_qs(ruta.query).get("a") or [""])[0]
+        estado, datos = retransmitir(destino, cuerpo)
+        self._enviar(estado, datos, "application/octet-stream", {"Cache-Control": "no-store"})
 
     def do_PUT(self):
         contar_peticion()
@@ -528,6 +620,7 @@ async def principal(args):
     E.url = (args.url_publica or f"http://localhost:{args.puerto_app}").rstrip("/")
     E.semillas = {u.rstrip("/") for u in args.semilla} | leer_semillas_firmadas(ds.RAIZ / "app" / "semillas.json")
     Nodo.puerto_relay = args.puerto_relay
+    Nodo.puerto_blossom = args.puerto_blossom
     Nodo.ollama = args.ollama
     ds.servir(Nodo, args.puerto_app, directory=str(ds.RAIZ / "app"))
     ds.servir(ds.Blossom, args.puerto_blossom)

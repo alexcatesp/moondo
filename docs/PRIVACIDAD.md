@@ -98,8 +98,16 @@ la trayectoria de una persona; por eso **cada evidencia y cada verificación se 
   La confianza sigue siendo un desglose de firmas, nunca de personas ni de reputación (`docs/CONFIANZA.md`).
 - **Límite que no se puede quitar:** con lugar y hora exactos, varios registros de la misma persona pueden enlazarse por movimiento
   (casa a las 8:10, trabajo a las 9:00) aunque lleven claves distintas. Se diluye con más usuarios, no se elimina sin degradar la precisión.
-- **Pendiente** (fases siguientes): imagen siempre sellada con la clave repartida entre custodios con umbral (fase 3), y ocultar la
-  IP y el momento de la subida a los nodos con relé cifrado y subida diferida (fase 4). Después, mapa y chat con IA.
+- **IP y momento de la subida (fase 4):** nada sale directo del móvil. Cada evento y cada trozo se cifra para el nodo destino
+  (ECIES con la clave de su anuncio) y se entrega a OTRO nodo, el relé (`POST /nodo/retransmitir?a=<destino>`), de otro operador y
+  proveedor: el relé ve tu IP pero no el contenido; el destino ve el contenido pero la IP del relé. La respuesta vuelve cifrada.
+  Los sobres se rellenan a potencias de 2 (≥ 1 KiB). Además, la app guarda todo en una cola local (IndexedDB) y lo envía a horas
+  aleatorias dentro de una ventana (Ajustes: sin retraso, 10 min, 1 h, 6 h; los trozos antes que el evento) y emite sobres
+  señuelo mientras está abierta. Código: `tools/oculto.py`, `app/js/oculto.js`, `app/js/envio.js`; `/nodo/oculto` en `tools/nodo.py`.
+  **Límites:** si relé y destino colaboran, se unen (por eso se exigen operadores distintos, pero no es una prueba); no frena a quien
+  vigile toda la red (correlación de tamaños y horas); la cola solo avanza con la app abierta; el retraso no oculta la hora que
+  lleva el propio registro (`creado`, `fecha_observacion`). El «modo de pruebas» sigue enviando directo.
+- **Pendiente:** mapa y chat con IA en Explorar.
 
 ## Operadores de nodos: que cuatro nodos no sean de la misma persona
 En una red abierta no se puede *impedir* que una persona monte varios nodos; se dificulta (`tools/operadores.py`, `app/js/red.js`):

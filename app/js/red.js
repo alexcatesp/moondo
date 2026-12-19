@@ -155,7 +155,7 @@ async function sondear(urls, pedir, ahora) {
 }
 
 const describir = (m, candidatos, raiz = []) => ({
-  operador: infoOperador(m.a, raiz), url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
+  clave: m.a.clave, operador: infoOperador(m.a, raiz), url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
   puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga, candidatos,
 });
 

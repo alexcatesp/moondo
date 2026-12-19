@@ -189,7 +189,7 @@ def guardar_eventos():
 # ------------------------------------------------------------------ Blossom
 CORS = {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, HEAD, PUT, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-SHA-256",
     "Access-Control-Max-Age": "86400",
 }

@@ -10,6 +10,7 @@ import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
 import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible } from './red.js';
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
+import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
@@ -20,7 +21,7 @@ const MODULOS_MVP = ['carta.restaurante', 'urbano.desperfecto', 'otro'];
 const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
 const AJUSTES_DEFECTO = ES_LOCAL
   ? { relays: ['ws://localhost:7777'], blossom: ['http://localhost:7778'], licencia: 'CC0-1.0', pruebas: true }
-  : { relays: [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`], blossom: [`${location.origin}/blossom`], licencia: 'CC0-1.0', pruebas: false };
+  : { relays: [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`], blossom: [`${location.origin}/blossom`], licencia: 'CC0-1.0', pruebas: false, retraso: '10 min' };
 
 // ------------------------------------------------------------ utilidades de DOM (nunca innerHTML con datos remotos)
 const $ = (s, r = document) => r.querySelector(s);
@@ -49,6 +50,7 @@ function ajustesGuardados() {
 // Con «nodo automático» (por defecto) los servidores son los del nodo asignado al arrancar; si no hay red de nodos
 // (p. ej. un servidor de desarrollo suelto) se usan los de los ajustes.
 let nodoActual = null;
+let redDiversa = []; // nodos de operadores distintos de la última preparación de un sellado
 function ajustes() {
   const a = ajustesGuardados();
   return a.auto !== false && nodoActual ? { ...a, relays: [nodoActual.relay], blossom: [nodoActual.blossom] } : a;
@@ -621,7 +623,8 @@ async function publicarEvidencia() {
     if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
     const { sk, pub } = claveEvidencia(blobs[0].hash); // clave de un solo uso: ningún otro registro lleva la misma
     out.append(el('p', {}, 'Cifrando y repartiendo la imagen…'));
-    const sellos = await sellarYSubir(blobs, cfg); // la imagen nunca sale en claro: trozos cifrados en nodos distintos y clave entre custodios
+    const tareasTrozos = [];
+    const sellos = await sellarYSubir(blobs, cfg, tareasTrozos); // la imagen nunca sale en claro: trozos cifrados en nodos distintos y clave entre custodios
     const refImagen = (b, i) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, sellada: sellos[i] });
     const obs = new Date($('#fecha-obs').value || Date.now());
     const ahora = new Date();
@@ -661,12 +664,15 @@ async function publicarEvidencia() {
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
-    const { resultados: res } = await publicarMinando(cfg.relays, {
-      kind: KIND.evidencia,
-      content: JSON.stringify(registro),
-      tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ['moondo', VERSION_NUCLEO]],
-      skHex: sk,
-    });
+    const paramsEv = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) { // producción: todo se encola y sale por el relé cifrado, a horas aleatorias (los trozos antes que el evento)
+      await programarEnvio({ trozos: tareasTrozos, eventos: redDiversa.slice(0, 3).map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
+      vaciar(out);
+      out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
+      reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
+      return;
+    }
+    const { resultados: res } = await publicarMinando(cfg.relays, paramsEv);
     vaciar(out);
     const ok = res.filter((r) => r.ok);
     out.append(
@@ -926,17 +932,18 @@ function pintarTarjeta(t, cfg) {
  * proveedores y países diversos) y reparte la clave entre los custodios con umbral. Devuelve los descriptores `sellada`.
  * En «modo de pruebas» (inseguro, por defecto solo en local) los trozos van a los servidores de Ajustes sin exigir diversidad.
  */
-async function sellarYSubir(blobs, cfg) {
+async function sellarYSubir(blobs, cfg, tareas) {
   const { semillas, raiz, custodios } = await cargarRed();
   if (!custodios.claves.length) throw new Error('Esta app no trae custodios firmados: sin ellos no se puede sellar la imagen y no se publica sin sellar.');
-  const pruebas = ajustesGuardados().pruebas === true;
+  const modoPruebas = pruebas();
   let nodos;
-  if (pruebas) {
+  if (modoPruebas) {
     nodos = cfg.blossom.map((u) => ({ blossom: u.replace(/\/$/, '') }));
     if (!nodos.length) throw new Error('No hay servidor de imágenes en Ajustes.');
   } else {
     const conocidos = await descubrirNodos({ semillas, raiz });
     nodos = elegirDiversos(conocidos, { n: conocidos.length }); // un operador y un proveedor una vez; ≤2 por país; solo operadores de fiar
+    redDiversa = nodos;
     if (nodos.length < 7) throw new Error(`Para sellar la imagen hacen falta 7 nodos de operadores de confianza distintos (un operador, un proveedor y, como mucho, 2 por país) y hay ${nodos.length} de ${conocidos.length} conocidos. Con menos no la envío: ningún operador debe juntar trozos de más.`);
   }
   const sellos = [];
@@ -946,16 +953,25 @@ async function sellarYSubir(blobs, cfg) {
     let sig = 0;
     for (let i = 0; i < trozos.length; i++) {
       let subido = false;
-      while (!subido && (pruebas || sig < nodos.length)) { // un nodo que falla cede su trozo al siguiente (nunca dos a uno)
-        const nodo = pruebas ? nodos[i % nodos.length] : nodos[sig++];
-        if (!pruebas && !compatible(usados, nodo)) continue;
+      if (!modoPruebas) { // producción: nada sale ahora; el trozo se encola y sale por el relé cifrado a una hora aleatoria (envio.js)
+        while (sig < nodos.length && !compatible(usados, nodos[sig])) sig++;
+        const nodo = nodos[sig++];
+        if (nodo) {
+          sellada.trozos.push({ i, hash: sha256Hex(trozos[i]), url: nodo.blossom });
+          tareas.push({ destino: { url: nodo.url, clave: nodo.clave }, bytes: trozos[i] });
+          usados.push(nodo);
+          subido = true;
+        }
+      }
+      while (!subido && modoPruebas) { // un nodo que falla cede su trozo al siguiente (nunca dos a uno)
+        const nodo = nodos[i % nodos.length];
         try {
           const hash = await subirBlob(nodo.blossom, new Blob([trozos[i]], { type: 'application/octet-stream' }));
           if (hash !== sha256Hex(trozos[i])) throw new Error('hash distinto');
           sellada.trozos.push({ i, hash, url: nodo.blossom });
           usados.push(nodo);
           subido = true;
-        } catch { if (pruebas) break; }
+        } catch { break; }
       }
       if (!subido) throw new Error(`No he podido colocar todos los trozos de la imagen (${sellada.trozos.length} de ${trozos.length}): no publico nada.`);
     }
@@ -966,7 +982,9 @@ async function sellarYSubir(blobs, cfg) {
 
 async function retirar(t, cfg) {
   if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren junto con su imagen. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
-  const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: claveEvidencia(t.registro.imagen.hash_sha256).sk });
+  const params = { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: claveEvidencia(t.registro.imagen.hash_sha256).sk };
+  if (!pruebas()) return enviarProgramado(params, 'Retirada programada: se pedirá de forma anónima a varios nodos.');
+  const { resultados: res } = await publicarMinando(cfg.relays, params);
   const ok = res.filter((r) => r.ok).length;
   aviso(ok ? `Retirada pedida a ${ok} de ${res.length} relay(s). Los nodos la irán aplicando.` : 'No se pudo pedir la retirada a ningún relay.', ok ? 'info' : 'error');
   if (ok) cargarExplorar();
@@ -979,13 +997,55 @@ async function verificar(t, resultado, cfg) {
     v.firma = firmarRegistro(v, sk);
     const err = validar(await esquema('verificacion'), v);
     if (err.length) throw new Error(err.join('; '));
-    const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.verificacion, content: JSON.stringify(v), tags: [['e', t.evento.id], ['moondo', VERSION_NUCLEO]], skHex: sk });
+    const params = { kind: KIND.verificacion, content: JSON.stringify(v), tags: [['e', t.evento.id], ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) return await enviarProgramado(params, 'Verificación programada: saldrá de forma anónima.');
+    const { resultados: res } = await publicarMinando(cfg.relays, params);
     if (!res.some((r) => r.ok)) throw new Error('Ningún relay aceptó la verificación.');
     aviso('Verificación publicada.');
     cargarExplorar();
   } catch (e) {
     aviso(e.message, 'error');
   }
+}
+
+// ------------------------------------------------------------ envío anónimo (relé cifrado + cola diferida; ver envio.js y oculto.js)
+const pruebas = () => ajustesGuardados().pruebas === true;
+const colaEnvio = almacenIDB();
+let _vivos = { t: 0, v: [] };
+async function nodosVivos() {
+  if (Date.now() - _vivos.t < 60000 && _vivos.v.length) return _vivos.v;
+  const { semillas, raiz } = await cargarRed();
+  _vivos = { t: Date.now(), v: await descubrirNodos({ semillas, raiz }) };
+  return _vivos.v;
+}
+async function programarEnvio(lote) {
+  await programar(colaEnvio, lote, { ventanaMs: VENTANAS[ajustesGuardados().retraso ?? '10 min'] ?? 0 });
+  bombear();
+}
+/** Encola un evento para varios nodos de operadores distintos (nunca directo desde el móvil). */
+async function enviarProgramado(params, texto) {
+  const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+  if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+  await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params })) });
+  aviso(texto);
+}
+let bombeando = false;
+async function bombear() {
+  if (bombeando || pruebas()) return;
+  bombeando = true;
+  try {
+    const r = await procesar(colaEnvio, { descubrir: nodosVivos });
+    if (r.enviadas) aviso(`Enviadas ${r.enviadas} pieza(s) de forma anónima${r.pendientes ? `; quedan ${r.pendientes}` : ''}.`);
+    if (r.fallidas) aviso(`${r.fallidas} pieza(s) no se pudieron entregar tras muchos intentos.`, 'error');
+  } catch { /* se reintenta en la siguiente ronda */ } finally { bombeando = false; }
+}
+function iniciarEnvio() {
+  if (!('indexedDB' in window)) return;
+  bombear();
+  setInterval(bombear, 30000);
+  // sobres señuelo a horas aleatorias mientras la app está abierta: el tráfico real se confunde con ellos
+  const siguiente = () => setTimeout(async () => { if (!pruebas() && Math.random() < 0.6) { try { await emitirSenuelos(await nodosVivos()); } catch { /* nada */ } } siguiente(); }, (2 + Math.random() * 6) * 60000);
+  siguiente();
 }
 
 // ------------------------------------------------------------ AJUSTES
@@ -1004,6 +1064,7 @@ function pintarAjustes() {
   const cfg = ajustesGuardados();
   pintarNodo();
   $('#pruebas').checked = cfg.pruebas === true;
+  $('#retraso').value = cfg.retraso ?? '10 min';
   $('#relays').value = cfg.relays.join('\n');
   $('#blossom').value = cfg.blossom.join('\n');
   $('#licencia').value = cfg.licencia;
@@ -1019,7 +1080,7 @@ function iniciarAjustes() {
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
     const visionUrl = $('#vision-url').value.trim();
     if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
-    guardarAjustes({ auto, pruebas: $('#pruebas').checked, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
+    guardarAjustes({ auto, pruebas: $('#pruebas').checked, retraso: $('#retraso').value, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
     aviso('Ajustes guardados.');
     if (auto && !nodoActual) buscarNodo().then(pintarNodo);
     pintarNodo();
@@ -1070,6 +1131,7 @@ async function arrancar() {
   const filtro = $('#filtro');
   for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));
   iniciarAjustes();
+  iniciarEnvio();
   const eligiendo = ajustesGuardados().auto !== false ? buscarNodo() : null; // en paralelo con el resto del arranque
   await iniciarCaptura();
   await eligiendo;
