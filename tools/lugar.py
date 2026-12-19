@@ -121,3 +121,14 @@ def fusionar(fusiones, umbral=2):
         if ra != rb:
             padre[max(ra, rb)] = min(ra, rb)
     return raiz
+
+
+def testigos_por_lugar(evidencias, canonico=lambda x: x):
+    """Issue #3: testigos distintos por lugar. Las evidencias con la misma clave (la misma sesión de una hora) en un
+    lugar cuentan como UN testigo, igual que `confianza.calcular` cuenta una vez a cada autor corroborante."""
+    por_lugar = {}
+    for e in evidencias:
+        l = lugar_de(e)
+        if l:
+            por_lugar.setdefault(canonico(l), set()).add(e["autor"])
+    return {k: len(v) for k, v in por_lugar.items()}

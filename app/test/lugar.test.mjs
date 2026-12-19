@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizarNombre, idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, agruparPorLugar, mismoLugar } from '../js/lugar.js';
+import { normalizarNombre, idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, agruparPorLugar, mismoLugar, testigosPorLugar } from '../js/lugar.js';
 import { vecinas, codificar } from '../js/geohash.js';
 
 const V = JSON.parse(readFileSync(new URL('../../tools/lugar_vectores.json', import.meta.url), 'utf8'));
@@ -74,4 +74,10 @@ test('mismoLugar: mismo nombre en celdas vecinas sí; otro nombre, celdas lejana
   assert.ok(!mismoLugar(null, `${g}:x`));
   const canon = fusionar([{ autor: 'x', lugares: [`${g}:bar sol`, `${lejos}:sol`].sort() }, { autor: 'y', lugares: [`${g}:bar sol`, `${lejos}:sol`].sort() }], 2);
   assert.ok(mismoLugar(`${g}:bar sol`, `${lejos}:sol`, canon));
+});
+
+test('testigosPorLugar: la misma clave de sesión cuenta como un solo testigo', () => {
+  const t = (id, autor, nombre = 'Bar Sol') => ({ id, registro: { autor, ubicacion: { lat: 41.652, lon: -4.724, nombre } } });
+  const r = testigosPorLugar([t('1', 'a'), t('2', 'a'), t('3', 'a'), t('4', 'b'), { id: '5', registro: {} }]);
+  assert.deepEqual([...r.values()], [2]);
 });

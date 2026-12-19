@@ -34,5 +34,40 @@ export function claveDerivada(secretoHex, dominio, etiqueta) {
 export const claveEvidencia = (hashImagen) => claveDerivada(secretoLocal(), 'evidencia', hashImagen);
 /** Clave con la que este móvil verifica una evidencia: siempre la misma para ella, así rectificar sustituye (no suma). */
 export const claveVerificacion = (idEvidencia) => claveDerivada(secretoLocal(), 'verificacion', idEvidencia);
+// ---- Clave de sesión (issue #3): varias fotos de una misma persona en un rato cuentan como UN testigo.
+// La sesión dura 1 hora contada desde la primera foto (la hora de captura, que ya es pública en la evidencia) y NO se
+// renueva: si no, alguien podría mantener la misma clave todo el día. Pasada la hora se abre otra distinta, sin
+// relación visible con la anterior. Solo el móvil sabe qué sesiones tuvo (para reconocer y retirar lo suyo).
+export const VENTANA_SESION_MS = 3600000;
+const CLAVE_SESIONES = 'moondo.sesiones';
+
+/** ¿En qué sesión cae el instante `t` (ms)? Devuelve el inicio de la sesión y si hay que abrirla. Pura. */
+export function sesionPara(sesiones, t) {
+  const d = sesiones.find((x) => t >= x && t < x + VENTANA_SESION_MS);
+  return d !== undefined ? { desde: d, nueva: false } : { desde: t, nueva: true };
+}
+export const claveSesion = (secretoHex, desde) => claveDerivada(secretoHex, 'sesion', String(desde));
+
+function leerSesiones() {
+  try { const a = JSON.parse(localStorage.getItem(CLAVE_SESIONES) || '[]'); return Array.isArray(a) ? a.filter(Number.isFinite) : []; } catch { return []; }
+}
+/** Clave con la que se firma una evidencia hecha en el instante `t` (ms): la de su sesión de una hora. */
+export function claveParaEvidencia(t) {
+  const sesiones = leerSesiones();
+  const { desde, nueva } = sesionPara(sesiones, t);
+  if (nueva) localStorage.setItem(CLAVE_SESIONES, JSON.stringify([...sesiones, desde].sort((a, b) => a - b).slice(-1000)));
+  return claveSesion(secretoLocal(), desde);
+}
+/** Clave de este móvil con la que se firmó un registro (de sesión, o la antigua por evidencia), o null si no es suyo. */
+export function miClave(registro) {
+  const autor = registro?.autor;
+  if (!autor) return null;
+  const secreto = secretoLocal();
+  for (const d of leerSesiones()) { const c = claveSesion(secreto, d); if (c.pub === autor) return c; }
+  const hash = registro.imagen?.hash_sha256;
+  if (hash) { const c = claveEvidencia(hash); if (c.pub === autor) return c; } // evidencias anteriores a las sesiones
+  return null;
+}
+
 /** Clave desechable (autorizaciones de subida): nueva cada vez. */
 export const claveDesechable = () => nuevaClave();

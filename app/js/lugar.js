@@ -74,3 +74,16 @@ export function mismoLugar(a, b, canonico = (x) => x) {
   const [ga, na] = [a.slice(0, 8), a.slice(9)], [gb, nb] = [b.slice(0, 8), b.slice(9)];
   return na !== '' && na === nb && vecinas(ga).includes(gb);
 }
+
+/** Issue #3: testigos distintos por lugar (Map lugar → nº). Misma clave de sesión = un solo testigo. */
+export function testigosPorLugar(tarjetas, canonico = (x) => x) {
+  const por = new Map();
+  for (const t of tarjetas) {
+    const l = lugarDe(t.registro);
+    if (!l || !t.registro.autor) continue;
+    const c = canonico(l);
+    if (!por.has(c)) por.set(c, new Set());
+    por.get(c).add(t.registro.autor);
+  }
+  return new Map([...por].map(([k, v]) => [k, v.size]));
+}

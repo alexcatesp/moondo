@@ -15,7 +15,7 @@ import { etiquetasG, celdasQueCubren } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { detectarChat, preguntar, idCorto } from './consulta.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
-import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
+import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
 const VERSION_NUCLEO = '0.2';
@@ -625,7 +625,7 @@ async function publicarEvidencia() {
       blobs.push({ blob: b, hash: sha256Hex(new Uint8Array(await b.arrayBuffer())) });
     }
     if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
-    const { sk, pub } = claveEvidencia(blobs[0].hash); // clave de un solo uso: ningún otro registro lleva la misma
+    const { sk, pub } = claveParaEvidencia(new Date($('#fecha-obs').value || Date.now()).getTime()); // clave de sesión: 1 h desde la primera foto (issue #3)
     out.append(el('p', {}, 'Cifrando y repartiendo la imagen…'));
     const tareasTrozos = [];
     const sellos = await sellarYSubir(blobs, cfg, tareasTrozos); // la imagen nunca sale en claro: trozos cifrados en nodos distintos y clave entre custodios
@@ -1058,7 +1058,7 @@ function pintarTarjeta(t, cfg) {
     el('p', { class: 'meta' }, `${new Date(r.fecha_observacion).toLocaleString('es-ES')} · `,
       el('a', { href: `https://www.openstreetmap.org/?mlat=${r.ubicacion.lat}&mlon=${r.ubicacion.lon}#map=18/${r.ubicacion.lat}/${r.ubicacion.lon}`, target: '_blank', rel: 'noopener noreferrer' }, `${r.ubicacion.lat}, ${r.ubicacion.lon}`),
       ` (±${r.ubicacion.precision_m} m)`),
-    (() => { const n = delMismoLugar(t).length; return el('p', { class: 'meta' }, n > 1 ? `${n} evidencias en este lugar · ` : 'Una evidencia en este lugar · ', el('button', { type: 'button', class: 'secundario enlace', onclick: () => verLugar(t) }, 'Ver el lugar')); })(),
+    (() => { const ds = delMismoLugar(t), n = ds.length, m = new Set(ds.map((x) => x.registro.autor)).size; return el('p', { class: 'meta' }, n > 1 ? `${n} evidencias · ${m} ${m === 1 ? 'testigo' : 'testigos'} en este lugar · ` : 'Una evidencia en este lugar · ', el('button', { type: 'button', class: 'secundario enlace', onclick: () => verLugar(t) }, 'Ver el lugar')); })(),
     el('p', { class: 'meta mono' }, 'autor ' + r.autor.slice(0, 12) + '… · ' + r.licencia),
     t.errores.length ? el('p', { class: 'error' }, 'Problemas: ' + t.errores.slice(0, 2).join('; ')) : null);
   caraDatos.hidden = true;
@@ -1073,7 +1073,7 @@ function pintarTarjeta(t, cfg) {
   bDatos.addEventListener('click', () => cambiar(true));
 
   const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)), chipImg);
-  const acciones = r.autor === claveEvidencia(r.imagen.hash_sha256).pub // sin cuentas: la evidencia es mía si su clave de un solo uso sale de mi secreto
+  const acciones = miClave(r) // sin cuentas: la evidencia es mía si su clave (de sesión) sale de mi secreto
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
@@ -1143,7 +1143,7 @@ async function sellarYSubir(blobs, cfg, tareas) {
 
 async function retirar(t, cfg) {
   if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren junto con su imagen. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
-  const params = { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: claveEvidencia(t.registro.imagen.hash_sha256).sk };
+  const params = { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: miClave(t.registro)?.sk };
   if (!pruebas()) return enviarProgramado(params, 'Retirada programada: se pedirá de forma anónima a varios nodos.');
   const { resultados: res } = await publicarMinando(cfg.relays, params);
   const ok = res.filter((r) => r.ok).length;

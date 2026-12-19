@@ -147,3 +147,12 @@ la compromete sin revelarla. Las personas y los agentes de IA consumen datos; la
   custodios y el registro público); los trozos no se retiran con la retirada del evento; no hay rotación ni revocación de custodios, y las
   imágenes ya selladas siguen atadas a los custodios de entonces; el registro de acceso lo publica quien abre, un custodio malicioso podría
   usar su parte fuera de la herramienta (por eso hace falta umbral); en «modo de pruebas» (Ajustes, solo desarrollo) no se exige diversidad de nodos.
+
+## Clave de sesión (issue #3)
+
+Las evidencias se firman con una clave de **sesión de 1 hora** (desde la hora de captura de la primera foto; no se renueva),
+no con una por evidencia (`app/js/anonimato.js`: `claveParaEvidencia`, `miClave`). Ganancia: varias fotos de la misma
+persona cuentan como un solo testigo. Coste de privacidad: dentro de esa hora, sus evidencias son enlazables entre sí
+(misma clave) —con lo que ya eran enlazables por lugar y hora—; entre sesiones distintas no hay enlace. La hora de inicio
+no se publica; el móvil solo guarda localmente el inicio de sus sesiones (`moondo.sesiones`) para reconocer y retirar lo suyo.
+La subida diferida sigue ocultando la hora real de envío, que no depende de la clave.
