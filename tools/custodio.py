@@ -43,7 +43,7 @@ def _cargar(f):
 
 
 def _imagen(registro, hash_img=None):
-    for i in [registro["imagen"], *registro.get("imagenes_adicionales", [])]:
+    for i in ([registro["imagen"]] if "imagen" in registro else []) + registro.get("imagenes_adicionales", []):
         if (hash_img is None or i["hash_sha256"] == hash_img) and "sellada" in i:
             return i
     raise SystemExit("La evidencia no tiene esa imagen sellada.")

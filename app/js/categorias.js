@@ -1,0 +1,64 @@
+// Categorías de la captura rápida (issue #6): una rejilla de iconos de un toque, al estilo de las incidencias de un mapa.
+// El `id` es estable (queda dentro de los registros firmados: `datos.categoria`); el icono, el color y la etiqueta
+// pertenecen a la categoría y pueden cambiar sin tocar nada firmado. Las 8 primeras de cada sector son fijas (memoria
+// muscular); las demás, cuando las haya, se ordenan por uso EN ESTE MÓVIL (nada sale de él).
+export const FIJAS = 8; // dentro de un sector, las 8 primeras categorías no se reordenan
+
+const T = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+// Dos niveles: SECTOR (urbanismo, negocios, restaurantes, supermercado) → CATEGORÍA. Cada categoría declara su módulo y cómo
+// se aporta (`aporte`): 'toque' = sin foto, un toque (módulo `incidencia`); 'datos' = hay que dar datos (productos y
+// precios): la foto es una opción de tercer plano (lee los datos y se descarta) y escribirlos a mano, la otra.
+const cat = (id, etiqueta, familia, modulo, aporte, icono, extra = {}) => ({ id, etiqueta, familia, modulo, aporte, icono: T(icono), ...extra });
+
+export const SECTORES = [
+  { id: 'urbanismo', etiqueta: 'Urbanismo', familia: 'naranja', icono: T('<path d="M4 20V9l5-3v14"/><path d="M9 20V4l7 3v13"/><path d="M16 20v-9l4 2v7"/><path d="M3 20h18"/>'), categorias: [
+    cat('obras', 'Obras', 'naranja', 'incidencia', 'toque', '<path d="M5 20h14"/><path d="M7 20l2-12h6l2 12"/><path d="M8 14h8"/><path d="M9 8l-1-3h8l-1 3"/>'),
+    cat('roto', 'Desperfecto', 'naranja', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
+    cat('iluminacion', 'Mala iluminación', 'naranja', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
+    cat('peligro', 'Peligro', 'naranja', 'incidencia', 'toque', '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>'),
+    cat('obstaculo', 'Obstáculo', 'naranja', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
+  ] },
+  { id: 'negocios', etiqueta: 'Negocios', familia: 'verde', icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
+    cat('abierto', 'Abierto', 'verde', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'),
+    cat('cerrado', 'Cerrado', 'rojo', 'incidencia', 'toque', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>'),
+    cat('cerrado_def', 'Cerrado definitivamente', 'rojo', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/>'),
+    cat('horario', 'Horario', 'azul', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
+  ] },
+  { id: 'restaurantes', etiqueta: 'Restaurantes', familia: 'azul', icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 2-2.5 5-2.5 8h2.5v10"/>'), categorias: [
+    cat('carta', 'Carta', 'azul', 'carta.restaurante', 'datos', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/>'),
+  ] },
+  { id: 'supermercado', etiqueta: 'Supermercado', familia: 'verde', icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>'), categorias: [
+    cat('precio', 'Precio', 'azul', 'supermercado.precios', 'datos', '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="8.5" r="1.2"/>'),
+    cat('oferta', 'Oferta', 'rojo', 'supermercado.precios', 'datos', '<path d="M5 19L19 5"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>', { etiqueta_dato: 'oferta' }),
+  ] },
+];
+
+/** Todas las categorías, en el orden de los sectores. */
+export const CATEGORIAS = SECTORES.flatMap((s) => s.categorias.map((c) => ({ ...c, sector: s.id })));
+
+// Colores por familia (degradado suave: propuesta B del issue #6).
+export const COLORES = { naranja: ['#ff8a1f', '#ffb24a', '#c85f00'], verde: ['#19b96a', '#52dc90', '#0c8a4a'], rojo: ['#f0443f', '#ff7a72', '#b52420'], azul: ['#3b82f6', '#6fb0ff', '#1f5bc2'] };
+
+/** Las `fijas` primeras no se mueven; el resto, de más a menos usadas (empate: orden original). Pura. */
+export function ordenar(categorias, uso = {}, fijas = FIJAS) {
+  const cabeza = categorias.slice(0, fijas);
+  const resto = categorias.slice(fijas).map((c, i) => ({ c, i, n: Number(uso[c.id]) || 0 }));
+  resto.sort((a, b) => b.n - a.n || a.i - b.i);
+  return [...cabeza, ...resto.map((x) => x.c)];
+}
+
+const CLAVE = 'moondo.uso-categorias';
+export function leerUso(almacen = globalThis.localStorage) {
+  try { const u = JSON.parse(almacen.getItem(CLAVE) || '{}'); return u && typeof u === 'object' && !Array.isArray(u) ? u : {}; } catch { return {}; }
+}
+/** Cuenta un uso en este móvil (no se publica ni se enlaza con nadie). */
+export function registrarUso(id, almacen = globalThis.localStorage) {
+  const u = leerUso(almacen);
+  u[id] = (Number(u[id]) || 0) + 1;
+  try { almacen.setItem(CLAVE, JSON.stringify(u)); } catch { /* sin almacenamiento: no pasa nada */ }
+  return u;
+}
+
+export const porId = (id) => CATEGORIAS.find((c) => c.id === id);
+export const sectorPorId = (id) => SECTORES.find((s) => s.id === id);

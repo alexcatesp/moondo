@@ -37,6 +37,7 @@ def main():
         "desp2": firmar("evidencia-desperfecto-corroboracion.json", "autor-desperfecto-2", "autor"),
         "otro": firmar("evidencia-arbol-navidad.json", "autor-arbol", "autor"),
         "ruido": firmar("evidencia-ruido.json", "autor-ruido", "autor"),
+        "incidencia": firmar("evidencia-incidencia.json", "autor-incidencia", "autor"),
     }
     ids = {k: nucleo.id_registro(v) for k, v in ev.items()}
 

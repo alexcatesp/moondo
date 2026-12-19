@@ -14,6 +14,7 @@ import { crearMapa, zoomPara } from './mapa.js';
 import { etiquetasG, celdasQueCubren, prefijoComun } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { detectarChat, preguntar, idCorto } from './consulta.js';
+import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
 
@@ -127,6 +128,7 @@ function irPaso(nombre) {
   const i = PASOS.indexOf(nombre);
   $('#puntos').replaceChildren(...PASOS.map((_, k) => el('i', { class: k === i ? 'on' : k < i ? 'hecho' : '' })));
   actualizarBarra();
+  $('#confirmo').closest('.campo').hidden = !cap.paginas.length; // sin foto no hay imagen que revisar
   if (nombre === 'revisar') requestAnimationFrame(() => { ajustarLienzo(); pintar(); });
   if (nombre === 'tipo' && cap.mensajeTipo) decir(cap.mensajeTipo, 'contento');
   else if (nombre === 'datos' && cap.modulo?.id === 'carta.restaurante') decir('Puedo leer la carta de la foto: pulsa «Rellenar desde la foto». Luego revísala.', 'feliz');
@@ -162,10 +164,18 @@ async function avanzar() {
       break;
     }
   }
-  irPaso(PASOS[PASOS.indexOf(cap.paso) + 1]);
+  let sig = PASOS[PASOS.indexOf(cap.paso) + 1];
+  if (sig === 'tipo' && cap.preelegido) { // la categoría ya dice el tipo: no se pregunta
+    await elegirTipo({ id: cap.preelegido.modulo });
+    datosEtiqueta();
+    sig = 'donde';
+  }
+  irPaso(sig);
 }
 
 function retroceder() {
+  if (cap.paso === 'donde' && cap.sinFoto) return volverACategorias();
+  if (cap.paso === 'donde' && cap.preelegido) return irPaso('revisar');
   const i = PASOS.indexOf(cap.paso);
   if (i > 0) irPaso(PASOS[i - 1]);
 }
@@ -265,7 +275,12 @@ async function iniciarCaptura() {
   $('#otro-etiqueta').addEventListener('input', () => { if (cap.modulo?.id === 'otro') sincronizarOtro(); });
   mascotaGrande = crearMascota(86);
   $('#mascota-grande').append(mascotaGrande);
-  $('#abrir-camara').addEventListener('click', () => abrirCamara(false));
+  $('#rapida-publicar').addEventListener('click', publicarRapida);
+  $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
+  $('#nivel-atras').addEventListener('click', atrasNivel);
+  $('#como-foto').addEventListener('click', iniciarConFoto);
+  $('#como-mano').addEventListener('click', iniciarManual);
+  pintarCategorias();
   $('#cerrar-camara').addEventListener('click', () => { cerrarCamara(); decir('Vale. Cuando quieras, abre la cámara.', 'feliz'); });
   $('#disparar').addEventListener('click', disparar);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cerrarCamara(); });
@@ -338,7 +353,7 @@ async function elegirTipo(o) {
 async function elegirModulo() {
   const m = cap.modulo;
   cap.form = formularioDatos(m.esquema_datos);
-  $('#extraer').hidden = m.id !== 'carta.restaurante'; // por ahora solo las cartas tienen extractor
+  $('#extraer').hidden = cap.sinFoto || !['carta.restaurante', 'supermercado.precios'].includes(m.id); // extractor de productos y precios, solo con foto
   $('#estado-extraer').textContent = '';
   $('#datos').replaceChildren(cap.form.nodo);
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
@@ -560,6 +575,12 @@ function reiniciarCaptura() {
   cap.extractor = null;
   cap.modulo = null;
   cap.form = null;
+  cap.sinFoto = false;
+  cap.preelegido = null;
+  nav.categoria = null;
+  $('#rapida').hidden = true;
+  $('#inicio-captura').hidden = !!camara;
+  pintarNivel();
   $('#confirmo').checked = false;
   $('#estado-foto').textContent = 'Publicada. Para otra evidencia, abre la cámara.';
   const c = $('#lienzo');
@@ -590,6 +611,125 @@ function ubicar() {
   });
 }
 
+// ------------------------------------------------------------ captura rápida por categorías (issue #6)
+function tileCategoria(c) {
+  const t = el('div', { class: `cat-ico fam-${COLORES[c.familia] ? c.familia : 'azul'}` }); // el color va en clases: la CSP no admite estilos en línea
+  t.innerHTML = c.icono; // SVG propio de esta app (constante), nunca texto remoto
+  return t;
+}
+const nav = { sector: null, categoria: null }; // en qué nivel de la rejilla está la captura: sectores → categorías → cómo aportar los datos
+function pintarCategorias() { pintarNivel(); }
+function pintarNivel() {
+  const cont = $('#categorias');
+  vaciar(cont);
+  const sector = nav.sector && sectorPorId(nav.sector), c = nav.categoria && porId(nav.categoria);
+  $('#nivel-cab').hidden = !sector;
+  $('#como').hidden = !c;
+  cont.hidden = !!c;
+  if (sector) $('#nivel-titulo').textContent = c ? c.etiqueta : sector.etiqueta;
+  if (c) return decir(`${c.etiqueta}: ¿escribes los datos o los lees de una foto?`, 'feliz');
+  if (sector) {
+    for (const x of ordenar(sector.categorias, leerUso())) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
+    return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
+  }
+  for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
+  decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
+}
+function atrasNivel() {
+  if (nav.categoria) nav.categoria = null; else nav.sector = null;
+  pintarNivel();
+}
+function volverACategorias() { // cancela una aportación con datos (a mano o con foto) y vuelve a la rejilla
+  nav.categoria = null;
+  reiniciarCaptura();
+}
+// Con datos (carta, precios): la foto es una opción de tercer plano; escribirlos a mano es la otra.
+function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
+async function iniciarConFoto() {
+  cap.preelegido = porId(nav.categoria);
+  cap.sinFoto = false;
+  await abrirCamara(false);
+}
+async function iniciarManual() {
+  const c = porId(nav.categoria);
+  cap.preelegido = c; cap.sinFoto = true;
+  $('#inicio-captura').hidden = true;
+  await elegirTipo({ id: c.modulo });
+  datosEtiqueta();
+  fijarFecha();
+  ubicar().catch((e) => decir(`Necesito tu ubicación (${e.message}). Actívala y pulsa «Actualizar ubicación».`, 'alerta'));
+  irPaso('donde');
+}
+let rapidaCat = null;
+async function elegirCategoria(c) {
+  registrarUso(c.id);
+  if (c.aporte !== 'toque') { nav.categoria = c.id; return pintarNivel(); } // con datos: preguntar cómo (a mano o con foto)
+  rapidaCat = c;
+  cap.modulo = await modulo('incidencia/v1'); // la precisión de la ubicación sale del módulo
+  $('#inicio-captura').hidden = true;
+  $('#rapida').hidden = false;
+  vaciar($('#rapida-ico')); $('#rapida-ico').replaceWith(Object.assign(tileCategoria(c), { id: 'rapida-ico' }));
+  $('#rapida-etiqueta').textContent = c.etiqueta;
+  $('#rapida-nota').value = '';
+  vaciar($('#rapida-resultado'));
+  $('#rapida-publicar').disabled = true;
+  decir(`${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
+  ubicar().then(() => { $('#rapida-publicar').disabled = !cap.ubicacion; $('#rapida-gps').textContent = $('#estado-gps').textContent; })
+    .catch((e) => { $('#rapida-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
+  $('#rapida-gps').textContent = 'Obteniendo posición…';
+}
+function cerrarRapida(publicada) {
+  rapidaCat = null;
+  if (publicada) nav.sector = null; // tras publicar se vuelve al principio; al cancelar, a las categorías del sector
+  reiniciarCaptura();
+}
+async function publicarRapida() {
+  if (cap.ocupado || !rapidaCat || !cap.ubicacion) return;
+  const out = $('#rapida-resultado');
+  vaciar(out);
+  cap.ocupado = true; $('#rapida-publicar').disabled = true;
+  try {
+    const cfg = ajustes();
+    const m = cap.modulo;
+    if (!cfg.relays.length) throw new Error('Configura al menos un relay en Ajustes.');
+    const ahora = new Date();
+    const { sk, pub } = claveParaEvidencia(ahora.getTime());
+    const nota = $('#rapida-nota').value.trim();
+    const registro = {
+      version_nucleo: VERSION_NUCLEO, tipo: m.id, esquema_ref: `${m.id}/v${m.version}`, autor: pub,
+      creado: ahora.toISOString(), fecha_observacion: ahora.toISOString(),
+      valido_hasta: new Date(ahora.getTime() + m.caducidad_dias * 86400000).toISOString(),
+      ubicacion: cap.ubicacion,
+      privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
+      licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
+      datos: { categoria: rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: ['incidencia'],
+    };
+    const errDatos = validar(m.esquema_datos, registro.datos);
+    if (errDatos.length) throw new Error('Datos no válidos: ' + errDatos.join('; '));
+    registro.firma = firmarRegistro(registro, sk);
+    const errReg = validar(await esquema('evidencia'), registro);
+    if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
+    const params = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) {
+      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params })) });
+      aviso('Programada: saldrá de forma anónima.');
+    } else {
+      const { resultados: res } = await publicarMinando(cfg.relays, params);
+      const ok = res.filter((r) => r.ok).length;
+      if (!ok) throw new Error('No se pudo publicar en ningún relay.');
+      aviso(`Publicada en ${ok} de ${res.length} relay(s).`);
+    }
+    decir('¡Gracias! Otras personas la confirmarán o dirán que ya no está.', 'contento');
+    cap.ocupado = false;
+    cerrarRapida(true);
+  } catch (e) {
+    out.append(el('p', { class: 'error' }, e.message));
+    $('#rapida-publicar').disabled = false;
+  } finally { cap.ocupado = false; }
+}
+
 function ubicacionManual() {
   const num = (s) => (/^\s*-?\d+([.,]\d+)?\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
   const lat = num($('#lat').value), lon = num($('#lon').value);
@@ -607,10 +747,11 @@ async function publicarEvidencia() {
   const m = cap.modulo;
   if (!m) return fallo('Elige qué has fotografiado.');
   if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');
-  if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return fallo('Falta la foto.');
+  if ((!cap.paginas.length && !cap.sinFoto) || cap.paginas.some((p) => !p.base)) return fallo('Falta la foto.');
+  if (!cap.paginas.length && (m.captura?.imagen ?? 'obligatoria') === 'obligatoria') return fallo('Este tipo exige foto.');
   if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: quita las que sobren.`);
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
-  if (!$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
+  if (cap.paginas.length && !$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();
   if (!cfg.relays.length) return fallo('Configura al menos un relay en Ajustes.');
   const externos = cfg.relays.filter((u) => !esLocal(u));
@@ -649,12 +790,12 @@ async function publicarEvidencia() {
       creado: ahora.toISOString(),
       fecha_observacion: obs.toISOString(),
       ubicacion: cap.ubicacion,
-      imagen: refImagen(blobs[0]),
-      captura: { ediciones_declaradas: [...(cap.paginas.every((p) => p.detector === 'auto') ? ['difuminado_automatico'] : []), ...(cap.paginas.some((p) => p.regiones.some((r) => !r.auto)) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
+      ...(blobs.length ? { imagen: refImagen(blobs[0]) } : {}),
+      captura: { ediciones_declaradas: [...(cap.paginas.length && cap.paginas.every((p) => p.detector === 'auto') ? ['difuminado_automatico'] : []), ...(cap.paginas.some((p) => p.regiones.some((r) => !r.auto)) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
       privacidad: {
         riesgo: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii),
         pii_detectado: pii,
-        detector_version: cap.paginas.every((p) => p.detector === 'auto') ? DETECTOR_VERSION : DETECTOR_MANUAL,
+        detector_version: !cap.paginas.length ? 'ninguno' : cap.paginas.every((p) => p.detector === 'auto') ? DETECTOR_VERSION : DETECTOR_MANUAL,
         revision_humana: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii) === 'bajo' ? 'no_necesaria' : 'pendiente',
       },
       licencia: cfg.licencia,
@@ -676,7 +817,7 @@ async function publicarEvidencia() {
       await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
       vaciar(out);
       out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
-      reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
+      nav.sector = null; reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
       return;
     }
     const { resultados: res } = await publicarMinando(cfg.relays, paramsEv);
@@ -687,7 +828,7 @@ async function publicarEvidencia() {
       el('ul', {}, res.map((r) => el('li', {}, `${r.relay}: ${r.ok ? 'correcto' : 'falló — ' + r.mensaje}`))),
       el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)),
     );
-    if (ok.length) { reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); aviso(`Publicada en ${ok.length} de ${res.length} relay(s).`); }
+    if (ok.length) { nav.sector = null; reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); aviso(`Publicada en ${ok.length} de ${res.length} relay(s).`); }
     else decir('No he podido publicarla en ningún relay.', 'alerta');
   } catch (e) {
     vaciar(out);
@@ -1000,7 +1141,10 @@ function reglasDeModulo(r, mod) {
   const e = [];
   if (r.tipo !== r.esquema_ref.split('/')[0]) e.push(`'tipo' (${r.tipo}) no coincide con 'esquema_ref' (${r.esquema_ref})`);
   const minimo = mod.perfil_privacidad?.precision_ubicacion_m ?? 100;
-  const imgs = [r.imagen, ...(r.imagenes_adicionales || [])];
+  const imgs = [r.imagen, ...(r.imagenes_adicionales || [])].filter(Boolean);
+  const modoImg = mod.captura?.imagen ?? 'obligatoria';
+  if (!imgs.length && modoImg === 'obligatoria') e.push('falta la imagen que exige el módulo');
+  if (imgs.length && modoImg === 'ausente') e.push('el módulo no admite imagen');
   const maxImg = mod.captura?.max_imagenes ?? 1;
   if (imgs.length > maxImg) e.push(`${imgs.length} imágenes, pero el módulo admite ${maxImg}`);
   if (new Set(imgs.map((i) => i.hash_sha256)).size !== imgs.length) e.push('imágenes con hash repetido');
@@ -1016,7 +1160,7 @@ function pintarTarjeta(t, cfg) {
   if (!r) return carta.append(el('p', { class: 'error' }, t.errores.join(' '))), carta;
 
   // --- cara «Foto»: una imagen a la vez (con ‹ › si hay varias páginas)
-  const imagenes = [r.imagen, ...(r.imagenes_adicionales || [])];
+  const imagenes = [r.imagen, ...(r.imagenes_adicionales || [])].filter(Boolean);
   let k = 0;
   const marco = el('div', { class: 'marco' });
   const posImg = el('span', { class: 'meta' });
@@ -1093,13 +1237,18 @@ function pintarTarjeta(t, cfg) {
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
-      el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Lo confirmo'),
-      el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'No es así'));
+      el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, r.tipo === 'incidencia' ? 'Sigue igual' : 'Lo confirmo'),
+      el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, r.tipo === 'incidencia' ? 'Ya no está' : 'No es así'));
   carta.append(
     el('div', { class: 'cabecera-tarjeta' }, el('h3', {}, t.modulo?.titulo || r.tipo), el('div', { class: 'segmentos mini' }, bFoto, bDatos)),
     caraFoto, caraDatos, chips,
     el('div', { class: 'pie-tarjeta' }, el('span', { class: 'verifs' }, `${t.confirman} ✓ · ${t.contradicen} ✗`), acciones));
-  verImagen();
+  if (imagenes.length) verImagen();
+  else { // evidencia sin foto (issue #6): se muestra la categoría
+    const c = porId(r.datos?.categoria) || CATEGORIAS.find((x) => x.modulo === r.tipo);
+    marco.append(el('div', { class: 'sin-foto' }, c ? tileCategoria(c) : null, el('b', {}, c?.etiqueta ?? t.modulo?.titulo ?? 'Evidencia'), r.datos?.nota ? el('span', { class: 'meta' }, r.datos.nota) : null, el('span', { class: 'meta' }, 'Sin foto: lo confirman otras personas desde el lugar.')));
+    prevImg.hidden = nextImg.hidden = true;
+  }
   return carta;
 }
 

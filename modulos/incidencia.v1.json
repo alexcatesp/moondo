@@ -1,0 +1,84 @@
+{
+  "id": "incidencia",
+  "version": 1,
+  "titulo": "Incidencia de un toque (sin foto)",
+  "descripcion": "Lo que no necesita foto: obras, desperfectos, mala iluminación, peligros, obstáculos en la vía (urbanismo) y si un negocio está abierto, cerrado, cerrado definitivamente o su horario (negocios). Una pulsación sobre una categoría; la ubicación sale del GPS. Sin imagen no hay prueba física propia: la confianza descansa en la corroboración independiente de otras personas (claves de sesión distintas) y en la ubicación. Envejece rápido: caducidad corta y cualquiera que pase puede decir «sigue igual» o «ya no está».",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "categoria"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "categoria": {
+        "enum": [
+          "obras",
+          "roto",
+          "iluminacion",
+          "peligro",
+          "obstaculo",
+          "abierto",
+          "cerrado",
+          "cerrado_def",
+          "horario"
+        ],
+        "title": "Categoría",
+        "description": "Identificador estable: el icono y la etiqueta pertenecen a la categoría (app/js/categorias.js) y pueden cambiar sin tocar registros firmados."
+      },
+      "nota": {
+        "type": "string",
+        "maxLength": 200,
+        "title": "Nota (opcional)",
+        "description": "Un dato mínimo si hace falta, p. ej. el horario «L-V 9-14». Sin datos personales."
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "categoria": "obras"
+    },
+    {
+      "categoria": "horario",
+      "nota": "L-V 9:00-14:00"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Elige la categoría",
+      "Espera a que el GPS te ubique"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "gps"
+    ],
+    "formato_original": "imagen_normal",
+    "imagen": "ausente"
+  },
+  "extraccion": {
+    "metodo_por_defecto": "manual",
+    "instrucciones": "No hay extracción: la categoría la elige la persona con un toque."
+  },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [],
+    "precision_ubicacion_m": 20
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente"
+    ],
+    "corroboraciones_minimas": 2
+  },
+  "estados": [
+    "vigente",
+    "resuelto"
+  ],
+  "caducidad_dias": 7,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

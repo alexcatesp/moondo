@@ -75,7 +75,8 @@
       "fecha_observacion"
     ],
     "formato_original": "imagen_normal",
-    "max_imagenes": 10
+    "max_imagenes": 10,
+    "imagen": "opcional"
   },
   "extraccion": {
     "metodo_por_defecto": "extraccion_ia",

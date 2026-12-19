@@ -1,0 +1,36 @@
+{
+  "version_nucleo": "0.2",
+  "tipo": "incidencia",
+  "esquema_ref": "incidencia/v1",
+  "autor": "cd876f937236422a451153c975fade2a9444a153593c86fd96e032092049e85e",
+  "creado": "2026-12-19T09:05:00Z",
+  "fecha_observacion": "2026-12-19T09:00:00Z",
+  "valido_hasta": "2026-12-26T09:00:00Z",
+  "ubicacion": {
+    "lat": 41.6521,
+    "lon": -4.7243,
+    "precision_m": 20,
+    "nombre": "Calle de ejemplo"
+  },
+  "privacidad": {
+    "riesgo": "bajo",
+    "pii_detectado": {
+      "caras": 0,
+      "matriculas": 0,
+      "texto_personal": false
+    },
+    "detector_version": "ninguno",
+    "revision_humana": "no_necesaria"
+  },
+  "licencia": "CC0-1.0",
+  "metodo_obtencion": {
+    "metodo": "manual"
+  },
+  "datos": {
+    "categoria": "obras"
+  },
+  "etiquetas": [
+    "incidencia"
+  ],
+  "firma": "63349a9d19a6656c83a2e63db197d4aa1b1694c32e243edeefa26067c022470ca1144bc0d473ebbf6d85077b892811e91ebb59ff897108c778d0b6f015c4be86"
+}

@@ -13,10 +13,22 @@
       "archivo": "carta.restaurante.v1.json"
     },
     {
+      "id": "incidencia",
+      "version": 1,
+      "titulo": "Incidencia de un toque (sin foto)",
+      "archivo": "incidencia.v1.json"
+    },
+    {
       "id": "otro",
       "version": 1,
       "titulo": "Evidencia genérica sin módulo",
       "archivo": "otro.v1.json"
+    },
+    {
+      "id": "supermercado.precios",
+      "version": 1,
+      "titulo": "Precios y ofertas de un supermercado",
+      "archivo": "supermercado.precios.v1.json"
     },
     {
       "id": "urbano.desperfecto",

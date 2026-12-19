@@ -70,6 +70,15 @@
           "maximum": 10,
           "default": 1,
           "description": "Imágenes máximas por evidencia (la principal más las adicionales). Por defecto 1."
+        },
+        "imagen": {
+          "enum": [
+            "obligatoria",
+            "opcional",
+            "ausente"
+          ],
+          "default": "obligatoria",
+          "description": "Si la evidencia lleva foto: 'obligatoria' (por defecto), 'opcional' (se ofrece cuando aporta) o 'ausente' (incidencias de un toque, p. ej. «hay obras»: sin foto la corroboración independiente y la clave de sesión sostienen la confianza). Issue #6."
         }
       }
     },

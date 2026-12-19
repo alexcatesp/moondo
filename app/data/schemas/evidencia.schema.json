@@ -11,7 +11,6 @@
     "autor",
     "fecha_observacion",
     "ubicacion",
-    "imagen",
     "privacidad",
     "licencia",
     "metodo_obtencion",
@@ -83,7 +82,7 @@
     },
     "imagen": {
       "$ref": "#/$defs/imagen",
-      "description": "Imagen principal (portada o página 1)."
+      "description": "Imagen principal (portada o página 1). Obligatoria salvo que el módulo declare 'captura.imagen' = 'opcional' o 'ausente' (el validador lo comprueba; con 'ausente' no puede haber imagen)."
     },
     "imagenes_adicionales": {
       "type": "array",

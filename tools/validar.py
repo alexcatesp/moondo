@@ -187,7 +187,15 @@ def main():
         if ev["tipo"] != ev["esquema_ref"].split("/")[0]:
             falla(f"{ruta.name}: 'tipo' ({ev['tipo']}) no coincide con 'esquema_ref' ({ev['esquema_ref']})")
         minimo = m["perfil_privacidad"].get("precision_ubicacion_m", PRECISION_POR_DEFECTO_M)
-        imagenes = [ev["imagen"], *ev.get("imagenes_adicionales", [])]
+        modo_img = m.get("captura", {}).get("imagen", "obligatoria")
+        if "imagen" not in ev:
+            if modo_img == "obligatoria":
+                falla(f"{ruta.name}: el módulo {ev['esquema_ref']} exige imagen (captura.imagen = obligatoria)")
+            if ev.get("imagenes_adicionales"):
+                falla(f"{ruta.name}: 'imagenes_adicionales' sin 'imagen' principal")
+        elif modo_img == "ausente":
+            falla(f"{ruta.name}: el módulo {ev['esquema_ref']} no admite imagen (captura.imagen = ausente)")
+        imagenes = ([ev["imagen"]] if "imagen" in ev else []) + ev.get("imagenes_adicionales", [])
         max_img = m.get("captura", {}).get("max_imagenes", 1)
         if len(imagenes) > max_img:
             falla(f"{ruta.name}: {len(imagenes)} imágenes, pero el módulo admite {max_img} (captura.max_imagenes)")
@@ -322,7 +330,7 @@ def main():
             falla(f"{ruta.name}: la retirada no cumple la política de referencia ({validas} firmas válidas de moderadores reconocidos y distintos para el motivo '{r['motivo']}')")
         if r["objetivo_sha256"] not in evidencias:
             falla(f"{ruta.name}: objetivo_sha256 no es el id de ninguna evidencia de examples/")
-        elif "imagen_sha256" in r and r["imagen_sha256"] not in [i["hash_sha256"] for i in [evidencias[r["objetivo_sha256"]][0]["imagen"], *evidencias[r["objetivo_sha256"]][0].get("imagenes_adicionales", [])]]:
+        elif "imagen_sha256" in r and r["imagen_sha256"] not in [i["hash_sha256"] for i in ([evidencias[r["objetivo_sha256"]][0]["imagen"]] if "imagen" in evidencias[r["objetivo_sha256"]][0] else []) + evidencias[r["objetivo_sha256"]][0].get("imagenes_adicionales", [])]:
             falla(f"{ruta.name}: imagen_sha256 no coincide con ninguna imagen de la evidencia objetivo")
 
     # Registros auxiliares: perfil, extracción, denuncia y revisión de privacidad
