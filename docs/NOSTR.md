@@ -37,6 +37,8 @@ Pendientes: estado, retirada, denuncia, revisión, extracción, perfil y reconoc
 
 ## Servidor de desarrollo
 
+Con `--ollama [URL]` también se reenvían `/ollama/api/tags` y `/ollama/api/chat` (solo esos dos) a tu Ollama local, para la extracción de cartas desde el móvil por el mismo túnel. Cualquiera con acceso al túnel puede usar tu modelo: actívalo solo en redes de confianza.
+
 Por el puerto de la app también se sirven `/relay` (WebSocket, reenviado al relay) y `/blossom/` (imágenes), para exponer todo con un único túnel HTTPS.
 
 `python3 tools/dev_servidor.py` levanta la app (8080), un relay mínimo (7777) y un servidor Blossom (7778) **solo en tu máquina** (`127.0.0.1`). No es un nodo de producción: sin moderación. Valida la estructura de los eventos, el tamaño (256 KB por evento, 5 MB por imagen), la caducidad (`expiration`) de la autorización de Blossom y solo acepta webp/jpeg/png/avif.
