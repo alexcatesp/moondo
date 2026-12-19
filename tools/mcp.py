@@ -12,7 +12,13 @@ import re
 import time
 from collections import defaultdict, deque
 
+import confianza
+import lugar as lug
 import nucleo
+from pathlib import Path
+from datetime import datetime, timezone
+
+MODULOS = Path(__file__).resolve().parent.parent / "modulos"
 
 VERSION_PROTOCOLO = "2025-03-26"
 VERSIONES_ADMITIDAS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -44,6 +50,24 @@ HERRAMIENTAS = [
     {
         "name": "obtener_evidencia",
         "description": "Devuelve una evidencia completa por su id (64 hex, o el id corto de 8 hex), con su registro firmado y las verificaciones que tiene.",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "pattern": "^[0-9a-f]{8,64}$"}}, "required": ["id"], "additionalProperties": False},
+    },
+    {
+        "name": "lugar",
+        "description": "Evidencias de un mismo sitio (mismo nombre normalizado en celdas vecinas) con cuántos testigos distintos hay: varias fotos de una misma persona en una hora cuentan como un testigo.",
+        "inputSchema": {"type": "object", "properties": {
+            "nombre": {"type": "string", "maxLength": 100, "description": "Nombre del sitio, p. ej. «Bar Sol»"},
+            "zona": {"type": "string", "pattern": "^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$", "description": "Prefijo de geohash para acotar (opcional)"},
+        }, "required": ["nombre"], "additionalProperties": False},
+    },
+    {
+        "name": "confianza",
+        "description": "Confianza de una evidencia con el algoritmo de referencia de Moondo: desglose (corroboraciones independientes, contradicciones, caducidad, mínimo del módulo) y puntuación. Es una referencia, no un veredicto: explica el desglose.",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "pattern": "^[0-9a-f]{8,64}$"}}, "required": ["id"], "additionalProperties": False},
+    },
+    {
+        "name": "verificar_firma",
+        "description": "Recalcula en el nodo el id (SHA-256 del JSON canónico sin `firma`) y comprueba la firma BIP-340 de una evidencia. Para comprobarlo tú mismo, usa `registro_firmado` de obtener_evidencia.",
         "inputSchema": {"type": "object", "properties": {"id": {"type": "string", "pattern": "^[0-9a-f]{8,64}$"}}, "required": ["id"], "additionalProperties": False},
     },
     {
@@ -175,7 +199,80 @@ def estadisticas(eventos, args):
     return {"evidencias_por_tipo": dict(por_tipo), "ultima_observacion": limpiar(ultima)}
 
 
-FUNCIONES = {"buscar_evidencias": buscar_evidencias, "obtener_evidencia": obtener_evidencia, "estadisticas": estadisticas}
+def _unica(eventos, args):
+    """(evento, registro) de la única evidencia que empieza por args['id']; lanza ValueError si no hay una sola."""
+    i = str(args.get("id", "")).lower()
+    if not re.fullmatch(r"[0-9a-f]{8,64}", i):
+        raise ValueError("id inválido")
+    hallados = [(ev, r) for ev in eventos for r in [_registro(ev)] if r and nucleo.id_registro(r).startswith(i)]
+    if not hallados:
+        raise ValueError("no existe esa evidencia en este nodo")
+    if len(hallados) > 1:
+        raise ValueError("id ambiguo: da más caracteres")
+    return hallados[0]
+
+
+def _modulo(r):
+    ref = str(r.get("esquema_ref", ""))
+    m = re.fullmatch(r"([a-z][a-z0-9_.]*)[/@ ]?v?(\d+)?", ref)
+    for cand in ([MODULOS / f"{m.group(1)}.v{m.group(2)}.json"] if m and m.group(2) else []) + sorted(MODULOS.glob(f"{r.get('tipo', '')}.v*.json")):
+        if cand.is_file():
+            return json.loads(cand.read_text(encoding="utf-8"))
+    return {}
+
+
+def lugar(eventos, args):
+    nombre = lug.normalizar_nombre(str(args.get("nombre", ""))[:100])
+    if not nombre:
+        raise ValueError("nombre vacío")
+    zona = str(args.get("zona", ""))
+    if zona and not re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{1,8}", zona):
+        raise ValueError("zona inválida")
+    cand = []
+    for ev in eventos:
+        r = _registro(ev)
+        if r and lug.lugar_de(r) and lug.lugar_de(r).split(":", 1)[1] == nombre and (not zona or any(g.startswith(zona) for g in _g_de(ev))):
+            cand.append(r)
+    if not cand:
+        return {"encontrado": False}
+    # un lugar = nombre igual y celdas vecinas: nos quedamos con el grupo de la evidencia más reciente
+    base = lug.lugar_de(max(cand, key=lambda r: r.get("fecha_observacion", "")))
+    celdas = set(lug.celdas_de_lugar(base))
+    grupo = [r for r in cand if lug.lugar_de(r).split(":")[0] in celdas]
+    return {"encontrado": True, "lugar": limpiar(base), "evidencias": len(grupo), "testigos_distintos": len({r["autor"] for r in grupo}),
+            "tipos": sorted({limpiar(r["tipo"]) for r in grupo}), "ultima_observacion": limpiar(max(r.get("fecha_observacion", "") for r in grupo)),
+            "fichas": [_ficha(r) for r in sorted(grupo, key=lambda r: r.get("fecha_observacion", ""), reverse=True)[:8]]}
+
+
+def confianza_de(eventos, args):
+    _, r = _unica(eventos, args)
+    verifs, por_id = [], {}
+    for ev in eventos:
+        if ev.get("kind") == KIND_EVIDENCIA and (x := _registro(ev)):
+            por_id[nucleo.id_registro(x)] = x
+        elif ev.get("kind") == KIND_VERIFICACION:
+            try:
+                x = json.loads(ev["content"])
+                if x.get("verificador") == ev.get("pubkey"):
+                    verifs.append(x)
+            except Exception:
+                pass
+    try:
+        salida = confianza.calcular(r, verifs, [], por_id, [], _modulo(r), datetime.now(timezone.utc))
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("no se pudo calcular la confianza (datos incompletos)")
+    salida["nota"] = "Algoritmo de referencia sin reconocimientos de oficiales/moderadores ni estados: no hay listas suscritas en el MCP."
+    return salida
+
+
+def verificar_firma(eventos, args):
+    ev, r = _unica(eventos, args)
+    return {"id": nucleo.id_registro(r), "autor": r["autor"], "firma_valida": True, "autor_coincide_con_evento": r["autor"] == ev["pubkey"],
+            "metodo": "id = SHA-256 del JSON canónico (RFC 8785) del registro sin `firma`; firma BIP-340 de ese id con la clave `autor`"}
+
+
+FUNCIONES = {"buscar_evidencias": buscar_evidencias, "obtener_evidencia": obtener_evidencia, "lugar": lugar, "confianza": confianza_de,
+             "verificar_firma": verificar_firma, "estadisticas": estadisticas}
 
 
 # ------------------------------------------------------------------ JSON-RPC
@@ -251,3 +348,59 @@ class Limite:
             for k in [k for k, v in self.h.items() if not v or v[-1] < ahora - 60][:2500]:
                 del self.h[k]
         return True
+
+
+# ------------------------------------------------------------------ MCP local por stdio
+def leer_relay(url, limite=2000, espera=15):
+    """Descarga evidencias y verificaciones de un relay Nostr (websocket). Todo lo que llega se vuelve a verificar al usarlo."""
+    import asyncio
+    import websockets
+
+    async def pedir():
+        eventos = []
+        async with websockets.connect(url, max_size=8 * 1024 * 1024, open_timeout=espera) as ws:
+            await ws.send(json.dumps(["REQ", "mcp", {"kinds": [KIND_EVIDENCIA, KIND_VERIFICACION], "limit": limite}]))
+            while True:
+                m = json.loads(await asyncio.wait_for(ws.recv(), espera))
+                if m[0] == "EVENT":
+                    eventos.append(m[2])
+                elif m[0] == "EOSE":
+                    break
+        return eventos
+    return asyncio.run(pedir())
+
+
+def servir_stdio(relay, entrada=None, salida=None, ttl=60):
+    """Bucle MCP por stdio (un mensaje JSON por línea). Lee del relay con una caché de `ttl` segundos."""
+    import sys
+    entrada, salida = entrada or sys.stdin, salida or sys.stdout
+    cache = {"t": 0.0, "ev": []}
+
+    def eventos():
+        if time.time() - cache["t"] > ttl:
+            try:
+                cache["ev"], cache["t"] = leer_relay(relay), time.time()
+            except Exception as e:  # sin relay: se sigue con lo que hubiera
+                print(f"moondo-mcp: no pude leer {relay}: {e}", file=sys.stderr)
+                cache["t"] = time.time() - ttl + 5
+        return cache["ev"]
+
+    for linea in entrada:
+        linea = linea.strip()
+        if not linea:
+            continue
+        try:
+            msg = json.loads(linea)
+        except ValueError:
+            salida.write(json.dumps(_error(None, -32700, "JSON inválido")) + "\n"); salida.flush(); continue
+        necesita = isinstance(msg, dict) and msg.get("method") == "tools/call"
+        r = responder(msg, eventos() if necesita else [])
+        if r is not None:
+            salida.write(json.dumps(r, ensure_ascii=False) + "\n"); salida.flush()
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="MCP de Moondo por stdio: consulta un relay y verifica las firmas aquí, sin pasar por un nodo de Moondo que te vea las preguntas.")
+    ap.add_argument("--relay", default="ws://127.0.0.1:7777", help="relay Nostr del que leer (ws:// o wss://)")
+    servir_stdio(ap.parse_args().relay)

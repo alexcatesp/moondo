@@ -22,8 +22,8 @@ def cargar(nombre):
     return json.loads((EJ / nombre).read_text(encoding="utf-8"))
 
 
-def llamar(eventos, nombre, **args):
-    r = mcp.responder({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": nombre, "arguments": args}}, eventos)
+def llamar(eventos, herramienta, **args):
+    r = mcp.responder({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": herramienta, "arguments": args}}, eventos)
     return r, (json.loads(r["result"]["content"][0]["text"]) if "result" in r and not r["result"]["isError"] else None)
 
 
@@ -41,7 +41,7 @@ class PruebasMcp(unittest.TestCase):
         self.assertIsNone(mcp.responder({"jsonrpc": "2.0", "method": "notifications/initialized"}, self.evs))
         self.assertEqual(mcp.responder({"jsonrpc": "2.0", "id": 2, "method": "ping"}, self.evs)["result"], {})
         nombres = [t["name"] for t in mcp.responder({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}, self.evs)["result"]["tools"]]
-        self.assertEqual(nombres, ["buscar_evidencias", "obtener_evidencia", "estadisticas"])
+        self.assertEqual(nombres, ["buscar_evidencias", "obtener_evidencia", "lugar", "confianza", "verificar_firma", "estadisticas"])
         self.assertEqual(mcp.responder({"jsonrpc": "2.0", "id": 4, "method": "nada"}, self.evs)["error"]["code"], -32601)
         self.assertEqual(mcp.responder([], self.evs)["error"]["code"], -32600)
 
@@ -118,6 +118,49 @@ class PruebasMcp(unittest.TestCase):
             cur["a"] = {}
             cur = cur["a"]
         json.dumps(mcp.limpiar(prof))  # no revienta por profundidad
+
+    def test_lugar_confianza_firma(self):
+        nom = self.carta["ubicacion"]["nombre"]
+        _, d = llamar(self.evs, "lugar", nombre=nom.upper())
+        self.assertTrue(d["encontrado"])
+        self.assertEqual((d["evidencias"], d["testigos_distintos"]), (1, 1))
+        # el mismo autor con dos evidencias en el mismo lugar = un testigo
+        otra = copy.deepcopy(self.carta)
+        otra["fecha_observacion"] = "2026-12-19T10:00:00Z"
+        otra.pop("firma")
+        otra["firma"] = nucleo.firmar_registro(otra, nucleo.clave_ejemplo("autor-carta"))
+        _, d = llamar(self.evs + [evento(otra, 5)], "lugar", nombre=nom)
+        self.assertEqual((d["evidencias"], d["testigos_distintos"]), (2, 1))
+        _, d = llamar(self.evs, "lugar", nombre="no existe este sitio")
+        self.assertFalse(d["encontrado"])
+        r, _ = llamar(self.evs, "lugar", nombre="  ")
+        self.assertTrue(r["result"]["isError"])
+        idc = nucleo.id_registro(self.carta)
+        _, d = llamar(self.evs, "confianza", id=idc[:10])
+        self.assertEqual(d["algoritmo"]["nombre"], "referencia")
+        self.assertEqual(d["desglose"]["corroboraciones_independientes"], 0)
+        self.assertEqual(d["evidencia_sha256"], idc)
+        _, d = llamar(self.evs, "verificar_firma", id=idc)
+        self.assertTrue(d["firma_valida"] and d["autor_coincide_con_evento"])
+        for h in ("confianza", "verificar_firma"):
+            r, _ = llamar(self.evs, h, id="0" * 8)
+            self.assertTrue(r["result"]["isError"], h)
+
+    def test_stdio(self):
+        import io
+        entrada = io.StringIO("\n".join([
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            "no json",
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        ]) + "\n")
+        salida = io.StringIO()
+        mcp.servir_stdio("ws://127.0.0.1:1", entrada, salida)
+        lineas = [json.loads(l) for l in salida.getvalue().splitlines()]
+        self.assertEqual(len(lineas), 3, "la notificación no responde")
+        self.assertEqual(lineas[0]["result"]["serverInfo"]["name"], "moondo")
+        self.assertEqual(lineas[1]["error"]["code"], -32700)
+        self.assertEqual(len(lineas[2]["result"]["tools"]), 6)
 
     def test_estadisticas_y_limite(self):
         _, d = llamar(self.evs, "estadisticas")

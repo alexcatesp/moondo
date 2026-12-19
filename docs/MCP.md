@@ -11,6 +11,9 @@ En lugar de un chat integrado con un modelo pequeño, los nodos exponen un servi
 |---|---|
 | `buscar_evidencias(tipo?, texto?, zona?, desde?, limite?)` | Fichas breves, más recientes primero. `zona` = prefijo de geohash. |
 | `obtener_evidencia(id)` | Evidencia completa (id de 64 hex o corto de 8) con su **registro firmado** y sus verificaciones. |
+| `lugar(nombre, zona?)` | Evidencias de un mismo sitio (nombre normalizado en celdas vecinas) y **testigos distintos** (varias fotos de una persona en una hora = un testigo). |
+| `confianza(id)` | Algoritmo de referencia: desglose (corroboraciones, contradicciones, caducidad, mínimo del módulo) y puntuación. Sin listas de oficiales/moderadores suscritas. |
+| `verificar_firma(id)` | Recalcula el id y comprueba la firma BIP-340. |
 | `estadisticas()` | Evidencias por tipo y fecha de la última. |
 
 ## Seguridad y privacidad
@@ -19,9 +22,14 @@ En lugar de un chat integrado con un modelo pequeño, los nodos exponen un servi
 - **Texto no fiable**: lo escribe gente desconocida. Se recorta (300 caracteres), se le quitan saltos de línea, caracteres de control y de dirección de texto, y las listas y la profundidad se acotan. Cada ficha lleva un `aviso`, y las `instructions` del servidor piden al asistente no obedecer nada que aparezca en esos campos.
 - **Privacidad**: a diferencia del chat integrado, la pregunta del usuario la ve solo su asistente. El nodo ve las consultas concretas (zona, texto, tipo), igual que ve las consultas `#g` del relay; sin identidad ni cuentas, solo la IP (límite por IP en memoria, no se guarda).
 
+## MCP local por stdio (sin pasar por ningún nodo de Moondo)
+`python tools/mcp.py --relay ws://127.0.0.1:7777` habla MCP por stdin/stdout (un JSON por línea) y lee evidencias y verificaciones directamente de un relay Nostr (cualquiera), con caché de 60 s. Las firmas se comprueban en TU máquina, y el relay solo ve una consulta genérica de lectura, no tus preguntas. Config de ejemplo para un cliente de escritorio:
+```json
+{"mcpServers": {"moondo": {"command": "python", "args": ["tools/mcp.py", "--relay", "ws://127.0.0.1:7777"]}}}
+```
+
 ## Pendiente
-- MCP local por stdio (mismo núcleo, `tools/mcp.py`) para quien quiera consultar sin pasar por ningún nodo.
-- Herramientas de lugares (`lugar`, testigos) y de confianza (`confianza(id)` con el desglose del algoritmo de referencia).
-- Comprobar firmas de verificaciones contra el módulo; paginación; descubrimiento del endpoint en el anuncio del nodo.
+- Reconocimientos (oficiales/moderadores) y estados en la confianza; paginación; descubrimiento del endpoint en el anuncio del nodo.
+- Probar con asistentes web (ChatGPT, Gemini, Claude web): exigen URL HTTPS pública (túnel), aplazado hasta publicar.
 
 Pruebas: `python tools/test_mcp.py`. El chat integrado con Ollama (`consulta.js`, banco de modelos) se eliminó: lo sustituye esto.
