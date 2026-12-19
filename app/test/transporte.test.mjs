@@ -115,3 +115,20 @@ test('descargarBlob ignora servidores que sirven tipos no imagen', async () => {
   const r = await descargarBlob([BLOSSOM], hash);
   assert.ok(r && r.blob.type === 'image/png' && r.hashCoincide);
 });
+
+test('un solo puerto: /relay y /blossom/ de la app funcionan como los puertos separados (un túnel basta)', async () => {
+  const { sk } = nuevaClave();
+  const unico = `127.0.0.1:${P.app}`;
+  const ev = crearEvento({ kind: KIND.evidencia, content: '{"x":1}', tags: [], skHex: sk });
+  const r = await publicarEn(`ws://${unico}/relay`, ev);
+  assert.equal(r.ok, true, r.mensaje);
+  const vistos = await consultarEn(`ws://${unico}/relay`, { ids: [ev.id] });
+  assert.equal(vistos.length, 1);
+  // el relay es el mismo que el del puerto propio
+  assert.equal((await consultarEn(RELAY, { ids: [ev.id] })).length, 1);
+  const hash = await subirBlob(`http://${unico}/blossom`, new Blob([new Uint8Array([9, 8, 7, 6])], { type: 'image/png' }), sk);
+  const d = await descargarBlob([`http://${unico}/blossom`], hash);
+  assert.ok(d && d.hashCoincide);
+  assert.equal((await fetch(`http://${unico}/relay`)).status, 400); // GET normal sin WebSocket
+  assert.equal((await fetch(`http://${unico}/index.html`)).status, 200);
+});

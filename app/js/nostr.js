@@ -30,7 +30,7 @@ export function eventoValido(ev) {
 export function esLocal(url) {
   try {
     const h = new URL(url).hostname;
-    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || new URL(url).host === location.host; // mismo origen que la app
   } catch {
     return false;
   }

@@ -2,6 +2,7 @@
 """Servidor de DESARROLLO de Moondo: relay Nostr (NIP-01 mínimo), servidor Blossom y la app.
 
     python3 tools/dev_servidor.py            # app en :8080, relay en :7777, blossom en :7778
+                                             # además, TODO por :8080 (/relay y /blossom/) para usar un solo túnel HTTPS
     python3 tools/dev_servidor.py --datos .dev-datos   # persistir eventos y blobs en disco
 
 Todo queda en tu máquina: es lo que usa la app por defecto. No es un nodo de producción:
@@ -218,7 +219,11 @@ class Blossom(SimpleHTTPRequestHandler):
             (DATOS / "blobs").mkdir(exist_ok=True)
             (DATOS / "blobs" / h).write_bytes(cuerpo)
             (DATOS / "blobs" / (h + ".mime")).write_text(mime)
-        self._enviar(200, json.dumps({"sha256": h, "size": len(cuerpo), "type": mime, "url": f"http://{self.headers.get('Host', 'localhost')}/{h}"}).encode())
+        esquema = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip()
+        if esquema not in ("http", "https"):
+            esquema = "http"
+        prefijo = getattr(self, "_prefijo", "")
+        self._enviar(200, json.dumps({"sha256": h, "size": len(cuerpo), "type": mime, "url": f"{esquema}://{self.headers.get('Host', 'localhost')}{prefijo}/{h}"}).encode())
 
     def do_GET(self):
         h = self.path.strip("/").split(".")[0]
@@ -239,8 +244,82 @@ class Estatico(SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        if not getattr(self, "_sin_cache", False):
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
+
+
+class Unico(Estatico):
+    """Todo por un solo puerto, para exponerlo con UN túnel HTTPS: la app en /, el Blossom en /blossom/*
+    y el relay Nostr (WebSocket) en /relay, que se reenvía al puerto del relay."""
+
+    puerto_relay = 7777
+    _enviar = Blossom._enviar
+
+    def _blossom(self, f):
+        self._sin_cache = True
+        self.path = self.path[len("/blossom"):] or "/"
+        self._prefijo = "/blossom"
+        return f(self)
+
+    def _es_blossom(self):
+        return self.path == "/blossom" or self.path.startswith("/blossom/")
+
+    def do_GET(self):
+        if self.path.split("?")[0] == "/relay":
+            return self._relay()
+        if self._es_blossom():
+            return self._blossom(Blossom.do_GET)
+        super().do_GET()
+
+    def do_HEAD(self):
+        if self._es_blossom():
+            return self._blossom(Blossom.do_GET)
+        super().do_HEAD()
+
+    def do_PUT(self):
+        if self._es_blossom():
+            return self._blossom(Blossom.do_PUT)
+        self.send_error(405)
+
+    def do_OPTIONS(self):
+        self._sin_cache = True
+        Blossom.do_OPTIONS(self)
+
+    def _relay(self):
+        """Empalma el WebSocket entrante con el relay local (copia de bytes en ambos sentidos)."""
+        import socket
+        if "websocket" not in self.headers.get("Upgrade", "").lower():
+            return self.send_error(400, "Se esperaba un WebSocket")
+        try:
+            dest = socket.create_connection(("127.0.0.1", self.puerto_relay), timeout=5)
+        except OSError:
+            return self.send_error(502, "relay no disponible")
+        dest.settimeout(None)
+        cabeceras = "".join(f"{k}: {v}\r\n" for k, v in self.headers.items())
+        dest.sendall(f"GET / HTTP/1.1\r\n{cabeceras}\r\n".encode("latin-1"))
+        origen = self.connection
+        origen.settimeout(None)
+        self.close_connection = True
+
+        def copiar(a, b):
+            try:
+                while (datos := a.recv(65536)):
+                    b.sendall(datos)
+            except OSError:
+                pass
+            finally:
+                for s in (a, b):
+                    try:
+                        s.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+        hilo = threading.Thread(target=copiar, args=(dest, origen), daemon=True)
+        hilo.start()
+        copiar(origen, dest)
+        hilo.join(timeout=2)
+        dest.close()
 
 
 def servir(clase, puerto, **kw):
@@ -271,10 +350,11 @@ async def principal(args):
     global DATOS
     DATOS = Path(args.datos).resolve() if args.datos else None
     cargar_datos()
-    servir(Estatico, args.puerto_app, directory=str(RAIZ / "app"))
+    Unico.puerto_relay = args.puerto_relay
+    servir(Unico, args.puerto_app, directory=str(RAIZ / "app"))
     servir(Blossom, args.puerto_blossom)
     async with websockets.serve(relay, "127.0.0.1", args.puerto_relay, max_size=512 * 1024):
-        print(f"App:     http://localhost:{args.puerto_app}/\nRelay:   ws://localhost:{args.puerto_relay}\nBlossom: http://localhost:{args.puerto_blossom}\n(Ctrl+C para parar)", flush=True)
+        print(f"App:     http://localhost:{args.puerto_app}/\nRelay:   ws://localhost:{args.puerto_relay}\nBlossom: http://localhost:{args.puerto_blossom}\nUn solo puerto (para un túnel HTTPS): app http://localhost:{args.puerto_app}/  relay /relay  blossom /blossom/\n(Ctrl+C para parar)", flush=True)
         await asyncio.Future()
 
 

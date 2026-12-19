@@ -8,7 +8,12 @@ import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLoc
 const VERSION_APP = 'moondo-mvp-0.1.0';
 const VERSION_NUCLEO = '0.2';
 const MODULOS_MVP = ['carta.restaurante', 'urbano.desperfecto'];
-const AJUSTES_DEFECTO = { relays: ['ws://localhost:7777'], blossom: ['http://localhost:7778'], licencia: 'CC0-1.0' };
+// En local: relay y Blossom en sus puertos de desarrollo. Servida desde otro origen (p. ej. un túnel HTTPS
+// hacia tools/dev_servidor.py), la app usa el relay y Blossom de ese mismo origen (/relay y /blossom).
+const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+const AJUSTES_DEFECTO = ES_LOCAL
+  ? { relays: ['ws://localhost:7777'], blossom: ['http://localhost:7778'], licencia: 'CC0-1.0' }
+  : { relays: [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`], blossom: [`${location.origin}/blossom`], licencia: 'CC0-1.0' };
 
 // ------------------------------------------------------------ utilidades de DOM (nunca innerHTML con datos remotos)
 const $ = (s, r = document) => r.querySelector(s);
