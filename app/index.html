@@ -67,6 +67,10 @@
         <p class="meta" id="publicada"></p>
 
         <h3>4. Datos</h3>
+        <div id="extraer" hidden>
+          <button type="button" id="btn-extraer" class="secundario">Rellenar platos y precios desde la foto</button>
+          <p class="meta" id="estado-extraer" role="status"></p>
+        </div>
         <div class="campo"><label for="fecha-obs">Cuándo lo viste</label><input id="fecha-obs" type="datetime-local"></div>
         <div id="datos"></div>
         <div class="campo"><label for="etiquetas">Etiquetas (separadas por comas)</label><input id="etiquetas" maxlength="200"></div>
@@ -86,6 +90,8 @@
       <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="3"></textarea></div>
       <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
         <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
+      <div class="campo"><label for="vision-url">Servidor de visión Ollama (opcional; vacío = el de esta misma web si lo hay)</label><input id="vision-url" placeholder="http://localhost:11434"></div>
+      <div class="campo"><label for="vision-modelo">Modelo de visión (vacío = el primero que tenga visión)</label><input id="vision-modelo" placeholder="qwen3.5:9b-q8_0"></div>
       <button type="button" id="guardar-ajustes">Guardar</button>
       <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
 

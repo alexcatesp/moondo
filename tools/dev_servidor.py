@@ -254,7 +254,44 @@ class Unico(Estatico):
     y el relay Nostr (WebSocket) en /relay, que se reenvía al puerto del relay."""
 
     puerto_relay = 7777
+    ollama = None  # URL base de Ollama si se activó con --ollama
     _enviar = Blossom._enviar
+
+    def _es_ollama(self):
+        return self.path.split("?")[0] in ("/ollama/api/tags", "/ollama/api/chat")
+
+    def _ollama(self, metodo):
+        """Pasarela mínima a Ollama (solo /api/tags y /api/chat) para que el móvil lo use a través del mismo túnel."""
+        import http.client
+        from urllib.parse import urlparse
+        self._sin_cache = True
+        if not self.ollama:
+            return self._enviar(404, b'{"error":"Ollama no activado (arranca con --ollama)"}')
+        cuerpo = None
+        if metodo == "POST":
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._enviar(400, b'{"error":"Content-Length invalido"}')
+            if n <= 0 or n > 12 * 1024 * 1024:
+                self.close_connection = True
+                return self._enviar(413, b'{"error":"tamano invalido"}')
+            try:
+                peticion = json.loads(self.rfile.read(n))
+                peticion["stream"] = False  # la app espera una sola respuesta
+                cuerpo = json.dumps(peticion).encode()
+            except (ValueError, TypeError, AttributeError):
+                return self._enviar(400, b'{"error":"JSON invalido"}')
+        u = urlparse(self.ollama)
+        try:
+            con = http.client.HTTPConnection(u.hostname, u.port or 11434, timeout=300)
+            con.request(metodo, self.path[len("/ollama"):], body=cuerpo, headers={"Content-Type": "application/json"})
+            r = con.getresponse()
+            datos = r.read()
+            self._enviar(r.status, datos, r.getheader("Content-Type", "application/json"))
+            con.close()
+        except (OSError, http.client.HTTPException):
+            self._enviar(502, b'{"error":"Ollama no responde"}')
 
     def _blossom(self, f):
         self._sin_cache = True
@@ -268,6 +305,8 @@ class Unico(Estatico):
     def do_GET(self):
         if self.path.split("?")[0] == "/relay":
             return self._relay()
+        if self._es_ollama():
+            return self._ollama("GET")
         if self._es_blossom():
             return self._blossom(Blossom.do_GET)
         super().do_GET()
@@ -276,6 +315,11 @@ class Unico(Estatico):
         if self._es_blossom():
             return self._blossom(Blossom.do_GET)
         super().do_HEAD()
+
+    def do_POST(self):
+        if self._es_ollama():
+            return self._ollama("POST")
+        self.send_error(405)
 
     def do_PUT(self):
         if self._es_blossom():
@@ -351,6 +395,7 @@ async def principal(args):
     DATOS = Path(args.datos).resolve() if args.datos else None
     cargar_datos()
     Unico.puerto_relay = args.puerto_relay
+    Unico.ollama = args.ollama
     servir(Unico, args.puerto_app, directory=str(RAIZ / "app"))
     servir(Blossom, args.puerto_blossom)
     async with websockets.serve(relay, "127.0.0.1", args.puerto_relay, max_size=512 * 1024):
@@ -361,6 +406,7 @@ async def principal(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", help="carpeta donde guardar eventos y blobs (por defecto, solo en memoria)")
+    ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434", help="activa /ollama/ hacia tu Ollama local (extracción de cartas con un modelo de visión)")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)
     ap.add_argument("--puerto-blossom", type=int, default=7778)

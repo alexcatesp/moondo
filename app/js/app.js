@@ -2,6 +2,7 @@
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
+import { detectarVision, extraerConVision, extraerConOcr } from './extraer.js';
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 
@@ -98,6 +99,7 @@ async function iniciarCaptura() {
     for (const o of document.querySelectorAll('[data-herr]')) o.setAttribute('aria-pressed', String(o === b));
   });
   $('#publicar').addEventListener('click', publicarEvidencia);
+  $('#btn-extraer').addEventListener('click', extraerDatos);
   $('#fecha-obs').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   prepararLienzo();
 }
@@ -107,6 +109,8 @@ async function elegirModulo() {
   const m = cap.modulo;
   $('#pasos').replaceChildren(...(m.captura?.pasos || []).map((p) => el('li', {}, p)));
   cap.form = formularioDatos(m.esquema_datos);
+  $('#extraer').hidden = m.id !== 'carta.restaurante'; // por ahora solo las cartas tienen extractor
+  $('#estado-extraer').textContent = '';
   $('#datos').replaceChildren(cap.form.nodo);
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
   $('#precision').textContent = `Se publicará tu posición redondeada a ${prec} m.`;
@@ -193,6 +197,42 @@ function prepararLienzo() {
     if (r.w > 6 && r.h > 6) cap.regiones.push(r);
     pintar();
   });
+}
+
+async function extraerDatos() {
+  const estado = $('#estado-extraer'), boton = $('#btn-extraer');
+  if (!cap.base) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
+  if (cap.detectando) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
+  if (cap.primerPlano) return (estado.textContent = 'Esta foto no se puede usar (persona en primer plano).');
+  if (cap.form.tieneDatos('items') && !confirm('Ya has escrito productos. ¿Reemplazarlos por lo que se lea de la foto?')) return;
+  const miToken = cap.token;
+  boton.disabled = true;
+  try {
+    // Siempre sobre la imagen YA anonimizada (la misma que se publicaría).
+    const lienzo = renderizar(cap.base, cap.regiones);
+    const cfg = ajustes().vision || {};
+    let r = null;
+    estado.textContent = 'Buscando un modelo de visión…';
+    const vision = await detectarVision(cfg);
+    if (miToken !== cap.token) return;
+    if (vision) {
+      if (!esLocal(vision.url) && !confirm(`La imagen anonimizada se enviará a ${vision.url} para leerla. ¿Continuar?`)) return;
+      estado.textContent = `Leyendo la carta con ${vision.modelo}… (puede tardar un minuto)`;
+      try { r = await extraerConVision(vision, lienzo); } catch (e) { estado.textContent = 'El modelo de visión falló (' + e.message + '). Probando OCR en el móvil…'; }
+    }
+    if (!r || !r.items.length) {
+      estado.textContent = 'Leyendo la carta en tu móvil (la primera vez descarga unos 10 MB)…';
+      r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo la carta en tu móvil… ${Math.round(m.progress * 100)} %`; });
+    }
+    if (miToken !== cap.token) return;
+    if (!r.items.length) return (estado.textContent = 'No se pudo leer ningún producto con precio. Hazla más de cerca y recta, o escribe los datos a mano.');
+    cap.form.rellenar({ moneda: r.moneda, items: r.items });
+    estado.textContent = `${r.items.length} producto(s) leídos con ${r.motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
+  } catch (e) {
+    estado.textContent = 'No se pudo leer la carta: ' + e.message;
+  } finally {
+    boton.disabled = false;
+  }
 }
 
 function reiniciarCaptura() {
@@ -480,6 +520,8 @@ function pintarAjustes() {
   $('#relays').value = cfg.relays.join('\n');
   $('#blossom').value = cfg.blossom.join('\n');
   $('#licencia').value = cfg.licencia;
+  $('#vision-url').value = cfg.vision?.url || '';
+  $('#vision-modelo').value = cfg.vision?.modelo || '';
   $('#pub').textContent = clave().pub;
 }
 
@@ -488,7 +530,9 @@ function iniciarAjustes() {
     const lineas = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean);
     const relays = lineas('#relays'), blossom = lineas('#blossom');
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
-    guardarAjustes({ relays, blossom, licencia: $('#licencia').value });
+    const visionUrl = $('#vision-url').value.trim();
+    if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
+    guardarAjustes({ relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
     aviso('Ajustes guardados.');
   });
   $('#nueva-clave').addEventListener('click', () => {

@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parsearCarta, sanearExtraccion } from '../js/extraer.js';
+
+test('parsearCarta: precios con puntos de relleno, €, coma/punto y secciones', () => {
+  const r = parsearCarta('BOCADILLOS\nBocadillo de lomo .......... 5,50 €\nCaña 1,80€\nPOSTRES:\nTarta de queso 4.50');
+  assert.equal(r.moneda, 'EUR');
+  assert.deepEqual(r.items, [
+    { nombre: 'Bocadillo de lomo', precio: 5.5, categoria: 'Bocadillos' },
+    { nombre: 'Caña', precio: 1.8, categoria: 'Bocadillos' },
+    { nombre: 'Tarta de queso', precio: 4.5, categoria: 'Postres' },
+  ]);
+});
+
+test('parsearCarta: precio en la línea siguiente, varios precios y números que no son precios', () => {
+  const r = parsearCarta('Jamón ibérico\n12,00\nTortilla 4,5 / 9,00\nPizza 4 quesos 9,50\nTel. 983 123 456\nCalle Mayor 123\nLas tapas llevan pan.');
+  assert.deepEqual(r.items.map((i) => [i.nombre, i.precio]), [
+    ['Jamón ibérico', 12], ['Tortilla', 4.5], ['Tortilla (precio 2)', 9], ['Pizza 4 quesos', 9.5],
+  ]);
+});
+
+test('parsearCarta: precios absurdos y texto vacío no generan productos', () => {
+  assert.equal(parsearCarta('').items.length, 0);
+  assert.equal(parsearCarta('Coche 0,00\nCasa 9999').items.length, 0);
+});
+
+test('sanearExtraccion: lo que devuelva un modelo se limpia y se acota', () => {
+  const r = sanearExtraccion({ moneda: 'euros', items: [
+    { nombre: ' Café ', precio: '1,5', categoria: ' Bebidas ' }, { nombre: '', precio: 3 }, { nombre: 'Gratis', precio: 0 },
+    { nombre: 'X', precio: 99999 }, { nombre: 'Agua', precio: 1 }, null, 'basura',
+  ] });
+  assert.equal(r.moneda, 'EUR');
+  assert.deepEqual(r.items, [{ nombre: 'Café', precio: 1.5, categoria: 'Bebidas' }, { nombre: 'Agua', precio: 1 }]);
+  assert.deepEqual(sanearExtraccion(null), { moneda: 'EUR', items: [] });
+});
+
+test('parsearCarta: el OCR pierde la coma ("480€" -> 4,80) solo si el resto de la carta usa decimales', () => {
+  const con = parsearCarta('Bocadillo 5,50 €\nTortilla 480€\nRefresco 250 €');
+  assert.deepEqual(con.items.map((i) => i.precio), [5.5, 4.8, 2.5]);
+  const sin = parsearCarta('Menú degustación 120€\nCafé 2€');
+  assert.deepEqual(sin.items.map((i) => i.precio), [2]); // 120 sin decimales en la carta: no se adivina
+});

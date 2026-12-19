@@ -46,14 +46,16 @@ export function formularioDatos(esquema) {
   const cont = el('div', { class: 'formulario' });
   const req = new Set(esquema.required || []);
   const lectores = [];
+  const rellenadores = {};
+  const hayFilasRellenas = {};
   for (const [nombre, sub] of Object.entries(esquema.properties || {})) {
     if (sub.type === 'array' && sub.items?.type === 'object') {
       const filas = el('div', { class: 'filas' });
       const lecturas = [];
-      const anadir = () => {
+      const anadir = (valores) => {
         const fila = el('div', { class: 'fila' });
         const campos = Object.entries(sub.items.properties).map(([n, s]) => ({ n, ...campo(n, s, (sub.items.required || []).includes(n)) }));
-        campos.forEach((c) => fila.append(c.nodo));
+        campos.forEach((c) => { fila.append(c.nodo); if (valores?.[c.n] != null) c.entrada.value = String(valores[c.n]); });
         const quitar = el('button', { type: 'button', class: 'secundario', onclick: () => { fila.remove(); lecturas.splice(lecturas.indexOf(obtener), 1); } }, 'Quitar');
         fila.append(quitar);
         const obtener = () => {
@@ -66,8 +68,10 @@ export function formularioDatos(esquema) {
       };
       anadir();
       cont.append(el('fieldset', {}, el('legend', {}, (sub.title || etiqueta(nombre)) + (req.has(nombre) ? ' *' : '')), filas,
-        el('button', { type: 'button', class: 'secundario', onclick: anadir }, '+ Añadir')));
+        el('button', { type: 'button', class: 'secundario', onclick: () => anadir() }, '+ Añadir')));
       lectores.push([nombre, () => lecturas.map((f) => f()).filter((o) => Object.keys(o).length)]);
+      rellenadores[nombre] = (lista) => { filas.replaceChildren(); lecturas.length = 0; (lista.length ? lista : [undefined]).forEach((v) => anadir(v)); };
+      hayFilasRellenas[nombre] = () => lecturas.some((f) => Object.keys(f()).length);
     } else {
       const c = campo(nombre, sub, req.has(nombre));
       cont.append(c.nodo);
@@ -76,6 +80,14 @@ export function formularioDatos(esquema) {
   }
   return {
     nodo: cont,
+    /** Pone valores en el formulario (lo que no exista en el esquema se ignora); las listas sustituyen a las filas. */
+    rellenar(datos) {
+      for (const [n, v] of Object.entries(datos)) {
+        if (rellenadores[n] && Array.isArray(v)) rellenadores[n](v);
+        else { const e = cont.querySelector(`[data-campo="${n}"]`); if (e && !Array.isArray(v)) e.value = String(v); }
+      }
+    },
+    tieneDatos(nombre) { return !!hayFilasRellenas[nombre]?.(); },
     obtener() {
       const datos = {};
       for (const [n, f] of lectores) { const v = f(); if (v !== undefined && !(Array.isArray(v) && !v.length)) datos[n] = v; }
