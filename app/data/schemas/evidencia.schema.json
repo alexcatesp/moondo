@@ -82,47 +82,17 @@
       }
     },
     "imagen": {
-      "type": "object",
-      "required": [
-        "hash_sha256",
-        "mime",
-        "bytes",
-        "anonimizada"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "hash_sha256": {
-          "$ref": "#/$defs/sha256"
-        },
-        "mime": {
-          "enum": [
-            "image/webp",
-            "image/jpeg",
-            "image/png",
-            "image/avif"
-          ],
-          "description": "Formato recomendado: image/webp."
-        },
-        "bytes": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "anonimizada": {
-          "const": true,
-          "description": "Solo circula la versión anonimizada."
-        },
-        "miniatura_sha256": {
-          "$ref": "#/$defs/sha256"
-        },
-        "mirrors": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "format": "uri"
-          },
-          "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera)."
-        }
-      }
+      "$ref": "#/$defs/imagen",
+      "description": "Imagen principal (portada o página 1)."
+    },
+    "imagenes_adicionales": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+        "$ref": "#/$defs/imagen"
+      },
+      "description": "Imágenes extra de la misma evidencia (p. ej. otras páginas de una carta). Cada una anonimizada y con hash distinto. Solo si el módulo declara 'captura.max_imagenes' > 1; el total (imagen + adicionales) no puede superarlo. Un hash de imagen repetido no es válido."
     },
     "captura": {
       "type": "object",
@@ -268,6 +238,49 @@
       "type": "string",
       "pattern": "^[a-f0-9]{128}$",
       "description": "Firma Schnorr BIP-340 (secp256k1) en hex, 64 bytes, sobre el 'id' del registro: SHA-256 del JSON canónico (RFC 8785) del registro sin el campo 'firma'. Ese mismo 'id' es el que referencian verificaciones, estados y retiradas."
+    },
+    "imagen": {
+      "type": "object",
+      "required": [
+        "hash_sha256",
+        "mime",
+        "bytes",
+        "anonimizada"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "hash_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mime": {
+          "enum": [
+            "image/webp",
+            "image/jpeg",
+            "image/png",
+            "image/avif"
+          ],
+          "description": "Formato recomendado: image/webp."
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "anonimizada": {
+          "const": true,
+          "description": "Solo circula la versión anonimizada."
+        },
+        "miniatura_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "mirrors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          },
+          "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera)."
+        }
+      }
     }
   }
 }

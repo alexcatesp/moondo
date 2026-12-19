@@ -60,5 +60,13 @@
     "helados",
     "precios"
   ],
-  "firma": "d04bd0427f212d9740b6a40567652d5c209bcbb45f7ef730fb826403f29152e0142624e2c326a8bcb7d326c1e4893fb7fc05e7d4e5ffe24d4f1d90da4ea58760"
+  "firma": "e83e3622dad63f78fac2430674441138b3f64f88b4424fa0293b18ab317fda2b059481da8ed1961d547b19856dddc67dcabc0dab09cccba9755824d9ba04ad39",
+  "imagenes_adicionales": [
+    {
+      "hash_sha256": "7b1f0c52d6a9e84a3f0d1c2b5e7a9486d3c1f0e2a4b6c8d0e1f2a3b4c5d6e7f8",
+      "mime": "image/webp",
+      "bytes": 87420,
+      "anonimizada": true
+    }
+  ]
 }

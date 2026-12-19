@@ -77,20 +77,28 @@ function ir(pestana) {
 }
 
 // ------------------------------------------------------------ CAPTURAR
-const cap = { modulo: null, base: null, regiones: [], tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, primerPlano: false, detectando: false, detector: 'auto', token: 0 };
+// Una publicación puede tener varias páginas (si el módulo lo admite): cada una con su base, sus zonas tapadas y su detección.
+const cap = { modulo: null, paginas: [], idx: 0, tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, token: 0 };
+const pag = () => cap.paginas[cap.idx];
+const detectandoAlguna = () => cap.paginas.some((p) => p.detectando);
+const maxImagenes = () => cap.modulo?.captura?.max_imagenes ?? 1;
 
 async function iniciarCaptura() {
   cap.catalogo = (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id) && m.id !== 'otro');
   pintarTipos([]);
   $('#otro-etiqueta').addEventListener('input', () => { if (cap.modulo?.id === 'otro') sincronizarOtro(); });
-  $('#foto').addEventListener('change', procesarFoto);
+  $('#foto').addEventListener('change', (ev) => procesarFoto(ev, false));
+  $('#foto-extra').addEventListener('change', (ev) => procesarFoto(ev, true));
+  $('#anadir-pagina').addEventListener('click', () => $('#foto-extra').click());
+  $('#quitar-pagina').addEventListener('click', quitarPagina);
   $('#usar-gps').addEventListener('click', usarGps);
   $('#lat').addEventListener('input', ubicacionManual);
   $('#lon').addEventListener('input', ubicacionManual);
   $('#deshacer').addEventListener('click', () => {
-    const i = cap.regiones.map((r) => !r.auto).lastIndexOf(true);
+    if (!pag()) return;
+    const i = pag().regiones.map((r) => !r.auto).lastIndexOf(true);
     if (i < 0) return aviso('Las caras detectadas automáticamente no se pueden destapar.', 'error');
-    cap.regiones.splice(i, 1);
+    pag().regiones.splice(i, 1);
     pintar();
   });
   for (const b of document.querySelectorAll('[data-herr]')) b.addEventListener('click', () => {
@@ -153,67 +161,104 @@ async function elegirModulo() {
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
   $('#precision').textContent = `Se publicará tu posición redondeada a ${prec} m.`;
   $('#paso-datos').hidden = false;
+  pintarPaginas();
   if (cap.ubicacion) ubicacionManual();
 }
 
-async function procesarFoto(ev) {
+async function procesarFoto(ev, extra) {
   const archivo = ev.target.files[0];
+  ev.target.value = ''; // permite volver a elegir la misma foto
   if (!archivo) return;
-  const miToken = ++cap.token; // una foto nueva invalida los resultados de la anterior
-  cap.base = null;
-  cap.regiones = [];
-  cap.primerPlano = false;
-  cap.detectando = true;
-  cap.detector = 'auto';
-  cap.modulo = null;
-  cap.form = null;
-  $('#paso-datos').hidden = true;
-  $('#paso-tipo').hidden = true;
-  $('#otro-campo').hidden = true;
-  pintarTipos([]);
+  if (extra && cap.paginas.length >= maxImagenes()) return aviso(`Este tipo admite como máximo ${maxImagenes()} imagen(es).`, 'error');
+  const nombre = extra ? `página ${cap.paginas.length + 1}` : 'foto';
+  if (!extra) {
+    // Foto nueva: se empieza de cero (las detecciones de las anteriores quedan invalidadas).
+    cap.token++;
+    cap.paginas = [];
+    cap.modulo = null;
+    cap.form = null;
+    $('#paso-datos').hidden = true;
+    $('#paso-tipo').hidden = true;
+    $('#otro-campo').hidden = true;
+    pintarTipos([]);
+  }
+  const p = { base: null, regiones: [], primerPlano: false, detectando: true, detector: 'auto' };
+  cap.paginas.push(p);
+  cap.idx = cap.paginas.length - 1;
+  const viva = () => cap.paginas.includes(p); // si se quitó o se reinició, se abandona
+  pintarPaginas();
   $('#publicar').disabled = true;
-  $('#estado-foto').textContent = 'Preparando la imagen…';
+  $('#estado-foto').textContent = `Preparando la ${nombre}…`;
   try {
     const base = await cargarImagen(archivo);
-    if (miToken !== cap.token) return;
-    cap.base = base;
+    if (!viva()) return;
+    p.base = base;
     $('#editor').hidden = false;
-    $('#paso-tipo').hidden = false;
-    $('#estado-tipo').textContent = 'Elige qué has fotografiado' + (cap.token === miToken ? ' (si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras).' : '.');
+    if (!extra) {
+      $('#paso-tipo').hidden = false;
+      $('#estado-tipo').textContent = 'Elige qué has fotografiado (si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras).';
+    }
     pintar();
-    $('#estado-foto').textContent = 'Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.';
+    $('#estado-foto').textContent = `Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.`;
     try {
       const { regiones, primerPlano } = await detectarCaras(base);
-      if (miToken !== cap.token) return;
-      cap.regiones.push(...regiones);
-      cap.primerPlano = primerPlano;
+      if (!viva()) return;
+      p.regiones.push(...regiones);
+      p.primerPlano = primerPlano;
       $('#estado-foto').textContent = primerPlano
-        ? 'Hay una persona en primer plano: no se puede publicar. Haz otra foto sin gente cerca.'
+        ? 'Hay una persona en primer plano: no se puede publicar. Quita esta página o haz otra foto sin gente cerca.'
         : regiones.length
           ? `Se taparon ${regiones.length} cara(s). Revisa el resultado: el detector no ve caras pequeñas, de perfil o tapadas. Tapa a mano esas, y las matrículas, carteles o nombres.`
           : 'No se detectaron caras, pero el detector puede fallar (caras pequeñas, de perfil o tapadas). Revisa la imagen y tapa a mano lo que haga falta, incluidas matrículas, carteles y nombres.';
     } catch (e) {
-      if (miToken !== cap.token) return;
-      cap.detector = 'manual'; // se declarará tal cual en el registro
+      if (!viva()) return;
+      p.detector = 'manual'; // se declarará tal cual en el registro
       $('#estado-foto').textContent = 'No se pudo cargar el detector de caras (' + e.message + '). Solo revisión manual: tapa a mano cualquier cara.';
       aviso('Sin detector automático: la revisión manual es obligatoria y así se declarará.', 'error');
     }
-    pintar();
-    if (!cap.primerPlano) sugerirTipo(miToken); // sin await: no bloquea nada
-    else $('#estado-tipo').textContent = '';
-  } catch (e) {
-    if (miToken === cap.token) $('#estado-foto').textContent = 'No se pudo leer la imagen: ' + e.message;
-  } finally {
-    if (miToken === cap.token) {
-      cap.detectando = false;
-      $('#publicar').disabled = cap.ocupado;
+    if (viva()) pintar();
+    if (!extra) {
+      if (viva() && !p.primerPlano) sugerirTipo(cap.token); // sin await: no bloquea nada
+      else $('#estado-tipo').textContent = '';
     }
+  } catch (e) {
+    if (viva()) {
+      $('#estado-foto').textContent = 'No se pudo leer la imagen: ' + e.message;
+      if (!p.base) cap.paginas.splice(cap.paginas.indexOf(p), 1), (cap.idx = Math.max(0, cap.paginas.length - 1));
+    }
+  } finally {
+    p.detectando = false;
+    pintarPaginas();
+    $('#publicar').disabled = cap.ocupado || detectandoAlguna();
   }
 }
 
+/** Botones de página, «añadir» (si el tipo admite más imágenes) y «quitar». */
+function pintarPaginas() {
+  const n = cap.paginas.length;
+  const puedeMas = !!cap.modulo && n > 0 && n < maxImagenes();
+  $('#paginas').hidden = !(n > 1 || puedeMas);
+  const lista = $('#lista-paginas');
+  vaciar(lista);
+  if (n > 1) cap.paginas.forEach((q, i) => lista.append(el('button', { type: 'button', class: 'secundario', 'aria-pressed': String(i === cap.idx), onclick: () => { cap.idx = i; pintarPaginas(); pintar(); } }, `Página ${i + 1}` + (q.primerPlano ? ' ⚠' : ''))));
+  $('#anadir-pagina').hidden = !puedeMas;
+  $('#quitar-pagina').hidden = n < 2;
+  if (cap.modulo && n > maxImagenes()) $('#estado-foto').textContent = `Este tipo admite ${maxImagenes()} imagen(es) y hay ${n}: quita las que sobren.`;
+}
+
+function quitarPagina() {
+  if (cap.paginas.length < 2) return;
+  cap.paginas.splice(cap.idx, 1);
+  cap.idx = Math.min(cap.idx, cap.paginas.length - 1);
+  pintarPaginas();
+  pintar();
+  $('#publicar').disabled = cap.ocupado || detectandoAlguna();
+}
+
 function pintar() {
-  if (!cap.base) return;
-  const out = renderizar(cap.base, cap.regiones);
+  const p = pag();
+  if (!p?.base) return;
+  const out = renderizar(p.base, p.regiones);
   const c = $('#lienzo');
   c.width = out.width;
   c.height = out.height;
@@ -227,7 +272,7 @@ function prepararLienzo() {
     const r = c.getBoundingClientRect();
     return { x: ((e.clientX - r.left) * c.width) / r.width, y: ((e.clientY - r.top) * c.height) / r.height };
   };
-  c.addEventListener('pointerdown', (e) => { if (!cap.base) return; c.setPointerCapture(e.pointerId); ini = punto(e); });
+  c.addEventListener('pointerdown', (e) => { if (!pag()?.base) return; c.setPointerCapture(e.pointerId); ini = punto(e); });
   c.addEventListener('pointermove', (e) => {
     if (!ini) return;
     pintar();
@@ -242,7 +287,7 @@ function prepararLienzo() {
     const p = punto(e);
     const r = { x: Math.min(ini.x, p.x), y: Math.min(ini.y, p.y), w: Math.abs(p.x - ini.x), h: Math.abs(p.y - ini.y), tipo: cap.tipoHerramienta };
     ini = null;
-    if (r.w > 6 && r.h > 6) cap.regiones.push(r);
+    if (r.w > 6 && r.h > 6 && pag()) pag().regiones.push(r);
     pintar();
   });
 }
@@ -256,7 +301,7 @@ async function sugerirTipo(miToken) {
     if (!vision) { estado.textContent = 'Elige qué has fotografiado.'; return; }
     if (!esLocal(vision.url)) { estado.textContent = 'Elige qué has fotografiado.'; return; } // no se envía a servidores no locales sin pedirlo
     estado.textContent = `Analizando la foto con ${vision.modelo} para proponerte opciones… ya puedes elegir tú.`;
-    const r = await clasificarConVision(vision, renderizar(cap.base, cap.regiones), cap.catalogo);
+    const r = await clasificarConVision(vision, renderizar(cap.paginas[0].base, cap.paginas[0].regiones), cap.catalogo);
     if (miToken !== cap.token) return;
     const elegido = document.querySelector('#tipos input:checked');
     if (elegido) { estado.textContent = ''; return; } // la persona ya eligió: no se le cambia la lista
@@ -271,33 +316,42 @@ async function sugerirTipo(miToken) {
 
 async function extraerDatos() {
   const estado = $('#estado-extraer'), boton = $('#btn-extraer');
-  if (!cap.base) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
-  if (cap.detectando) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
-  if (cap.primerPlano) return (estado.textContent = 'Esta foto no se puede usar (persona en primer plano).');
+  if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
+  if (detectandoAlguna()) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
+  if (cap.paginas.some((p) => p.primerPlano)) return (estado.textContent = 'Hay una página con una persona en primer plano: quítala.');
   if (cap.form.tieneDatos('items') && !confirm('Ya has escrito productos. ¿Reemplazarlos por lo que se lea de la foto?')) return;
   const miToken = cap.token;
   boton.disabled = true;
   try {
-    // Siempre sobre la imagen YA anonimizada (la misma que se publicaría).
-    const lienzo = renderizar(cap.base, cap.regiones);
+    // Siempre sobre las imágenes YA anonimizadas (las mismas que se publicarían), página a página.
+    const lienzos = cap.paginas.map((p) => renderizar(p.base, p.regiones));
     const cfg = ajustes().vision || {};
-    let r = null;
     estado.textContent = 'Buscando un modelo de visión…';
     const vision = await detectarVision(cfg);
     if (miToken !== cap.token) return;
-    if (vision) {
-      if (!esLocal(vision.url) && !confirm(`La imagen anonimizada se enviará a ${vision.url} para leerla. ¿Continuar?`)) return;
-      estado.textContent = `Leyendo la carta con ${vision.modelo}… (puede tardar un minuto)`;
-      try { r = await extraerConVision(vision, lienzo); } catch (e) { estado.textContent = 'El modelo de visión falló (' + e.message + '). Probando OCR en el móvil…'; }
+    if (vision && !esLocal(vision.url) && !confirm(`Las imágenes anonimizadas se enviarán a ${vision.url} para leerlas. ¿Continuar?`)) return;
+    const todos = [];
+    let moneda = null, motor = '';
+    for (const [i, lienzo] of lienzos.entries()) {
+      const donde = lienzos.length > 1 ? ` (página ${i + 1} de ${lienzos.length})` : '';
+      let r = null;
+      if (vision) {
+        estado.textContent = `Leyendo la carta${donde} con ${vision.modelo}… (puede tardar un minuto)`;
+        try { r = await extraerConVision(vision, lienzo); } catch (e) { estado.textContent = 'El modelo de visión falló (' + e.message + '). Probando OCR en el móvil…'; }
+      }
+      if (!r || !r.items.length) {
+        estado.textContent = `Leyendo la carta${donde} en tu móvil (la primera vez descarga unos 10 MB)…`;
+        r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo la carta${donde} en tu móvil… ${Math.round(m.progress * 100)} %`; });
+      }
+      if (miToken !== cap.token) return;
+      moneda ||= r.moneda;
+      motor = motor || r.motor;
+      // Una misma línea puede salir en dos páginas (solapadas): no se repite.
+      for (const it of r.items) if (!todos.some((x) => x.nombre.toLowerCase() === it.nombre.toLowerCase() && x.precio === it.precio)) todos.push(it);
     }
-    if (!r || !r.items.length) {
-      estado.textContent = 'Leyendo la carta en tu móvil (la primera vez descarga unos 10 MB)…';
-      r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo la carta en tu móvil… ${Math.round(m.progress * 100)} %`; });
-    }
-    if (miToken !== cap.token) return;
-    if (!r.items.length) return (estado.textContent = 'No se pudo leer ningún producto con precio. Hazla más de cerca y recta, o escribe los datos a mano.');
-    cap.form.rellenar({ moneda: r.moneda, items: r.items });
-    estado.textContent = `${r.items.length} producto(s) leídos con ${r.motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
+    if (!todos.length) return (estado.textContent = 'No se pudo leer ningún producto con precio. Hazla más de cerca y recta, o escribe los datos a mano.');
+    cap.form.rellenar({ moneda: moneda || 'EUR', items: todos });
+    estado.textContent = `${todos.length} producto(s) leídos de ${lienzos.length} imagen(es) con ${motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
   } catch (e) {
     estado.textContent = 'No se pudo leer la carta: ' + e.message;
   } finally {
@@ -307,10 +361,9 @@ async function extraerDatos() {
 
 function reiniciarCaptura() {
   cap.token++; // invalida cualquier detección en curso
-  cap.base = null;
-  cap.regiones = [];
-  cap.primerPlano = false;
-  cap.detectando = false;
+  cap.paginas = [];
+  cap.idx = 0;
+  $('#paginas').hidden = true;
   $('#foto').value = '';
   $('#editor').hidden = true;
   $('#paso-tipo').hidden = true;
@@ -354,9 +407,10 @@ async function publicarEvidencia() {
   const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); };
   const m = cap.modulo;
   if (!m) return fallo('Elige qué has fotografiado.');
-  if (cap.detectando) return fallo('Espera: aún se está buscando caras en la foto.');
-  if (!cap.base) return fallo('Falta la foto.');
-  if (cap.primerPlano) return fallo('Hay una persona en primer plano: no se puede publicar esta foto.');
+  if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');
+  if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return fallo('Falta la foto.');
+  if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: quita las que sobren.`);
+  if (cap.paginas.some((p) => p.primerPlano)) return fallo('Hay una persona en primer plano en una de las imágenes: no se puede publicar. Quítala.');
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
   if (!$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();
@@ -368,9 +422,15 @@ async function publicarEvidencia() {
   $('#publicar').disabled = true;
   try {
     const { sk, pub } = clave();
-    const pii = resumenPii(cap.regiones);
-    const blob = await exportar(renderizar(cap.base, cap.regiones));
-    const hash = sha256Hex(new Uint8Array(await blob.arrayBuffer()));
+    const piis = cap.paginas.map((p) => resumenPii(p.regiones));
+    const pii = { caras: piis.reduce((s, x) => s + x.caras, 0), matriculas: piis.reduce((s, x) => s + x.matriculas, 0), texto_personal: piis.some((x) => x.texto_personal) };
+    const blobs = [];
+    for (const p of cap.paginas) {
+      const b = await exportar(renderizar(p.base, p.regiones));
+      blobs.push({ blob: b, hash: sha256Hex(new Uint8Array(await b.arrayBuffer())) });
+    }
+    if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
+    const refImagen = (b) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, ...(cfg.blossom.length ? { mirrors: cfg.blossom.map((u) => u.replace(/\/$/, '')) } : {}) });
     const obs = new Date($('#fecha-obs').value || Date.now());
     const ahora = new Date();
     const datos = cap.form.obtener();
@@ -389,12 +449,12 @@ async function publicarEvidencia() {
       creado: ahora.toISOString(),
       fecha_observacion: obs.toISOString(),
       ubicacion: cap.ubicacion,
-      imagen: { hash_sha256: hash, mime: blob.type, bytes: blob.size, anonimizada: true, mirrors: cfg.blossom.map((u) => u.replace(/\/$/, '')) },
-      captura: { ediciones_declaradas: [...(cap.detector === 'auto' ? ['difuminado_automatico'] : []), ...(cap.regiones.some((r) => !r.auto) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
+      imagen: refImagen(blobs[0]),
+      captura: { ediciones_declaradas: [...(cap.paginas.every((p) => p.detector === 'auto') ? ['difuminado_automatico'] : []), ...(cap.paginas.some((p) => p.regiones.some((r) => !r.auto)) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
       privacidad: {
         riesgo: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii),
         pii_detectado: pii,
-        detector_version: cap.detector === 'auto' ? DETECTOR_VERSION : DETECTOR_MANUAL,
+        detector_version: cap.paginas.every((p) => p.detector === 'auto') ? DETECTOR_VERSION : DETECTOR_MANUAL,
         revision_humana: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii) === 'bajo' ? 'no_necesaria' : 'pendiente',
       },
       licencia: cfg.licencia,
@@ -403,18 +463,18 @@ async function publicarEvidencia() {
     };
     if (m.caducidad_dias) registro.valido_hasta = new Date(obs.getTime() + m.caducidad_dias * 86400000).toISOString();
     if (etiquetas.length) registro.etiquetas = etiquetas;
-    if (!registro.imagen.mirrors.length) delete registro.imagen.mirrors;
+    if (blobs.length > 1) registro.imagenes_adicionales = blobs.slice(1).map(refImagen);
     registro.firma = firmarRegistro(registro, sk);
 
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
-    out.append(el('p', {}, 'Subiendo imagen…'));
-    for (const s of cfg.blossom) await subirBlob(s, blob, sk);
+    out.append(el('p', {}, blobs.length > 1 ? `Subiendo ${blobs.length} imágenes…` : 'Subiendo imagen…'));
+    for (const s of cfg.blossom) for (const b of blobs) await subirBlob(s, b.blob, sk);
     const evento = crearEvento({
       kind: KIND.evidencia,
       content: JSON.stringify(registro),
-      tags: [['t', registro.tipo], ['x', hash], ['moondo', VERSION_NUCLEO]],
+      tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ['moondo', VERSION_NUCLEO]],
       skHex: sk,
     });
     const res = await publicar(cfg.relays, evento);
@@ -431,7 +491,7 @@ async function publicarEvidencia() {
     out.append(el('p', { class: 'error' }, e.message));
   } finally {
     cap.ocupado = false;
-    $('#publicar').disabled = cap.detectando;
+    $('#publicar').disabled = detectandoAlguna();
   }
 }
 
@@ -522,6 +582,10 @@ function reglasDeModulo(r, mod) {
   const e = [];
   if (r.tipo !== r.esquema_ref.split('/')[0]) e.push(`'tipo' (${r.tipo}) no coincide con 'esquema_ref' (${r.esquema_ref})`);
   const minimo = mod.perfil_privacidad?.precision_ubicacion_m ?? 100;
+  const imgs = [r.imagen, ...(r.imagenes_adicionales || [])];
+  const maxImg = mod.captura?.max_imagenes ?? 1;
+  if (imgs.length > maxImg) e.push(`${imgs.length} imágenes, pero el módulo admite ${maxImg}`);
+  if (new Set(imgs.map((i) => i.hash_sha256)).size !== imgs.length) e.push('imágenes con hash repetido');
   if (r.ubicacion.precision_m < minimo) e.push(`precision_m (${r.ubicacion.precision_m}) menor que la del módulo (${minimo}): ubicación demasiado exacta`);
   if (mod.caducidad_dias && r.valido_hasta && fecha(r.valido_hasta) > new Date(fecha(r.fecha_observacion).getTime() + mod.caducidad_dias * 86400000)) e.push('valido_hasta supera la caducidad del módulo');
   if (riesgoEfectivo(r.privacidad.riesgo, mod.perfil_privacidad?.riesgo_base ?? 'bajo', r.privacidad.pii_detectado) !== r.privacidad.riesgo) e.push('el riesgo declarado es menor que el efectivo');
@@ -535,18 +599,24 @@ async function pintarTarjeta(t, cfg) {
   const carta = el('article', { class: 'tarjeta' });
   if (!r) return carta.append(el('p', { class: 'error' }, t.errores.join(' '))), carta;
 
-  descargarBlob(t.servidores, r.imagen.hash_sha256).then((d) => {
-    vaciar(img);
+  const imagenes = [r.imagen, ...(r.imagenes_adicionales || [])];
+  const huecos = imagenes.map((_, i) => el('div', { class: 'imagen' }, imagenes.length > 1 ? `Cargando página ${i + 1}…` : 'Cargando imagen…'));
+  img.replaceChildren(...huecos);
+  img.className = 'galeria';
+  let correctas = 0, fallidas = 0;
+  imagenes.forEach((im, i) => descargarBlob(t.servidores, im.hash_sha256).then((d) => {
+    vaciar(huecos[i]);
     if (d && d.hashCoincide) {
       const u = URL.createObjectURL(d.blob);
       urls.add(u);
-      img.append(el('img', { src: u, alt: 'Imagen anonimizada de la evidencia', loading: 'lazy' }));
-      chips.append(el('span', { class: 'chip ok' }, 'imagen ✓'));
+      huecos[i].append(el('img', { src: u, alt: imagenes.length > 1 ? `Página ${i + 1} de ${imagenes.length}, anonimizada` : 'Imagen anonimizada de la evidencia', loading: 'lazy' }));
+      correctas++;
     } else {
-      img.append(d ? 'La imagen no coincide con su hash: descartada.' : 'Imagen no disponible en los servidores.');
-      chips.append(el('span', { class: 'chip mal' }, d ? 'imagen ✗' : 'imagen ?'));
+      huecos[i].append(d ? 'La imagen no coincide con su hash: descartada.' : 'Imagen no disponible en los servidores.');
+      fallidas++;
     }
-  });
+    if (correctas + fallidas === imagenes.length) chips.append(el('span', { class: 'chip ' + (fallidas ? 'mal' : 'ok') }, fallidas ? `imagen ✗ (${fallidas}/${imagenes.length})` : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`));
+  }));
 
   const datos = Object.entries(r.datos || {}).map(([k, v]) =>
     el('div', { class: 'dato' }, el('b', {}, (t.modulo?.esquema_datos?.properties?.[k]?.title || k.replace(/_/g, ' ')) + ': '),

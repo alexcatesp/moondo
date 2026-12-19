@@ -62,13 +62,15 @@
   "captura": {
     "pasos": [
       "Encuadra la carta completa",
-      "Evita que salgan personas en la foto"
+      "Evita que salgan personas en la foto",
+      "Si la carta tiene varias páginas, añádelas todas a la misma publicación"
     ],
     "campos_obligatorios": [
       "ubicacion",
       "fecha_observacion"
     ],
-    "formato_original": "imagen_normal"
+    "formato_original": "imagen_normal",
+    "max_imagenes": 10
   },
   "extraccion": {
     "metodo_por_defecto": "extraccion_ia",

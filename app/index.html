@@ -44,6 +44,12 @@
           <input id="foto" type="file" accept="image/*" capture="environment">
         </div>
         <p id="estado-foto" class="meta" role="status"></p>
+        <div id="paginas" class="paginas" hidden>
+          <div id="lista-paginas" role="group" aria-label="Páginas de la publicación"></div>
+          <button type="button" class="secundario" id="anadir-pagina" hidden>+ Añadir otra página</button>
+          <button type="button" class="secundario" id="quitar-pagina" hidden>Quitar esta página</button>
+          <input id="foto-extra" type="file" accept="image/*" capture="environment" hidden>
+        </div>
         <div id="editor" hidden>
           <div class="herramientas" role="group" aria-label="Tapar a mano">
             <button type="button" class="secundario" data-herr="cara" aria-pressed="false">Tapar cara</button>

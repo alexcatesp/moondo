@@ -82,6 +82,24 @@ class Integracion(unittest.TestCase):
             d = leer(p); d["emisores"][1] = dict(d["emisores"][0]); escribir(p, d)
         self.assertNotEqual(self.correr(m, False), 0)
 
+    def test_imagenes_de_mas_para_un_modulo_de_una_sola(self):
+        def m(r):
+            p = r / "examples/evidencia-desperfecto.json"
+            d = leer(p); d["imagenes_adicionales"] = [dict(d["imagen"], hash_sha256="a" * 64)]; escribir(p, d)
+        self.assertNotEqual(self.correr(m), 0)
+
+    def test_imagen_adicional_con_hash_repetido(self):
+        def m(r):
+            p = r / "examples/evidencia-carta.json"
+            d = leer(p); d["imagenes_adicionales"][0]["hash_sha256"] = d["imagen"]["hash_sha256"]; escribir(p, d)
+        self.assertNotEqual(self.correr(m), 0)
+
+    def test_mas_de_nueve_imagenes_adicionales(self):
+        def m(r):
+            p = r / "examples/evidencia-carta.json"
+            d = leer(p); d["imagenes_adicionales"] = [dict(d["imagen"], hash_sha256=f"{i:064x}") for i in range(1, 11)]; escribir(p, d)
+        self.assertNotEqual(self.correr(m), 0)
+
     def test_claves_duplicadas_en_json(self):
         def m(r):
             p = r / "examples/estado-resuelto.json"

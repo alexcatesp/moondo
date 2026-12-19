@@ -63,6 +63,13 @@
           ],
           "default": "imagen_normal",
           "description": "El original nunca sale del móvil: solo circula la imagen anonimizada."
+        },
+        "max_imagenes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 1,
+          "description": "Imágenes máximas por evidencia (la principal más las adicionales). Por defecto 1."
         }
       }
     },

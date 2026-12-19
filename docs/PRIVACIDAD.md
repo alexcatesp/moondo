@@ -14,7 +14,7 @@
 1. **Anonimización en origen** (móvil): caras, matrículas, texto personal. Difuminado fuerte o recuadro opaco; tapar ante la duda.
 2. **Rechazo directo:** primer plano de persona, menores, documentos, interiores privados.
 3. **Recomprobación en cada nodo** con los mismos detectores; guardar qué detectó y con qué versión.
-4. **Solo circula la imagen anonimizada.** El original no sale del móvil, sin excepciones.
+4. **Solo circula la imagen anonimizada.** El original no sale del móvil, sin excepciones. Esto vale para cada imagen de una evidencia con varias (`imagenes_adicionales`); `pii_detectado` suma las de todas y la detección y el visto bueno de privacidad son por imagen.
 5. **Revisión comunitaria** (`revision.schema.json`) solo sobre imágenes ya difuminadas; asimétrica (1 "no seguro" bloquea; 5 aprobaciones para publicar en riesgo medio). Revisores aleatorios, independientes, con imágenes trampa para medir calidad.
 6. **Contenido grave** (menores, desnudez, ilegal): nunca por la comunidad; rechazo o moderadores de confianza.
 7. **Denuncia** en cada evidencia (`denuncia.schema.json`: cualquiera puede denunciar, con clave desechable; sin datos de contacto en el registro público), plazo de respuesta corto y decisión motivada (campos `notas` y `denuncias_sha256` de la retirada).

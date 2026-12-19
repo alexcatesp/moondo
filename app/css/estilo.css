@@ -45,3 +45,9 @@ label.tipo:has(input:checked) { border-color: #0b3d6b; box-shadow: 0 0 0 2px #0b
 label.tipo input { margin-top: .25rem; }
 label.tipo small { display: block; color: #4a5a6a; }
 label.tipo em { color: #0b6b3d; font-style: normal; font-weight: 600; }
+
+/* Varias páginas en una publicación */
+.paginas { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+.paginas [aria-pressed="true"] { background: #0b3d6b; color: #fff; }
+#lista-paginas { display: flex; flex-wrap: wrap; gap: .4rem; }
+.galeria { display: grid; gap: .5rem; }

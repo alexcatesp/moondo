@@ -15,7 +15,7 @@ El lector exige además `registro.autor == evento.pubkey`.
 
 | Kind (provisional) | Registro | Etiquetas |
 |---|---|---|
-| 7771 | `evidencia` | `["t", tipo]`, `["x", sha256 de la imagen]`, `["moondo", "0.2"]` |
+| 7771 | `evidencia` | `["t", tipo]`, `["x", sha256]` (una por imagen), `["moondo", "0.2"]` |
 | 7772 | `verificacion` | `["e", id del evento de la evidencia]`, `["moondo", "0.2"]` |
 
 Pendientes: estado, retirada, denuncia, revisión, extracción, perfil y reconocimiento (en el MVP no viajan por la red).
