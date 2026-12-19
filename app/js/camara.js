@@ -1,12 +1,11 @@
 // Cámara en directo con análisis en el dispositivo (MediaPipe): caras y personas (se difuminan en directo; no bloquean),
 // vehículos (aviso) y una pista de tipo (clasificador ImageNet). Nada sale del móvil.
 import { mediapipe } from './imagen.js';
-import { evaluarEscena, pistaDeClases } from './escena.js';
+import { evaluarEscena, pistaDeClases, suavizarCaras } from './escena.js';
 
 const INTERVALO_MS = 90;     // ~11 análisis por segundo
 const CADA_OBJETOS = 3;      // el detector de objetos va cada 3 análisis
 const CADA_CLASES = 10;      // el clasificador, cada 10
-const LIMPIOS_PARA_LIBERAR = 4; // análisis seguidos sin nada antes de desbloquear (evita parpadeos)
 
 let modelos = null;
 async function cargarModelos() {
@@ -14,7 +13,7 @@ async function cargarModelos() {
     const { FaceDetector, ObjectDetector, ImageClassifier, base, fileset } = await mediapipe();
     const opts = (modelo) => ({ baseOptions: { modelAssetPath: base + modelo, delegate: 'CPU' }, runningMode: 'VIDEO' });
     const [caras, objetos, clases] = await Promise.all([
-      FaceDetector.createFromOptions(fileset, { ...opts('blaze_face_short_range.tflite'), minDetectionConfidence: 0.4 }),
+      FaceDetector.createFromOptions(fileset, { ...opts('blaze_face_short_range.tflite'), minDetectionConfidence: 0.3 }),
       ObjectDetector.createFromOptions(fileset, { ...opts('efficientdet_lite0.tflite'), maxResults: 8, scoreThreshold: 0.4 }),
       ImageClassifier.createFromOptions(fileset, { ...opts('efficientnet_lite0.tflite'), maxResults: 5 }),
     ]);
@@ -27,7 +26,7 @@ export const camaraDisponible = () => !!navigator.mediaDevices?.getUserMedia;
 
 /**
  * Abre la cámara trasera sobre `video`, analiza en bucle y llama a `alCambiar(estado)` en cada análisis con
- * {bloqueo, estado, mensaje, avisos, pista, caras, objetos, ancho, alto}. Devuelve {foto(), detener()}.
+ * {estado, mensaje, avisos, pista, caras, objetos, ancho, alto}. Devuelve {foto(), detener()}.
  */
 export async function abrirCamara(video, alCambiar) {
   const flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -38,7 +37,7 @@ export async function abrirCamara(video, alCambiar) {
 
   let vivo = true;
   let m = null;
-  let n = 0, limpios = 0, bloqueoActual = null;
+  let n = 0, pistasCaras = [];
   let objetos = [], pista = null, ultimaTs = 0;
 
   const bucle = async () => {
@@ -49,7 +48,7 @@ export async function abrirCamara(video, alCambiar) {
       const ts = Math.max(performance.now(), ultimaTs + 1);
       ultimaTs = ts;
       try {
-        const caras = m.caras.detectForVideo(video, ts).detections.map((d) => ({ x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height, score: d.categories[0]?.score ?? 0 }));
+        const nuevas = m.caras.detectForVideo(video, ts).detections.map((d) => ({ x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height, score: d.categories[0]?.score ?? 0 }));
         if (n % CADA_OBJETOS === 0) {
           objetos = m.objetos.detectForVideo(video, ts + 0.1).detections.map((d) => ({ categoria: d.categories[0]?.categoryName, score: d.categories[0]?.score ?? 0, x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height }));
         }
@@ -58,10 +57,10 @@ export async function abrirCamara(video, alCambiar) {
           pista = pistaDeClases(r.map((c) => ({ categoria: c.categoryName, score: c.score })));
         }
         n++;
+        pistasCaras = suavizarCaras(pistasCaras, nuevas, ts);
+        const caras = pistasCaras;
         const ev = evaluarEscena({ caras, objetos, ancho: video.videoWidth, alto: video.videoHeight });
-        // Histéresis: bloquea al instante, pero solo libera tras varios análisis limpios seguidos.
-        if (ev.bloqueo) { limpios = 0; bloqueoActual = ev; } else if (bloqueoActual && ++limpios < LIMPIOS_PARA_LIBERAR) Object.assign(ev, { bloqueo: bloqueoActual.bloqueo, estado: 'alerta', mensaje: bloqueoActual.mensaje }); else bloqueoActual = null;
-        alCambiar({ ...ev, pista, caras: caras.filter((c) => c.score >= 0.5), objetos, ancho: video.videoWidth, alto: video.videoHeight });
+        alCambiar({ ...ev, pista, caras, objetos, ancho: video.videoWidth, alto: video.videoHeight });
       } catch (e) {
         alCambiar({ error: e.message });
         return;

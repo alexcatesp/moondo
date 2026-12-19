@@ -217,7 +217,7 @@ const mini = document.createElement('canvas');
 function difuminar(g, video, caras) {
   const mg = mini.getContext('2d');
   for (const f of caras) {
-    const m = 0.25, x = Math.max(0, f.x - f.w * m), y = Math.max(0, f.y - f.h * m);
+    const m = 0.4, x = Math.max(0, f.x - f.w * m), y = Math.max(0, f.y - f.h * m);
     const w = Math.min(g.canvas.width - x, f.w * (1 + 2 * m)), h = Math.min(g.canvas.height - y, f.h * (1 + 2 * m));
     if (w < 2 || h < 2) continue;
     mini.width = 8; mini.height = Math.max(2, Math.round((8 * h) / w));
