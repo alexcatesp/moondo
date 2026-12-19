@@ -81,7 +81,7 @@ function ir(pestana) {
 
 // ------------------------------------------------------------ CAPTURAR
 // Una publicación puede tener varias páginas (si el módulo lo admite): cada una con su base, sus zonas tapadas y su detección.
-const cap = { modulo: null, paginas: [], idx: 0, tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, token: 0 };
+const cap = { paso: 'foto', mensajeTipo: '', modulo: null, paginas: [], idx: 0, tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, token: 0 };
 const pag = () => cap.paginas[cap.idx];
 const detectandoAlguna = () => cap.paginas.some((p) => p.detectando);
 const maxImagenes = () => cap.modulo?.captura?.max_imagenes ?? 1;
@@ -91,6 +91,72 @@ let mascotaGrande = null;
 function decir(texto, estado) {
   if (texto != null) $('#burbuja').textContent = texto;
   if (estado && mascotaGrande) ponerEstado(mascotaGrande, estado);
+}
+
+// ---- pasos: una pantalla por paso, sin desplazamiento
+const PASOS = ['foto', 'revisar', 'tipo', 'donde', 'datos', 'publicar'];
+const MENSAJE_PASO = {
+  tipo: '¿Qué has fotografiado? Elige una opción o descríbelo tú.',
+  donde: '¿Dónde estás? Usa tu ubicación o escribe las coordenadas.',
+  datos: 'Cuéntame los detalles.',
+  publicar: 'Último vistazo. Si todo está bien, publica.',
+};
+function irPaso(nombre) {
+  cap.paso = nombre;
+  for (const p of PASOS) $('#p-' + p).hidden = p !== nombre;
+  const i = PASOS.indexOf(nombre);
+  $('#puntos').replaceChildren(...PASOS.map((_, k) => el('i', { class: k === i ? 'on' : k < i ? 'hecho' : '' })));
+  actualizarBarra();
+  if (nombre === 'revisar') requestAnimationFrame(() => { ajustarLienzo(); pintar(); });
+  if (nombre === 'tipo' && cap.mensajeTipo) decir(cap.mensajeTipo, 'contento');
+  else if (nombre === 'datos' && cap.modulo?.id === 'carta.restaurante') decir('Puedo leer la carta de la foto: pulsa «Rellenar desde la foto». Luego revísala.', 'feliz');
+  else if (MENSAJE_PASO[nombre]) decir(MENSAJE_PASO[nombre], 'feliz');
+}
+
+function actualizarBarra() {
+  const n = cap.paso;
+  $('#atras').hidden = n === 'foto';
+  $('#siguiente').hidden = n === 'publicar' || (n === 'foto' && (!cap.paginas.length || !!camara));
+  $('#publicar').hidden = n !== 'publicar';
+}
+
+async function avanzar() {
+  const fallo = (t) => decir(t, 'alerta');
+  switch (cap.paso) {
+    case 'foto': if (!cap.paginas.length) return fallo('Primero haz o elige una foto.'); break;
+    case 'revisar':
+      if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras en tu foto…', 'pensando');
+      if (cap.paginas.some((p) => p.primerPlano)) return fallo('Hay una persona en primer plano: quita esa página o haz otra foto sin gente.');
+      break;
+    case 'tipo':
+      if (!cap.modulo) return fallo('Elige qué has fotografiado.');
+      if (cap.modulo.id === 'otro' && !$('#otro-etiqueta').value.trim()) return fallo('Dime en pocas palabras qué es.');
+      if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: vuelve atrás y quita las que sobren.`);
+      break;
+    case 'donde':
+      ubicacionManual();
+      if (!cap.ubicacion) return fallo('Necesito la ubicación: usa el GPS o escribe latitud y longitud.');
+      break;
+    case 'datos': {
+      const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
+      if (err.length) return fallo('Faltan datos: ' + err[0]);
+      break;
+    }
+  }
+  irPaso(PASOS[PASOS.indexOf(cap.paso) + 1]);
+}
+
+function retroceder() {
+  const i = PASOS.indexOf(cap.paso);
+  if (i > 0) irPaso(PASOS[i - 1]);
+}
+
+function ajustarLienzo() {
+  const c = $('#lienzo'), w = $('#editor');
+  if (!c.width || !w.clientWidth || !w.clientHeight) return;
+  const k = Math.min(w.clientWidth / c.width, w.clientHeight / c.height);
+  c.style.width = Math.floor(c.width * k) + 'px';
+  c.style.height = Math.floor(c.height * k) + 'px';
 }
 
 // ---- cámara en directo (análisis en el dispositivo)
@@ -103,6 +169,7 @@ function cerrarCamara() {
   $('#camara').classList.remove('bloqueada');
   $('#pista').hidden = true;
   $('#inicio-captura').hidden = false;
+  actualizarBarra();
 }
 
 async function abrirCamara(extra) {
@@ -114,8 +181,10 @@ async function abrirCamara(extra) {
   $('#inicio-captura').hidden = true;
   $('#disparar').disabled = true;
   decir('Preparando mis ojos… un momento.', 'pensando');
+  irPaso('foto');
   try {
     camara = await abrirCam($('#video'), alAnalizar);
+    actualizarBarra();
   } catch (e) {
     cerrarCamara();
     decir(`No pude abrir la cámara (${e.message}). Puedes elegir una foto de la galería.`, 'alerta');
@@ -181,6 +250,10 @@ async function iniciarCaptura() {
     for (const o of document.querySelectorAll('[data-herr]')) o.setAttribute('aria-pressed', String(o === b));
   });
   $('#publicar').addEventListener('click', publicarEvidencia);
+  $('#siguiente').addEventListener('click', avanzar);
+  $('#atras').addEventListener('click', retroceder);
+  new ResizeObserver(ajustarLienzo).observe($('#editor'));
+  irPaso('foto');
   $('#btn-extraer').addEventListener('click', extraerDatos);
   $('#fecha-obs').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   prepararLienzo();
@@ -229,15 +302,12 @@ async function elegirTipo(o) {
 
 async function elegirModulo() {
   const m = cap.modulo;
-  $('#pasos').replaceChildren(...(m.captura?.pasos || []).map((p) => el('li', {}, p)));
   cap.form = formularioDatos(m.esquema_datos);
   $('#extraer').hidden = m.id !== 'carta.restaurante'; // por ahora solo las cartas tienen extractor
   $('#estado-extraer').textContent = '';
   $('#datos').replaceChildren(cap.form.nodo);
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
   $('#precision').textContent = `Se publicará tu posición redondeada a ${prec} m.`;
-  $('#paso-datos').hidden = false;
-  decir('¡Perfecto! Ahora cuéntame dónde está y los detalles.', 'contento');
   pintarPaginas();
   if (cap.ubicacion) ubicacionManual();
 }
@@ -258,8 +328,7 @@ async function procesarArchivo(archivo, extra, pista) {
     cap.paginas = [];
     cap.modulo = null;
     cap.form = null;
-    $('#paso-datos').hidden = true;
-    $('#paso-tipo').hidden = true;
+    cap.mensajeTipo = '';
     $('#otro-campo').hidden = true;
     pintarTipos([]);
   }
@@ -268,18 +337,14 @@ async function procesarArchivo(archivo, extra, pista) {
   cap.idx = cap.paginas.length - 1;
   const viva = () => cap.paginas.includes(p); // si se quitó o se reinició, se abandona
   pintarPaginas();
-  $('#publicar').disabled = true;
   $('#estado-foto').textContent = `Preparando la ${nombre}…`;
   decir('Mirando la foto con calma…', 'pensando');
   try {
     const base = await cargarImagen(archivo);
     if (!viva()) return;
     p.base = base;
-    $('#editor').hidden = false;
-    if (!extra) {
-      $('#paso-tipo').hidden = false;
-      $('#estado-tipo').textContent = 'Elige qué has fotografiado (si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras).';
-    }
+    irPaso('revisar');
+    if (!extra) $('#estado-tipo').textContent = 'Si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras.';
     pintar();
     $('#estado-foto').textContent = `Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.`;
     try {
@@ -314,7 +379,6 @@ async function procesarArchivo(archivo, extra, pista) {
   } finally {
     p.detectando = false;
     pintarPaginas();
-    $('#publicar').disabled = cap.ocupado || detectandoAlguna();
   }
 }
 
@@ -338,7 +402,6 @@ function quitarPagina() {
   cap.idx = Math.min(cap.idx, cap.paginas.length - 1);
   pintarPaginas();
   pintar();
-  $('#publicar').disabled = cap.ocupado || detectandoAlguna();
 }
 
 function pintar() {
@@ -387,13 +450,14 @@ async function sugerirTipo(miToken) {
     if (!vision) { estado.textContent = 'Elige qué has fotografiado.'; return; }
     if (!esLocal(vision.url)) { estado.textContent = 'Elige qué has fotografiado.'; return; } // no se envía a servidores no locales sin pedirlo
     estado.textContent = `Analizando la foto con ${vision.modelo} para proponerte opciones… ya puedes elegir tú.`;
-    decir('Pensando qué puede ser esto… ya puedes elegir tú mientras tanto.', 'pensando');
+    if (cap.paso === 'tipo') decir('Pensando qué puede ser esto… ya puedes elegir tú mientras tanto.', 'pensando');
     const r = await clasificarConVision(vision, renderizar(cap.paginas[0].base, cap.paginas[0].regiones), cap.catalogo);
     if (miToken !== cap.token) return;
     const elegido = document.querySelector('#tipos input:checked');
     if (elegido) { estado.textContent = ''; return; } // la persona ya eligió: no se le cambia la lista
     pintarTipos(r.sugerencias, r.descripcion);
-    decir(r.sugerencias.length ? 'Creo que puede ser una de estas. ¿Cuál es?' : 'No lo tengo claro. Elige qué has fotografiado.', 'contento');
+    cap.mensajeTipo = r.sugerencias.length ? 'Creo que puede ser una de estas. ¿Cuál es?' : 'No lo tengo claro. Elige qué has fotografiado.';
+    if (cap.paso === 'tipo') decir(cap.mensajeTipo, 'contento');
     estado.textContent = r.sugerencias.length
       ? `${r.descripcion ? r.descripcion + ' ' : ''}Opciones propuestas arriba; elige una o describe otra cosa.`
       : 'No hay una propuesta clara. Elige qué has fotografiado.';
@@ -455,15 +519,14 @@ function reiniciarCaptura() {
   cap.idx = 0;
   $('#paginas').hidden = true;
   $('#foto').value = '';
-  $('#editor').hidden = true;
-  $('#paso-tipo').hidden = true;
-  $('#paso-datos').hidden = true;
+  cap.mensajeTipo = '';
   cap.modulo = null;
   cap.form = null;
   $('#confirmo').checked = false;
   $('#estado-foto').textContent = 'Publicada. Para otra evidencia, elige una foto nueva.';
   const c = $('#lienzo');
   c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  irPaso('foto');
 }
 
 function usarGps() {
@@ -575,27 +638,31 @@ async function publicarEvidencia() {
       el('ul', {}, res.map((r) => el('li', {}, `${r.relay}: ${r.ok ? 'correcto' : 'falló — ' + r.mensaje}`))),
       el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)),
     );
-    if (ok.length) { reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); $('#inicio-captura').hidden = false; }
+    if (ok.length) { reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); aviso(`Publicada en ${ok.length} de ${res.length} relay(s).`); }
     else decir('No he podido publicarla en ningún relay.', 'alerta');
   } catch (e) {
     vaciar(out);
     out.append(el('p', { class: 'error' }, e.message));
   } finally {
     cap.ocupado = false;
-    $('#publicar').disabled = detectandoAlguna();
+    $('#publicar').disabled = false;
   }
 }
 
 // ------------------------------------------------------------ EXPLORAR
 const urls = new Set();
+const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (no se vuelve a pedir al cambiar de tarjeta)
 let cargaActual = 0;
+const vis = { lista: [], i: 0, cfg: null };
+
 async function cargarExplorar() {
-  const lista = $('#lista');
   const estado = $('#estado-lista');
   const cfg = ajustes();
-  estado.textContent = 'Consultando relays…';
+  estado.textContent = 'Consultando…';
+  const idActual = vis.lista[vis.i]?.id;
   for (const u of urls) URL.revokeObjectURL(u);
   urls.clear();
+  imgCache.clear();
   const miCarga = ++cargaActual;
   const ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
   // Las verificaciones se piden solo de las evidencias mostradas (etiqueta #e), para que el spam no las expulse.
@@ -603,8 +670,6 @@ async function cargarExplorar() {
     ? await consultar(cfg.relays, { kinds: [KIND.verificacion], '#e': ev.eventos.map((e) => e.id), limit: 2000 })
     : { eventos: [] };
   if (miCarga !== cargaActual) return; // llegó una consulta más reciente
-  vaciar(lista);
-  const errores = ev.errores;
   const tarjetas = [];
   const vistos = new Set(); // un mismo registro republicado no se muestra dos veces
   for (const e of ev.eventos.sort((a, b) => a.created_at - b.created_at)) {
@@ -617,14 +682,56 @@ async function cargarExplorar() {
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
   const visibles = tarjetas.filter((t) => esValida(t) && (!filtro || t.registro.tipo === filtro));
   const descartadas = tarjetas.filter((t) => !esValida(t));
+  vis.lista = [...visibles];
+  if (descartadas.length) vis.lista.push({ descartadas });
+  vis.cfg = cfg;
+  vis.sinRespuesta = ev.errores.map((x) => x.relay);
+  const k = vis.lista.findIndex((t) => t.id && t.id === idActual);
+  vis.i = k >= 0 ? k : 0;
   $('#vacio').hidden = visibles.length > 0;
-  estado.textContent = `${visibles.length} evidencia(s) válida(s)` + (errores.length ? ` — sin respuesta: ${errores.map((x) => x.relay).join(', ')}` : '');
-  for (const t of visibles) lista.append(await pintarTarjeta(t, cfg));
-  if (descartadas.length) {
-    lista.append(el('details', { class: 'tarjeta' },
-      el('summary', {}, `Descartadas (${descartadas.length}): firma o esquema inválidos`),
-      el('ul', {}, descartadas.map((t) => el('li', {}, `${t.evento.id.slice(0, 12)}… de ${t.evento.pubkey.slice(0, 12)}…: ${t.errores.slice(0, 2).join('; ') || 'firma del registro inválida'}`)))));
+  mostrarTarjeta();
+}
+
+function mostrarTarjeta() {
+  const cont = $('#lista');
+  vaciar(cont);
+  const n = vis.lista.length;
+  vis.i = Math.min(Math.max(0, vis.i), Math.max(0, n - 1));
+  $('#ant').disabled = vis.i <= 0;
+  $('#sig').disabled = vis.i >= n - 1;
+  const nota = vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
+  $('#estado-lista').textContent = n ? `${vis.i + 1} de ${n}${nota}` : `Sin evidencias${nota}`;
+  if (!n) return;
+  const t = vis.lista[vis.i];
+  cont.append(t.descartadas ? tarjetaDescartadas(t.descartadas) : pintarTarjeta(t, vis.cfg));
+}
+
+const moverTarjeta = (d) => { vis.i += d; mostrarTarjeta(); };
+
+function tarjetaDescartadas(lista) {
+  return el('article', { class: 'tarjeta descartadas' },
+    el('h3', {}, `Descartadas (${lista.length})`),
+    el('p', { class: 'meta' }, 'Firma o esquema inválidos: no se muestran como evidencias.'),
+    el('ul', {}, lista.slice(0, 6).map((t) => el('li', {}, `${t.evento.id.slice(0, 10)}… de ${t.evento.pubkey.slice(0, 10)}…: ${t.errores.slice(0, 1).join('; ') || 'firma del registro inválida'}`))));
+}
+
+/** Lista corta con ‹ › para no desplazarse: muestra `n` elementos por página. */
+function paginador(items, n, pintarItem) {
+  let pg = 0;
+  const cuerpo = el('div', { class: 'pg-cuerpo' });
+  const info = el('span', { class: 'meta' });
+  const ant = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Anterior', onclick: () => { pg--; pintar(); } }, '‹');
+  const sig = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Siguiente', onclick: () => { pg++; pintar(); } }, '›');
+  const total = Math.max(1, Math.ceil(items.length / n));
+  function pintar() {
+    vaciar(cuerpo);
+    items.slice(pg * n, pg * n + n).forEach((x) => cuerpo.append(pintarItem(x)));
+    info.textContent = `${pg + 1}/${total}`;
+    ant.disabled = pg === 0;
+    sig.disabled = pg >= total - 1;
   }
+  pintar();
+  return el('div', { class: 'pg' }, cuerpo, total > 1 ? el('div', { class: 'pager' }, ant, info, sig) : null);
 }
 
 async function analizar(evento, eventosVerif, cfg) {
@@ -684,54 +791,91 @@ function reglasDeModulo(r, mod) {
   return e;
 }
 
-async function pintarTarjeta(t, cfg) {
+function pintarTarjeta(t, cfg) {
   const r = t.registro;
-  const img = el('div', { class: 'imagen' }, 'Cargando imagen…');
-  const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)));
   const carta = el('article', { class: 'tarjeta' });
   if (!r) return carta.append(el('p', { class: 'error' }, t.errores.join(' '))), carta;
 
+  // --- cara «Foto»: una imagen a la vez (con ‹ › si hay varias páginas)
   const imagenes = [r.imagen, ...(r.imagenes_adicionales || [])];
-  const huecos = imagenes.map((_, i) => el('div', { class: 'imagen' }, imagenes.length > 1 ? `Cargando página ${i + 1}…` : 'Cargando imagen…'));
-  img.replaceChildren(...huecos);
-  img.className = 'galeria';
-  let correctas = 0, fallidas = 0;
-  imagenes.forEach((im, i) => descargarBlob(t.servidores, im.hash_sha256).then((d) => {
-    vaciar(huecos[i]);
-    if (d && d.hashCoincide) {
-      const u = URL.createObjectURL(d.blob);
-      urls.add(u);
-      huecos[i].append(el('img', { src: u, alt: imagenes.length > 1 ? `Página ${i + 1} de ${imagenes.length}, anonimizada` : 'Imagen anonimizada de la evidencia', loading: 'lazy' }));
-      correctas++;
-    } else {
-      huecos[i].append(d ? 'La imagen no coincide con su hash: descartada.' : 'Imagen no disponible en los servidores.');
-      fallidas++;
-    }
-    if (correctas + fallidas === imagenes.length) chips.append(el('span', { class: 'chip ' + (fallidas ? 'mal' : 'ok') }, fallidas ? `imagen ✗ (${fallidas}/${imagenes.length})` : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`));
-  }));
+  let k = 0;
+  const marco = el('div', { class: 'marco' });
+  const posImg = el('span', { class: 'meta' });
+  const chipImg = el('span', { class: 'chip' }, 'imagen …');
+  chipImg.hidden = true;
+  const estadoImg = new Map(); // i -> true | false (descarga y hash)
+  const resumenImg = () => {
+    if (estadoImg.size < imagenes.length) return;
+    const mal = [...estadoImg.values()].filter((v) => !v).length;
+    chipImg.hidden = false;
+    chipImg.className = 'chip ' + (mal ? 'mal' : 'ok');
+    chipImg.textContent = mal ? `imagen ✗ (${mal}/${imagenes.length})` : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`;
+  };
+  const pedir = (i) => {
+    const im = imagenes[i];
+    if (imgCache.has(im.hash_sha256) || estadoImg.has(i)) return;
+    descargarBlob(t.servidores, im.hash_sha256).then((d) => {
+      if (d && d.hashCoincide) { const u = URL.createObjectURL(d.blob); urls.add(u); imgCache.set(im.hash_sha256, u); estadoImg.set(i, true); }
+      else { imgCache.set(im.hash_sha256, d ? 'hash' : 'falta'); estadoImg.set(i, false); }
+      resumenImg(); if (k === i) verImagen();
+    });
+  };
+  function verImagen() {
+    vaciar(marco);
+    const im = imagenes[k], v = imgCache.get(im.hash_sha256);
+    if (!v) marco.append(el('span', { class: 'meta' }, 'Cargando imagen…'));
+    else if (v === 'hash') marco.append(el('span', { class: 'error' }, 'La imagen no coincide con su hash: descartada.'));
+    else if (v === 'falta') marco.append(el('span', { class: 'error' }, 'Imagen no disponible en los servidores.'));
+    else marco.append(el('img', { src: v, alt: imagenes.length > 1 ? `Página ${k + 1} de ${imagenes.length}, anonimizada` : 'Imagen anonimizada de la evidencia' }));
+    posImg.textContent = imagenes.length > 1 ? `Página ${k + 1} de ${imagenes.length}` : '';
+    pedir(k);
+    if (k + 1 < imagenes.length) pedir(k + 1);
+    prevImg.hidden = nextImg.hidden = imagenes.length < 2;
+    prevImg.disabled = k === 0;
+    nextImg.disabled = k === imagenes.length - 1;
+  }
+  const prevImg = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Página anterior', onclick: () => { k--; verImagen(); } }, '‹');
+  const nextImg = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Página siguiente', onclick: () => { k++; verImagen(); } }, '›');
+  const caraFoto = el('div', { class: 'cara cara-foto' }, marco, el('div', { class: 'pager' }, prevImg, posImg, nextImg));
 
-  const datos = Object.entries(r.datos || {}).map(([k, v]) =>
-    el('div', { class: 'dato' }, el('b', {}, (t.modulo?.esquema_datos?.properties?.[k]?.title || k.replace(/_/g, ' ')) + ': '),
-      Array.isArray(v) ? el('ul', {}, v.map((o) => el('li', {}, typeof o === 'object' ? Object.values(o).map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(' · ') : String(o)))) : (typeof v === 'object' ? JSON.stringify(v) : String(v))));
-  const yo = clave().pub;
-  const acciones = r.autor === yo
-    ? el('small', {}, 'Es tuya.')
-    : el('div', { class: 'acciones' },
-      el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Lo confirmo'),
-      el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'No es así'));
-  carta.append(...[
-    img,
-    el('h3', {}, t.modulo?.titulo || r.tipo),
-    chips,
-    ...datos,
+  // --- cara «Datos»: paginada
+  const entradas = Object.entries(r.datos || {});
+  const texto = (v) => (typeof v === 'object' && v !== null ? Object.values(v).map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(' · ') : String(v));
+  const filasDatos = [];
+  for (const [nombre, v] of entradas) {
+    const titulo = t.modulo?.esquema_datos?.properties?.[nombre]?.title || nombre.replace(/_/g, ' ');
+    if (Array.isArray(v)) { filasDatos.push({ titulo, valor: '' }); v.forEach((o) => filasDatos.push({ valor: texto(o), sub: true })); }
+    else filasDatos.push({ titulo, valor: texto(v) });
+  }
+  const caraDatos = el('div', { class: 'cara cara-datos' }, paginador(filasDatos, 6, (f) => el('div', { class: 'dato' + (f.sub ? ' sub' : '') }, f.titulo ? el('b', {}, f.titulo + (f.valor ? ': ' : '')) : null, f.valor)),
     el('p', { class: 'meta' }, `${new Date(r.fecha_observacion).toLocaleString('es-ES')} · `,
       el('a', { href: `https://www.openstreetmap.org/?mlat=${r.ubicacion.lat}&mlon=${r.ubicacion.lon}#map=18/${r.ubicacion.lat}/${r.ubicacion.lon}`, target: '_blank', rel: 'noopener noreferrer' }, `${r.ubicacion.lat}, ${r.ubicacion.lon}`),
       ` (±${r.ubicacion.precision_m} m)`),
     el('p', { class: 'meta mono' }, 'autor ' + r.autor.slice(0, 12) + '… · ' + r.licencia),
-    el('p', { class: 'verifs' }, `${t.confirman} confirman · ${t.contradicen} contradicen`),
-    t.errores.length ? el('details', {}, el('summary', {}, 'Problemas de validación'), el('ul', {}, t.errores.map((x) => el('li', {}, x)))) : null,
-    acciones,
-  ].filter(Boolean));
+    t.errores.length ? el('p', { class: 'error' }, 'Problemas: ' + t.errores.slice(0, 2).join('; ')) : null);
+  caraDatos.hidden = true;
+
+  const bFoto = el('button', { type: 'button', 'aria-pressed': 'true' }, 'Foto');
+  const bDatos = el('button', { type: 'button', 'aria-pressed': 'false' }, 'Datos');
+  const cambiar = (datos) => {
+    caraFoto.hidden = datos; caraDatos.hidden = !datos;
+    bFoto.setAttribute('aria-pressed', String(!datos)); bDatos.setAttribute('aria-pressed', String(datos));
+  };
+  bFoto.addEventListener('click', () => cambiar(false));
+  bDatos.addEventListener('click', () => cambiar(true));
+
+  const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)), chipImg);
+  const yo = clave().pub;
+  const acciones = r.autor === yo
+    ? el('small', { class: 'meta' }, 'Es tuya.')
+    : el('div', { class: 'acciones' },
+      el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Lo confirmo'),
+      el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'No es así'));
+  carta.append(
+    el('div', { class: 'cabecera-tarjeta' }, el('h3', {}, t.modulo?.titulo || r.tipo), el('div', { class: 'segmentos mini' }, bFoto, bDatos)),
+    caraFoto, caraDatos, chips,
+    el('div', { class: 'pie-tarjeta' }, el('span', { class: 'verifs' }, `${t.confirman} ✓ · ${t.contradicen} ✗`), acciones));
+  verImagen();
   return carta;
 }
 
@@ -794,7 +938,20 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(crearMascota(38));
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', cargarExplorar);
+  $('#filtro').addEventListener('change', () => { vis.i = 0; cargarExplorar(); });
+  $('#ant').addEventListener('click', () => moverTarjeta(-1));
+  $('#sig').addEventListener('click', () => moverTarjeta(1));
+  document.addEventListener('keydown', (e) => {
+    if ($('#explorar').hidden || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowLeft') moverTarjeta(-1); else if (e.key === 'ArrowRight') moverTarjeta(1);
+  });
+  let x0 = null;
+  $('#lista').addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+  $('#lista').addEventListener('pointerup', (e) => { if (x0 !== null && Math.abs(e.clientX - x0) > 60 && !e.target.closest('button, a')) moverTarjeta(e.clientX < x0 ? 1 : -1); x0 = null; });
+  for (const b of document.querySelectorAll('[data-aj]')) b.addEventListener('click', () => {
+    for (const o of document.querySelectorAll('[data-aj]')) { o.setAttribute('aria-pressed', String(o === b)); $('#aj-' + o.dataset.aj).hidden = o !== b; }
+    $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
+  });
   $('#refrescar').addEventListener('click', cargarExplorar);
   const filtro = $('#filtro');
   for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));

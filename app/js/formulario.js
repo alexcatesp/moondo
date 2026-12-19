@@ -50,13 +50,28 @@ export function formularioDatos(esquema) {
   const hayFilasRellenas = {};
   for (const [nombre, sub] of Object.entries(esquema.properties || {})) {
     if (sub.type === 'array' && sub.items?.type === 'object') {
+      // Lista de filas paginada (sin scroll): se ven pocas a la vez y se pasa de página con ‹ ›.
       const filas = el('div', { class: 'filas' });
       const lecturas = [];
-      const anadir = (valores) => {
+      const nodos = [];
+      let pagina = 0;
+      const porPagina = () => (window.innerHeight < 700 ? 1 : 2);
+      const info = el('span', { class: 'meta' });
+      const ant = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Página anterior', onclick: () => { pagina--; pintarPagina(); } }, '‹');
+      const sig = el('button', { type: 'button', class: 'secundario redondo', 'aria-label': 'Página siguiente', onclick: () => { pagina++; pintarPagina(); } }, '›');
+      const pintarPagina = () => {
+        const total = Math.max(1, Math.ceil(nodos.length / porPagina()));
+        pagina = Math.min(Math.max(0, pagina), total - 1);
+        nodos.forEach((n, i) => { n.hidden = Math.floor(i / porPagina()) !== pagina; });
+        info.textContent = `${nodos.length} ${nodos.length === 1 ? 'elemento' : 'elementos'} · página ${pagina + 1} de ${total}`;
+        ant.disabled = pagina === 0;
+        sig.disabled = pagina >= total - 1;
+      };
+      const anadir = (valores, irAlFinal = true) => {
         const fila = el('div', { class: 'fila' });
         const campos = Object.entries(sub.items.properties).map(([n, s]) => ({ n, ...campo(n, s, (sub.items.required || []).includes(n)) }));
         campos.forEach((c) => { fila.append(c.nodo); if (valores?.[c.n] != null) c.entrada.value = String(valores[c.n]); });
-        const quitar = el('button', { type: 'button', class: 'secundario', onclick: () => { fila.remove(); lecturas.splice(lecturas.indexOf(obtener), 1); } }, 'Quitar');
+        const quitar = el('button', { type: 'button', class: 'secundario', onclick: () => { fila.remove(); nodos.splice(nodos.indexOf(fila), 1); lecturas.splice(lecturas.indexOf(obtener), 1); pintarPagina(); } }, 'Quitar');
         fila.append(quitar);
         const obtener = () => {
           const o = {};
@@ -64,13 +79,16 @@ export function formularioDatos(esquema) {
           return o;
         };
         lecturas.push(obtener);
+        nodos.push(fila);
         filas.append(fila);
+        if (irAlFinal) pagina = Math.floor((nodos.length - 1) / porPagina());
+        pintarPagina();
       };
       anadir();
       cont.append(el('fieldset', {}, el('legend', {}, (sub.title || etiqueta(nombre)) + (req.has(nombre) ? ' *' : '')), filas,
-        el('button', { type: 'button', class: 'secundario', onclick: () => anadir() }, '+ Añadir')));
+        el('div', { class: 'pager' }, ant, info, sig, el('button', { type: 'button', class: 'secundario', onclick: () => anadir() }, '+ Añadir'))));
       lectores.push([nombre, () => lecturas.map((f) => f()).filter((o) => Object.keys(o).length)]);
-      rellenadores[nombre] = (lista) => { filas.replaceChildren(); lecturas.length = 0; (lista.length ? lista : [undefined]).forEach((v) => anadir(v)); };
+      rellenadores[nombre] = (lista) => { filas.replaceChildren(); lecturas.length = 0; nodos.length = 0; pagina = 0; (lista.length ? lista : [undefined]).forEach((v) => anadir(v, false)); pintarPagina(); };
       hayFilasRellenas[nombre] = () => lecturas.some((f) => Object.keys(f()).length);
     } else {
       const c = campo(nombre, sub, req.has(nombre));

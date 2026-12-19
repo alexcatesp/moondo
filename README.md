@@ -62,3 +62,7 @@ Lee `CONTRIBUTING.md`. Lo más útil ahora: proponer módulos nuevos, revisar lo
 ## Licencias
 
 Ver `LICENCIAS.md`: Apache-2.0 para código, esquemas y módulos; CC BY 4.0 para la documentación. Cada evidencia declara su propia licencia.
+
+
+### Interfaz sin desplazamiento
+La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (foto, revisar, tipo, dónde y cuándo, datos, publicar) con botones «Atrás/Siguiente» fijos, y Explorar muestra una evidencia por pantalla (deslizar o usar ‹ ›, con caras «Foto» y «Datos»). Las listas largas se paginan.

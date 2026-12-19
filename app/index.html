@@ -24,124 +24,139 @@
   </nav>
   <div id="avisos" aria-live="polite"></div>
   <main>
-    <section id="explorar">
+    <section id="explorar" class="vista">
       <div class="barra">
-        <label for="filtro">Tipo</label>
-        <select id="filtro"><option value="">Todos</option></select>
-        <button type="button" id="refrescar" class="secundario">Actualizar</button>
+        <select id="filtro" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option></select>
+        <button type="button" id="refrescar" class="secundario redondo" aria-label="Actualizar">↻</button>
       </div>
-      <p id="estado-lista" class="meta"></p>
       <div id="vacio" class="vacio" hidden><div id="mascota-vacio"></div><p>Todavía no hay evidencias por aquí. ¡Haz la primera!</p></div>
-      <div id="lista"></div>
+      <div id="lista" class="visor" aria-live="polite"></div>
+      <div class="nav-tarjetas">
+        <button type="button" id="ant" class="secundario redondo" aria-label="Evidencia anterior">‹</button>
+        <span id="estado-lista" class="meta" role="status"></span>
+        <button type="button" id="sig" class="secundario redondo" aria-label="Evidencia siguiente">›</button>
+      </div>
     </section>
 
-    <section id="capturar" hidden>
+    <section id="capturar" class="vista" hidden>
       <div class="mascota-fila">
         <div id="mascota-grande"></div>
         <p id="burbuja" class="burbuja" role="status" aria-live="polite">¡Hola! Haz una foto de lo que quieres documentar y yo me ocupo del resto.</p>
       </div>
-      <div id="camara" class="camara" hidden>
-        <video id="video" playsinline muted></video>
-        <canvas id="overlay" aria-hidden="true"></canvas>
-        <span id="pista" class="pildora" hidden></span>
-        <div class="camara-ctrl">
-          <button type="button" class="secundario redondo" id="cerrar-camara" aria-label="Cerrar la cámara">✕</button>
-          <button type="button" class="disparador" id="disparar" aria-label="Hacer la foto" disabled></button>
-          <span></span>
-        </div>
-      </div>
-      <div id="inicio-captura" class="grandes">
-        <button type="button" id="abrir-camara">Abrir la cámara</button>
-        <label class="boton secundario" for="foto" tabindex="-1">Elegir una foto</label>
-      </div>
-      <ul class="pasos">
-        <li>Encuadra bien lo que quieres documentar</li>
-        <li>Evita que salgan personas en la foto</li>
-      </ul>
+      <div id="puntos" class="puntos" aria-hidden="true"></div>
 
-      <div id="paso-foto">
-        <input id="foto" class="oculto" type="file" accept="image/*" aria-label="Elegir una foto de la galería">
-        <p class="meta">La foto se anonimiza en tu móvil; el original no sale de él.</p>
-        <p id="estado-foto" class="meta" role="status"></p>
-        <div id="paginas" class="paginas" hidden>
-          <div id="lista-paginas" role="group" aria-label="Páginas de la publicación"></div>
-          <button type="button" class="secundario" id="anadir-pagina" hidden>+ Otra página con la cámara</button>
-          <label class="boton secundario" id="anadir-galeria" for="foto-extra" hidden>+ Otra página de la galería</label>
-          <button type="button" class="secundario" id="quitar-pagina" hidden>Quitar esta página</button>
-          <input id="foto-extra" class="oculto" type="file" accept="image/*" aria-label="Añadir una página desde la galería">
+      <div class="pasos-vista">
+        <div class="paso" id="p-foto">
+          <div id="camara" class="camara" hidden>
+            <video id="video" playsinline muted></video>
+            <canvas id="overlay" aria-hidden="true"></canvas>
+            <span id="pista" class="pildora" hidden></span>
+            <div class="camara-ctrl">
+              <button type="button" class="secundario redondo" id="cerrar-camara" aria-label="Cerrar la cámara">✕</button>
+              <button type="button" class="disparador" id="disparar" aria-label="Hacer la foto" disabled></button>
+              <span></span>
+            </div>
+          </div>
+          <div id="inicio-captura" class="grandes">
+            <button type="button" id="abrir-camara">Abrir la cámara</button>
+            <label class="boton secundario" for="foto" tabindex="-1">Elegir una foto</label>
+            <input id="foto" class="oculto" type="file" accept="image/*" aria-label="Elegir una foto de la galería">
+            <p class="meta">Encuadra bien lo que quieres documentar y evita que salgan personas. La foto se anonimiza en tu móvil; el original no sale de él.</p>
+          </div>
         </div>
-        <div id="editor" hidden>
+
+        <div class="paso" id="p-revisar" hidden>
+          <p id="estado-foto" class="meta" role="status"></p>
+          <div id="paginas" class="paginas" hidden>
+            <div id="lista-paginas" role="group" aria-label="Páginas de la publicación"></div>
+            <button type="button" class="secundario" id="anadir-pagina" hidden>+ Cámara</button>
+            <label class="boton secundario" id="anadir-galeria" for="foto-extra" hidden>+ Galería</label>
+            <button type="button" class="secundario" id="quitar-pagina" hidden>Quitar</button>
+            <input id="foto-extra" class="oculto" type="file" accept="image/*" aria-label="Añadir una página desde la galería">
+          </div>
           <div class="herramientas" role="group" aria-label="Tapar a mano">
-            <button type="button" class="secundario" data-herr="cara" aria-pressed="false">Tapar cara</button>
-            <button type="button" class="secundario" data-herr="matricula" aria-pressed="true">Tapar matrícula</button>
-            <button type="button" class="secundario" data-herr="texto" aria-pressed="false">Tapar texto/cartel</button>
+            <button type="button" class="secundario" data-herr="cara" aria-pressed="false">Cara</button>
+            <button type="button" class="secundario" data-herr="matricula" aria-pressed="true">Matrícula</button>
+            <button type="button" class="secundario" data-herr="texto" aria-pressed="false">Texto</button>
             <button type="button" class="secundario" id="deshacer">Deshacer</button>
           </div>
-          <p class="meta">Arrastra sobre la imagen para tapar una zona.</p>
-          <canvas id="lienzo" aria-label="Vista previa de la imagen ya anonimizada"></canvas>
+          <div id="editor" class="editor"><canvas id="lienzo" aria-label="Vista previa de la imagen ya anonimizada. Arrastra para tapar una zona."></canvas></div>
         </div>
 
-        <div id="paso-tipo" hidden>
-          <h3>¿Qué es?</h3>
+        <div class="paso" id="p-tipo" hidden>
           <p class="meta" id="estado-tipo" role="status"></p>
           <div id="tipos" role="radiogroup" aria-label="Tipo de evidencia"></div>
           <div class="campo" id="otro-campo" hidden>
-            <label for="otro-etiqueta">¿Qué es? En pocas palabras (p. ej. «árbol de Navidad»)</label>
-            <input id="otro-etiqueta" maxlength="60" autocomplete="off">
+            <label for="otro-etiqueta">¿Qué es? En pocas palabras</label>
+            <input id="otro-etiqueta" maxlength="60" autocomplete="off" placeholder="p. ej. árbol de Navidad">
           </div>
         </div>
 
-        <div id="paso-datos" hidden>
-        <ol id="pasos" class="pasos"></ol>
-        <h3>¿Dónde?</h3>
-        <button type="button" id="usar-gps">Usar mi ubicación</button>
-        <span id="estado-gps" class="meta"></span>
-        <div class="dos">
-          <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="text" autocomplete="off" placeholder="41,652345"></div>
-          <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="text" autocomplete="off" placeholder="-4,724567"></div>
+        <div class="paso" id="p-donde" hidden>
+          <div class="acciones"><button type="button" id="usar-gps">Usar mi ubicación</button><span id="estado-gps" class="meta"></span></div>
+          <div class="dos">
+            <div class="campo"><label for="lat">Latitud</label><input id="lat" inputmode="text" autocomplete="off" placeholder="41,652345"></div>
+            <div class="campo"><label for="lon">Longitud</label><input id="lon" inputmode="text" autocomplete="off" placeholder="-4,724567"></div>
+          </div>
+          <p class="meta" id="precision"></p>
+          <p class="meta" id="publicada"></p>
+          <div class="campo"><label for="fecha-obs">Cuándo lo viste</label><input id="fecha-obs" type="datetime-local"></div>
         </div>
-        <p class="meta" id="precision"></p>
-        <p class="meta" id="publicada"></p>
 
-        <h3>Los datos</h3>
-        <div id="extraer" hidden>
-          <button type="button" id="btn-extraer" class="secundario">Rellenar platos y precios desde la foto</button>
-          <p class="meta" id="estado-extraer" role="status"></p>
+        <div class="paso" id="p-datos" hidden>
+          <div id="extraer" hidden>
+            <button type="button" id="btn-extraer" class="secundario">Rellenar desde la foto</button>
+            <p class="meta" id="estado-extraer" role="status"></p>
+          </div>
+          <ol id="pasos" class="pasos"></ol>
+          <div id="datos"></div>
         </div>
-        <div class="campo"><label for="fecha-obs">Cuándo lo viste</label><input id="fecha-obs" type="datetime-local"></div>
-        <div id="datos"></div>
-        <div class="campo"><label for="etiquetas">Etiquetas (separadas por comas)</label><input id="etiquetas" maxlength="200"></div>
 
-        <div class="campo check">
-          <input id="confirmo" type="checkbox">
-          <label for="confirmo">He revisado la imagen: no aparecen menores, documentos ni interiores privados, y he tapado lo que identifica a alguien.</label>
+        <div class="paso" id="p-publicar" hidden>
+          <div class="campo"><label for="etiquetas">Etiquetas (opcional, separadas por comas)</label><input id="etiquetas" maxlength="200"></div>
+          <div class="campo check">
+            <input id="confirmo" type="checkbox">
+            <label for="confirmo">He revisado la imagen: no aparecen menores, documentos ni interiores privados, y he tapado lo que identifica a alguien.</label>
+          </div>
+          <div id="resultado" role="status"></div>
         </div>
-        <button type="button" id="publicar">Publicar</button>
-        <div id="resultado" role="status"></div>
-        </div>
+      </div>
+
+      <div class="barra-pasos">
+        <button type="button" class="secundario" id="atras">Atrás</button>
+        <button type="button" id="siguiente">Siguiente</button>
+        <button type="button" id="publicar" hidden>Publicar</button>
       </div>
     </section>
 
-    <section id="ajustes" hidden>
-      <h2>Ajustes</h2>
-      <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="3"></textarea></div>
-      <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="3"></textarea></div>
-      <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
-        <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
-      <div class="campo"><label for="vision-url">Servidor de visión Ollama (opcional; vacío = el de esta misma web si lo hay)</label><input id="vision-url" placeholder="http://localhost:11434"></div>
-      <div class="campo"><label for="vision-modelo">Modelo de visión (vacío = el primero que tenga visión)</label><input id="vision-modelo" placeholder="qwen3.5:9b-q8_0"></div>
-      <button type="button" id="guardar-ajustes">Guardar</button>
-      <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
-
-      <h3>Tu identidad</h3>
-      <p>Clave pública: <span id="pub" class="mono"></span></p>
-      <p class="meta">La clave secreta se guarda solo en este navegador. Si la pierdes, pierdes la autoría de lo que publicaste. En este MVP no está cifrada.</p>
-      <div class="acciones">
-        <button type="button" class="secundario" id="exportar-clave">Mostrar clave secreta</button>
-        <button type="button" class="secundario" id="importar-clave">Importar clave</button>
-        <button type="button" class="secundario" id="nueva-clave">Nueva identidad</button>
+    <section id="ajustes" class="vista" hidden>
+      <div class="segmentos" role="tablist" aria-label="Ajustes">
+        <button type="button" role="tab" data-aj="servidores" aria-pressed="true">Servidores</button>
+        <button type="button" role="tab" data-aj="vision" aria-pressed="false">Visión</button>
+        <button type="button" role="tab" data-aj="identidad" aria-pressed="false">Identidad</button>
       </div>
-      <div class="campo"><label for="clave-visible">Clave secreta (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
+      <div class="panel" id="aj-servidores">
+        <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="2"></textarea></div>
+        <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="2"></textarea></div>
+        <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
+          <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
+        <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
+      </div>
+      <div class="panel" id="aj-vision" hidden>
+        <div class="campo"><label for="vision-url">Servidor de visión Ollama (opcional; vacío = el de esta misma web si lo hay)</label><input id="vision-url" placeholder="http://localhost:11434"></div>
+        <div class="campo"><label for="vision-modelo">Modelo de visión (vacío = el primero con visión)</label><input id="vision-modelo" placeholder="qwen3.5:9b-q8_0"></div>
+      </div>
+      <div class="panel" id="aj-identidad" hidden>
+        <p>Clave pública: <span id="pub" class="mono"></span></p>
+        <p class="meta">La clave secreta se guarda solo en este navegador. Si la pierdes, pierdes la autoría. En este MVP no está cifrada.</p>
+        <div class="acciones">
+          <button type="button" class="secundario" id="exportar-clave">Mostrar clave</button>
+          <button type="button" class="secundario" id="importar-clave">Importar</button>
+          <button type="button" class="secundario" id="nueva-clave">Nueva identidad</button>
+        </div>
+        <div class="campo"><label for="clave-visible">Clave secreta (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="barra-pasos" id="barra-ajustes"><button type="button" id="guardar-ajustes">Guardar</button></div>
     </section>
   </main>
   <script type="module" src="js/app.js"></script>
