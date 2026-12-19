@@ -27,10 +27,13 @@
     <section id="explorar" class="vista">
       <div class="barra">
         <select id="filtro" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option></select>
+        <button type="button" id="mi-sitio" class="secundario redondo" aria-label="Ir a mi posición" hidden>📍</button>
+        <button type="button" id="ver-mapa" class="secundario redondo" aria-label="Ver en el mapa">🗺</button>
         <button type="button" id="refrescar" class="secundario redondo" aria-label="Actualizar">↻</button>
       </div>
       <div id="vacio" class="vacio" hidden><div id="mascota-vacio"></div><p>Todavía no hay evidencias por aquí. ¡Haz la primera!</p></div>
       <div id="lista" class="visor" aria-live="polite"></div>
+      <div id="mapa" class="mapa" hidden role="application" aria-label="Mapa de evidencias"></div>
       <div class="nav-tarjetas">
         <button type="button" id="ant" class="secundario redondo" aria-label="Evidencia anterior">‹</button>
         <span id="estado-lista" class="meta" role="status"></span>

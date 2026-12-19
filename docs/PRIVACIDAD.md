@@ -107,7 +107,11 @@ la trayectoria de una persona; por eso **cada evidencia y cada verificación se 
   **Límites:** si relé y destino colaboran, se unen (por eso se exigen operadores distintos, pero no es una prueba); no frena a quien
   vigile toda la red (correlación de tamaños y horas); la cola solo avanza con la app abierta; el retraso no oculta la hora que
   lleva el propio registro (`creado`, `fecha_observacion`). El «modo de pruebas» sigue enviando directo.
-- **Pendiente:** mapa y chat con IA en Explorar.
+- **Mapa de Explorar:** las teselas las sirve tu nodo (`/tiles/z/x/y.png`, con caché), de modo que la fuente (OpenStreetMap u otra)
+  no recibe nada del móvil. **Límite:** tu nodo sí ve tu IP y qué zona miras (las teselas y la consulta `#g` de evidencias por celda
+  de geohash revelan el área); no pasa por el relé cifrado. Las evidencias son públicas y llevan su posición exacta (por diseño);
+  la etiqueta `g` solo la indexa. Quien monte un nodo debe usar una fuente de teselas con licencia y atribución (`--teselas`).
+- **Pendiente:** chat con IA en Explorar.
 
 ## Operadores de nodos: que cuatro nodos no sean de la misma persona
 En una red abierta no se puede *impedir* que una persona monte varios nodos; se dificulta (`tools/operadores.py`, `app/js/red.js`):

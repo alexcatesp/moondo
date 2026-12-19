@@ -26,4 +26,5 @@ jobs:
       - run: python3 tools/test_operadores.py
       - run: python3 tools/test_custodio.py
       - run: python3 tools/test_oculto.py
+      - run: python3 tools/test_teselas.py
       - run: node --test --test-concurrency=1 "app/test/*.test.mjs"

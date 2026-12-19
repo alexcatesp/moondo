@@ -269,6 +269,52 @@ class Blossom(SimpleHTTPRequestHandler):
     do_HEAD = do_GET
 
 
+# ------------------------------------------------------------------ teselas del mapa (caché de la fuente)
+TESELAS = {
+    "plantilla": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",  # None = desactivadas. OSM pide uso moderado: en producción, tu propia fuente
+    "cache": {}, "max": 3000, "peticiones": [], "por_min": 120, "ua": "moondo-nodo/0 (red abierta de evidencias; https://github.com/alexcatesp/moondo)",
+}
+_BLOQUEO_TESELAS = threading.Lock()
+
+
+def tesela(z, x, y):
+    """PNG de la tesela z/x/y (caché en memoria y en <datos>/tiles; si falta, la pide a la fuente con un límite por minuto).
+    La fuente NO recibe nada del móvil: ni IP, ni cabeceras, ni qué evidencias se miran. Devuelve bytes, o None / 'limite'."""
+    import urllib.request
+    if not TESELAS["plantilla"] or not (0 <= z <= 19 and 0 <= x < (1 << z) and 0 <= y < (1 << z)):
+        return None
+    clave = (z, x, y)
+    if clave in TESELAS["cache"]:
+        return TESELAS["cache"][clave]
+    fichero = DATOS / "tiles" / f"{z}_{x}_{y}.png" if DATOS else None
+    if fichero and fichero.exists():
+        datos = fichero.read_bytes()
+    else:
+        with _BLOQUEO_TESELAS:
+            ahora = time.time()
+            TESELAS["peticiones"] = [t for t in TESELAS["peticiones"] if t > ahora - 60]
+            if len(TESELAS["peticiones"]) >= TESELAS["por_min"]:
+                return "limite"
+            TESELAS["peticiones"].append(ahora)
+        try:
+            req = urllib.request.Request(TESELAS["plantilla"].format(z=z, x=x, y=y), headers={"User-Agent": TESELAS["ua"]})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                if not r.headers.get("Content-Type", "").startswith("image/png"):
+                    return None
+                datos = r.read(300 * 1024 + 1)
+        except (OSError, ValueError):
+            return None
+        if len(datos) > 300 * 1024 or not datos.startswith(b"\x89PNG"):
+            return None
+        if fichero:
+            fichero.parent.mkdir(exist_ok=True)
+            fichero.write_bytes(datos)
+    if len(TESELAS["cache"]) >= TESELAS["max"]:
+        TESELAS["cache"].pop(next(iter(TESELAS["cache"])))
+    TESELAS["cache"][clave] = datos
+    return datos
+
+
 # ------------------------------------------------------------------ app estática
 class Estatico(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".tflite": "application/octet-stream"}
@@ -335,7 +381,19 @@ class Unico(Estatico):
     def _es_blossom(self):
         return self.path == "/blossom" or self.path.startswith("/blossom/")
 
+    def _tesela(self):
+        self._sin_cache = True
+        m = re.fullmatch(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\.png", self.path.split("?")[0])
+        r = tesela(*map(int, m.groups())) if m else None
+        if r == "limite":
+            return self._enviar(503, b'{"error":"demasiadas teselas nuevas, reintenta"}', extra={"Retry-After": "30"})
+        if not r:
+            return self._enviar(404, b'{"error":"sin tesela"}')
+        self._enviar(200, r, "image/png", {"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
     def do_GET(self):
+        if self.path.split("?")[0].startswith("/tiles/"):
+            return self._tesela()
         if self.path.split("?")[0] == "/relay":
             return self._relay()
         if self._es_ollama():
@@ -430,6 +488,10 @@ async def principal(args):
     cargar_datos()
     Unico.puerto_relay = args.puerto_relay
     Unico.ollama = args.ollama
+    if args.sin_teselas:
+        TESELAS["plantilla"] = None
+    elif args.teselas:
+        TESELAS["plantilla"] = args.teselas
     servir(Unico, args.puerto_app, directory=str(RAIZ / "app"))
     servir(Blossom, args.puerto_blossom)
     async with websockets.serve(relay, "127.0.0.1", args.puerto_relay, max_size=512 * 1024):
@@ -442,6 +504,8 @@ if __name__ == "__main__":
     ap.add_argument("--datos", help="carpeta donde guardar eventos y blobs (por defecto, solo en memoria)")
     ap.add_argument("--pow", type=int, default=0, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434", help="activa /ollama/ hacia tu Ollama local (extracción de cartas con un modelo de visión)")
+    ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo para pruebas: pide uso moderado y atribución)")
+    ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)
     ap.add_argument("--puerto-blossom", type=int, default=7778)

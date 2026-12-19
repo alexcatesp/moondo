@@ -607,6 +607,10 @@ async def principal(args):
     ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
+    if args.sin_teselas:
+        ds.TESELAS["plantilla"] = None
+    elif args.teselas:
+        ds.TESELAS["plantilla"] = args.teselas
     if args.certificado:
         E.certificado = json.loads(Path(args.certificado).read_text(encoding="utf-8"))
         if not operadores.certificado_valido(E.certificado, E.pub):
@@ -653,6 +657,8 @@ if __name__ == "__main__":
     ap.add_argument("--moderador", action="append", default=[], help="clave pública (hex) de un moderador cuyas retiradas (kind 7773) acepta este nodo; repetible")
     ap.add_argument("--certificado", help="archivo JSON con el certificado de operador de este nodo (tools/operadores.py certificar)")
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
+    ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo pruebas)")
+    ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)

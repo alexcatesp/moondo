@@ -10,6 +10,8 @@ import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
 import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible } from './red.js';
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
+import { crearMapa, zoomPara } from './mapa.js';
+import { etiquetasG, celdasQueCubren } from './geohash.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
 
@@ -664,7 +666,7 @@ async function publicarEvidencia() {
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
-    const paramsEv = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    const paramsEv = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
     if (!pruebas()) { // producción: todo se encola y sale por el relé cifrado, a horas aleatorias (los trozos antes que el evento)
       await programarEnvio({ trozos: tareasTrozos, eventos: redDiversa.slice(0, 3).map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
       vaciar(out);
@@ -695,7 +697,7 @@ async function publicarEvidencia() {
 const urls = new Set();
 const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (no se vuelve a pedir al cambiar de tarjeta)
 let cargaActual = 0;
-const vis = { lista: [], i: 0, cfg: null };
+const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', filtroLista: null, mapa: null, vista: null };
 
 async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
@@ -707,6 +709,12 @@ async function cargarExplorar(reintento = false) {
   imgCache.clear();
   const miCarga = ++cargaActual;
   let ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
+  if (vis.vista) { // el mapa se ha movido: además, lo que haya en las celdas (geohash) de lo que se ve, aunque no esté entre las 100 más recientes
+    const { celdas } = celdasQueCubren(vis.vista.limites);
+    const z = await consultar(cfg.relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
+    const ids = new Set(ev.eventos.map((e) => e.id));
+    ev = { ...ev, eventos: [...ev.eventos, ...z.eventos.filter((e) => !ids.has(e.id))] };
+  }
   if (!reintento && ev.errores.length >= cfg.relays.length && ajustesGuardados().auto !== false && await buscarNodo()) {
     return cargarExplorar(true); // el nodo asignado no responde: se elige otro
   }
@@ -727,14 +735,73 @@ async function cargarExplorar(reintento = false) {
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
   const visibles = tarjetas.filter((t) => esValida(t) && (!filtro || t.registro.tipo === filtro));
   const descartadas = tarjetas.filter((t) => !esValida(t));
-  vis.lista = [...visibles];
-  if (descartadas.length) vis.lista.push({ descartadas });
+  vis.todas = visibles;
+  vis.descartadas = descartadas;
   vis.cfg = cfg;
   vis.sinRespuesta = ev.errores.map((x) => x.relay);
   const k = vis.lista.findIndex((t) => t.id && t.id === idActual);
   vis.i = k >= 0 ? k : 0;
-  $('#vacio').hidden = visibles.length > 0;
-  mostrarTarjeta();
+  $('#vacio').hidden = visibles.length > 0 || vis.modo === 'mapa';
+  aplicarFiltroLista();
+  marcarMapa();
+}
+
+/** Qué tarjetas se recorren con ‹ ›: todas, o solo las de un punto o de la zona que se veía en el mapa. */
+function aplicarFiltroLista() {
+  const idActual = vis.lista?.[vis.i]?.id;
+  const base = vis.filtroLista ? vis.todas.filter(vis.filtroLista) : vis.todas;
+  vis.lista = [...base];
+  if (vis.descartadas?.length && !vis.filtroLista) vis.lista.push({ descartadas: vis.descartadas });
+  const k = vis.lista.findIndex((t) => t.id && t.id === idActual);
+  vis.i = k >= 0 ? k : 0;
+  if (vis.modo !== 'mapa') mostrarTarjeta();
+}
+
+// ------------------------------------------------------------ mapa (teselas del nodo; evidencias por geohash)
+function urlTesela(z, x, y) {
+  const base = nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '');
+  return `${base.replace(/\/$/, '')}/tiles/${z}/${x}/${y}.png`;
+}
+function marcarMapa() {
+  if (!vis.mapa) return;
+  if (vis.modo === 'mapa') $('#estado-lista').textContent = `${vis.todas.filter(enZona(vis.mapa.vista().limites)).length} evidencia(s) en esta zona`;
+  vis.mapa.marcar(vis.todas.filter((t) => t.registro?.ubicacion).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, t })));
+}
+function enZona(l) { return (t) => { const u = t.registro?.ubicacion; return u && u.lat >= l.sur && u.lat <= l.norte && u.lon >= l.oeste && u.lon <= l.este; }; }
+let celdasPedidas = '';
+function mapaCambio(v) {
+  vis.vista = v;
+  $('#estado-lista').textContent = `${vis.todas?.filter(enZona(v.limites)).length ?? 0} evidencia(s) en esta zona`;
+  const clave = celdasQueCubren(v.limites).celdas.join();
+  if (clave !== celdasPedidas) { celdasPedidas = clave; cargarExplorar(); } // otra zona: pide sus evidencias
+}
+function mostrarModo(modo) {
+  vis.modo = modo;
+  const m = modo === 'mapa';
+  $('#mapa').hidden = !m;
+  $('#lista').hidden = m;
+  $('#mi-sitio').hidden = !m;
+  $('#ant').hidden = $('#sig').hidden = m;
+  $('#ver-mapa').textContent = m ? '☰' : '🗺';
+  $('#ver-mapa').setAttribute('aria-label', m ? 'Ver como tarjetas' : 'Ver en el mapa');
+  $('#vacio').hidden = m || (vis.todas?.length ?? 0) > 0;
+  if (m) {
+    const u = vis.lista?.[vis.i]?.registro?.ubicacion;
+    if (!vis.mapa) {
+      vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { vis.filtroLista = (t) => items.some((x) => x.t === t); vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
+    }
+    vis.filtroLista = null;
+    if (u) vis.mapa.centrar(u.lat, u.lon, 15); else vis.mapa.redibujar();
+    marcarMapa();
+    mapaCambio(vis.mapa.vista());
+  } else {
+    if (vis.mapa && !vis.filtroLista) vis.filtroLista = enZona(vis.mapa.vista().limites); // «☰» desde el mapa: solo lo que se veía
+    aplicarFiltroLista();
+  }
+}
+function irAMiSitio() {
+  if (!navigator.geolocation) return aviso('Este navegador no ofrece geolocalización.', 'error');
+  navigator.geolocation.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 15), (e) => aviso('No pude ubicarte: ' + e.message, 'error'), { timeout: 15000, maximumAge: 60000 });
 }
 
 function mostrarTarjeta() {
@@ -1113,7 +1180,7 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(crearMascota(38));
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', () => { vis.i = 0; cargarExplorar(); });
+  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.filtroLista = null; cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
@@ -1128,6 +1195,8 @@ async function arrancar() {
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
   });
   $('#refrescar').addEventListener('click', cargarExplorar);
+  $('#ver-mapa').addEventListener('click', () => mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'));
+  $('#mi-sitio').addEventListener('click', irAMiSitio);
   const filtro = $('#filtro');
   for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));
   iniciarAjustes();

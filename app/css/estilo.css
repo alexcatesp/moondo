@@ -253,3 +253,14 @@ fieldset { min-width: 0; max-width: 100%; }
 
 
 .sellada { display: grid; gap: .4rem; place-content: center; text-align: center; padding: 1.2rem; }
+
+/* Mapa de Explorar: ocupa el sitio de la tarjeta, sin desplazamiento de la página */
+.mapa { flex: 1; min-height: 0; position: relative; overflow: hidden; border-radius: 14px; background: #dfe6ea; touch-action: none; user-select: none; cursor: grab; }
+.mapa-lienzo, .mapa-pins { position: absolute; inset: 0; }
+.mapa-pins { pointer-events: none; }
+.mapa-tesela { position: absolute; max-width: none; pointer-events: none; }
+.pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 26px; min-height: 0; height: 26px; padding: 0 .35rem; display: flex; align-items: center; justify-content: center; border-radius: 13px; border: 2px solid #fff; background: #6f4ae0; color: #fff; font-size: .8rem; line-height: 1; box-shadow: 0 1px 4px #0006; cursor: pointer; }
+.pin.grupo { background: #0b7285; min-width: 34px; min-height: 0; height: 34px; border-radius: 17px; font-weight: 700; }
+.mapa-ctl { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
+.mapa-ctl .redondo { width: 40px; height: 40px; font-size: 1.3rem; background: #fffd; color: #222; border: 1px solid #0003; }
+.mapa-attr { position: absolute; left: 0; bottom: 0; padding: .1rem .4rem; font-size: .7rem; background: #fffc; color: #222; border-top-right-radius: 8px; }
