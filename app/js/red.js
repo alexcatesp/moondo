@@ -5,7 +5,7 @@ import { firmaValida } from './nucleo.js';
 // Raíz de confianza de la lista de semillas. DE DESARROLLO (clave determinista de los ejemplos): en producción
 // hay que sustituirla (tools/firmar_semillas.py). Debe coincidir con nucleo.pub_ejemplo('semillas') de Python.
 export const CLAVE_SEMILLAS = '5e116c53e373f6fe189a0bd4b4e37f97be1c71eb1c90ecc10e7fe99f48d57305';
-const CAMPOS = ['v', 'clave', 'url', 'relay', 'blossom', 'carga', 'vecinos', 'fecha', 'caduca', 'firma'];
+const CAMPOS = ['v', 'clave', 'url', 'relay', 'blossom', 'carga', 'vecinos', 'certificado', 'fecha', 'caduca', 'firma'];
 const NUMEROS = ['peticiones_min', 'conexiones', 'eventos', 'imagenes', 'capacidad', 'puntuacion'];
 const urlOk = (u) => typeof u === 'string' && u.length <= 200 && /^https?:\/\/[^\s/?#]+(:\d+)?$/.test(u);
 const num = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
@@ -20,11 +20,71 @@ export function anuncioValido(a, ahora = Date.now() / 1000) {
     return a.v === 1 && /^[a-f0-9]{64}$/.test(a.clave) && urlOk(a.url) && typeof a.relay === 'string' && a.relay.startsWith('/')
       && typeof a.blossom === 'string' && a.blossom.startsWith('/') && c && typeof c === 'object' && NUMEROS.every((k) => num(c[k])) && c.capacidad > 0
       && Array.isArray(a.vecinos) && a.vecinos.length <= 20 && a.vecinos.every(urlOk)
+      && (a.certificado === null || certificadoValido(a.certificado, a.clave, ahora))
       && Number.isInteger(a.fecha) && Number.isInteger(a.caduca) && a.fecha <= ahora + 60 && a.caduca > ahora && a.caduca - a.fecha <= 600
       && /^[a-f0-9]{128}$/.test(a.firma) && firmaValida(a, a.clave, a.firma);
   } catch {
     return false;
   }
+}
+
+// ---- operadores (ver tools/operadores.py): quién está detrás de cada nodo, sin cuentas de usuario
+const HEX64 = /^[a-f0-9]{64}$/, HEX128 = /^[a-f0-9]{128}$/;
+const AVALES_NECESARIOS = 2;
+
+export function avalValido(a) {
+  try {
+    return !!a && typeof a === 'object' && Object.keys(a).sort().join() === 'avalado,avalista,fecha,firma,v' && a.v === 1
+      && HEX64.test(a.avalista) && HEX64.test(a.avalado) && a.avalista !== a.avalado && Number.isInteger(a.fecha)
+      && HEX128.test(a.firma) && firmaValida(a, a.avalista, a.firma);
+  } catch { return false; }
+}
+
+/** Forma, vigencia, firma del operador y que es de ESTE nodo. No dice si el operador es de fiar (`operadorConfiable`). */
+export function certificadoValido(c, nodoPub, ahora = Date.now() / 1000) {
+  try {
+    return !!c && typeof c === 'object' && Object.keys(c).sort().join() === 'avales,caduca,fecha,firma,nodo,operador,pais,proveedor,v' && c.v === 1
+      && HEX64.test(c.operador) && c.nodo === nodoPub && typeof c.pais === 'string' && /^[A-Z]{2}$/.test(c.pais)
+      && typeof c.proveedor === 'string' && /^[a-z0-9._-]{1,40}$/.test(c.proveedor)
+      && Number.isInteger(c.fecha) && Number.isInteger(c.caduca) && c.fecha <= ahora + 60 && c.caduca > ahora && c.caduca - c.fecha <= 400 * 86400
+      && Array.isArray(c.avales) && c.avales.length <= 8 && c.avales.every(avalValido)
+      && HEX128.test(c.firma) && firmaValida(c, c.operador, c.firma);
+  } catch { return false; }
+}
+
+/** Fundador, o avalado por al menos 2 fundadores distintos. */
+export function operadorConfiable(c, fundadores) {
+  if (fundadores.includes(c.operador)) return true;
+  return new Set(c.avales.filter((a) => a.avalado === c.operador && fundadores.includes(a.avalista)).map((a) => a.avalista)).size >= AVALES_NECESARIOS;
+}
+
+/** Operadores fundadores de la lista firmada del proyecto (app/semillas.json). */
+export function operadoresRaiz(d) {
+  try {
+    if (!d || d.clave !== CLAVE_SEMILLAS || !Array.isArray(d.operadores) || !firmaValida(d, d.clave, d.firma)) return [];
+    return d.operadores.filter((x) => HEX64.test(x));
+  } catch { return []; }
+}
+
+/** {operador, pais, proveedor, confiable} de un anuncio ya validado, o null si el nodo no declara operador. */
+export function infoOperador(a, fundadores) {
+  const c = a.certificado;
+  return c ? { operador: c.operador, pais: c.pais, proveedor: c.proveedor, confiable: operadorConfiable(c, fundadores) } : null;
+}
+
+/** ¿Se puede añadir este nodo a los ya usados? Un operador y un proveedor, una sola vez; un país, como mucho `maxPorPais`. */
+export function compatible(usados, nodo, maxPorPais = 2) {
+  const o = nodo.operador;
+  if (!o || !o.confiable) return false;
+  return !usados.some((u) => u.operador.operador === o.operador || u.operador.proveedor === o.proveedor)
+    && usados.filter((u) => u.operador.pais === o.pais).length < maxPorPais;
+}
+
+/** Hasta `n` nodos de operadores de fiar sin repetir operador ni proveedor (y con tope por país). El orden de entrada manda (más libres primero). */
+export function elegirDiversos(nodos, { n, maxPorPais = 2 } = {}) {
+  const elegidos = [];
+  for (const x of nodos) if (elegidos.length < n && compatible(elegidos, x, maxPorPais)) elegidos.push(x);
+  return elegidos;
 }
 
 /** Lista de semillas firmada (app/semillas.json): solo vale si la firma es de la clave del proyecto. */
@@ -85,8 +145,8 @@ async function sondear(urls, pedir, ahora) {
   return s.filter((x) => x.status === 'fulfilled').map((x) => x.value).sort((x, y) => puntuar(x.a, x.rtt) - puntuar(y.a, y.rtt));
 }
 
-const describir = (m, candidatos) => ({
-  url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
+const describir = (m, candidatos, raiz = []) => ({
+  operador: infoOperador(m.a, raiz), url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
   puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga, candidatos,
 });
 
@@ -97,8 +157,8 @@ export async function elegirNodo({ semillas, k = 3, azar = Math.random, pedir = 
 }
 
 /** Todos los nodos que responden bien (hasta `max`), del más libre al más cargado. Para repartir trozos entre N nodos distintos. */
-export async function descubrirNodos({ semillas, max = 40, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
+export async function descubrirNodos({ semillas, raiz = [], max = 40, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
   const cand = await candidatos(semillas, pedir, ahora);
   const vivos = await sondear(barajar([...cand], azar).slice(0, max), pedir, ahora);
-  return vivos.map((m) => describir(m, cand.size));
+  return vivos.map((m) => describir(m, cand.size, raiz));
 }

@@ -48,3 +48,10 @@ parar el asignado, la recarga eligió otro.
 - El «ejecutable único» aún no existe: hoy es un script de Python con `websockets`. Siguiente paso: empaquetarlo
   (PyInstaller) con `cloudflared` y arrancar con doble clic.
 - La clave de las semillas es de desarrollo (determinista); hay que sustituirla antes de producción.
+
+
+## Operadores y certificados
+`tools/operadores.py` crea claves de operador, certifica nodos (`certificar --clave op.key --datos mi-nodo --pais ES --proveedor casa > cert.json`)
+y emite avales; el nodo lo anuncia con `nodo.py --certificado cert.json` (se niega a arrancar si no es de su clave). El anuncio lleva
+un campo `certificado` (o `null`). Los fundadores se fijan con `tools/firmar_semillas.py --operador HEX`. Detalle y límites en
+`docs/PRIVACIDAD.md`. Verificar firmas BIP-340 en Python puro cuesta ~100 ms: el certificado se cachea y no conviene sondear a menos de 5-10 s.

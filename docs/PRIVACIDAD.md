@@ -98,6 +98,17 @@ la trayectoria de una persona; por eso **cada evidencia y cada verificación se 
   La confianza sigue siendo un desglose de firmas, nunca de personas ni de reputación (`docs/CONFIANZA.md`).
 - **Límite que no se puede quitar:** con lugar y hora exactos, varios registros de la misma persona pueden enlazarse por movimiento
   (casa a las 8:10, trabajo a las 9:00) aunque lleven claves distintas. Se diluye con más usuarios, no se elimina sin degradar la precisión.
-- **Pendiente** (fases siguientes): ocultar la IP y el momento de la subida a los nodos (relé cifrado + subida diferida), registro de
-  operadores con avales para que cuatro nodos no sean de la misma persona, y la imagen siempre troceada con la clave repartida entre
-  custodios con umbral.
+- **Pendiente** (fases siguientes): imagen siempre sellada con la clave repartida entre custodios con umbral (fase 3), y ocultar la
+  IP y el momento de la subida a los nodos con relé cifrado y subida diferida (fase 4). Después, mapa y chat con IA.
+
+## Operadores de nodos: que cuatro nodos no sean de la misma persona
+En una red abierta no se puede *impedir* que una persona monte varios nodos; se dificulta (`tools/operadores.py`, `app/js/red.js`):
+- Cada operador tiene una clave y emite un **certificado** firmado por nodo (país y proveedor declarados, caducidad ≤ 400 días) que
+  el nodo incluye en su anuncio firmado. Sin certificado, el nodo funciona pero el móvil no le reparte trozos.
+- La lista firmada que viaja con la app (`app/semillas.json`, campo `operadores`) nombra a los **operadores fundadores**. Otro
+  operador entra con **avales de al menos 2 fundadores distintos** (firmados, dirigidos a él).
+- Al repartir trozos, el móvil elige solo nodos de operadores de fiar, **sin repetir operador ni proveedor** y con **como mucho 2
+  por país** (`elegirDiversos`). Si no hay 7 así, no envía nada.
+- **Límites:** los país y proveedor son declarados (falseables); una persona puede conseguir varios operadores si convence a
+  fundadores o se los inventa donde no se vigila; la clave de fundadores de esta versión es de desarrollo. Por eso, en la fase 3 la
+  clave de la imagen no depende de los nodos sino de custodios con umbral.

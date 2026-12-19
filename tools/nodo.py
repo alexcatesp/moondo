@@ -37,7 +37,8 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import bip340  # noqa: E402
-import confianza  # noqa: E402
+import confianza
+import operadores  # noqa: E402
 import dev_servidor as ds  # noqa: E402
 import nucleo  # noqa: E402
 
@@ -64,6 +65,7 @@ class Estado:
     pendientes = {}     # url -> {hash: intentos}
     peticiones = deque()
     inicio = time.time()
+    certificado = None    # certificado de operador (tools/operadores.py) que acompaña al anuncio, o None
     moderadores = set()   # claves cuyas retiradas (kind 7773) acepta ESTE nodo
     tumbas = {}           # id de evento borrado -> clave que lo borró (kind 5): no se vuelve a aceptar
     tumbas_registro = {}  # id de registro (evidencia) retirado por moderadores -> True
@@ -108,7 +110,7 @@ def anuncio():
 
 def _anuncio(ahora):
     a = {"v": 1, "clave": E.pub, "url": E.url, "relay": "/relay", "blossom": "/blossom", "carga": carga(),
-         "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
+         "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "certificado": E.certificado, "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
     a["firma"] = nucleo.firmar_registro(a, E.sk)
     return a
 
@@ -121,7 +123,7 @@ def anuncio_valido(a, ahora=None):
     """Forma exacta + firma + vigencia. La URL declarada se comprueba aparte (la sirve ella misma)."""
     ahora = ahora if ahora is not None else time.time()
     try:
-        if not isinstance(a, dict) or set(a) != {"v", "clave", "url", "relay", "blossom", "carga", "vecinos", "fecha", "caduca", "firma"}:
+        if not isinstance(a, dict) or set(a) != {"v", "clave", "url", "relay", "blossom", "carga", "vecinos", "certificado", "fecha", "caduca", "firma"}:
             return False
         ent = lambda x: isinstance(x, int) and not isinstance(x, bool)  # noqa: E731
         num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and x >= 0  # noqa: E731
@@ -130,6 +132,7 @@ def anuncio_valido(a, ahora=None):
                 and isinstance(a["relay"], str) and a["relay"].startswith("/") and isinstance(a["blossom"], str) and a["blossom"].startswith("/")
                 and isinstance(c, dict) and all(num(c.get(k)) for k in ("peticiones_min", "conexiones", "eventos", "imagenes", "capacidad", "puntuacion")) and c["capacidad"] > 0
                 and isinstance(a["vecinos"], list) and len(a["vecinos"]) <= MAX_VECINOS_ANUNCIO and all(_url_ok(v) for v in a["vecinos"])
+                and (a["certificado"] is None or operadores.certificado_valido(a["certificado"], a["clave"], ahora))
                 and ent(a["fecha"]) and ent(a["caduca"]) and a["fecha"] <= ahora + 60 and a["caduca"] > ahora and a["caduca"] - a["fecha"] <= MAX_ANUNCIO
                 and nucleo.firma_valida(a, a["clave"], a["firma"]))
     except (KeyError, ValueError, TypeError):
@@ -512,6 +515,10 @@ async def principal(args):
     ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
+    if args.certificado:
+        E.certificado = json.loads(Path(args.certificado).read_text(encoding="utf-8"))
+        if not operadores.certificado_valido(E.certificado, E.pub):
+            sys.exit("El certificado no es válido para la clave de este nodo (¿otra carpeta --datos, caducado o mal firmado?).")
     E.moderadores = {m.lower() for m in args.moderador if HEX64.match(m.lower())}
     ds.GANCHOS["rechazar"] = rechazar
     ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA) else None
@@ -551,6 +558,7 @@ if __name__ == "__main__":
     ap.add_argument("--intervalo", type=float, default=10, help="segundos entre rondas de gossip y sincronización")
     ap.add_argument("--permitir-red-local", action="store_true", help="permite sondear nodos en localhost/red privada (pruebas)")
     ap.add_argument("--moderador", action="append", default=[], help="clave pública (hex) de un moderador cuyas retiradas (kind 7773) acepta este nodo; repetible")
+    ap.add_argument("--certificado", help="archivo JSON con el certificado de operador de este nodo (tools/operadores.py certificar)")
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
     ap.add_argument("--puerto-app", type=int, default=8080)

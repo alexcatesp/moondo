@@ -23,4 +23,5 @@ jobs:
       - run: python3 tools/validar.py
       - run: python3 tools/test_referencia.py
       - run: python3 tools/test_nodos.py
+      - run: python3 tools/test_operadores.py
       - run: node --test "app/test/*.test.mjs"

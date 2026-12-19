@@ -7,7 +7,7 @@ import { detectarVision, extraerConVision, extraerConOcr, clasificarConVision } 
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
-import { elegirNodo, descubrirNodos, semillasValidas } from './red.js';
+import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, elegirDiversos, compatible } from './red.js';
 import { N_DEFECTO, sellar, crearEnlace, leerEnlace, recuperar } from './privado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
@@ -53,17 +53,18 @@ function ajustes() {
   const a = ajustesGuardados();
   return a.auto !== false && nodoActual ? { ...a, relays: [nodoActual.relay], blossom: [nodoActual.blossom] } : a;
 }
-async function listaSemillas() {
+async function cargarRed() {
   const semillas = [];
+  let raiz = [];
   try {
     const r = await fetch(new URL('../semillas.json', import.meta.url), { cache: 'no-store' });
-    if (r.ok) semillas.push(...semillasValidas(await r.json()));
+    if (r.ok) { const d = await r.json(); semillas.push(...semillasValidas(d)); raiz = operadoresRaiz(d); }
   } catch { /* sin lista: basta con el nodo que sirve la app */ }
   if (/^https?:$/.test(location.protocol)) semillas.push(location.origin);
-  return semillas;
+  return { semillas, raiz };
 }
 async function buscarNodo() {
-  const semillas = await listaSemillas();
+  const { semillas } = await cargarRed();
   nodoActual = semillas.length ? await elegirNodo({ semillas }).catch(() => null) : null;
   return nodoActual;
 }
@@ -939,8 +940,11 @@ async function publicarPrivada(out, fallo) {
   $('#publicar').disabled = true;
   try {
     decir('Buscando nodos donde repartir los trozos…', 'pensando');
-    const nodos = await descubrirNodos({ semillas: await listaSemillas() });
-    if (nodos.length < N_DEFECTO) return fallo(`Para repartirla hacen falta ${N_DEFECTO} nodos distintos y solo conozco ${nodos.length}. Así ningún nodo podría tener la imagen entera; con menos nodos no la envío.`);
+    const { semillas, raiz } = await cargarRed();
+    const conocidos = await descubrirNodos({ semillas, raiz });
+    // un operador y un proveedor una sola vez (y como mucho 2 por país), solo operadores de fiar: así 4 nodos no son de la misma persona por descuido
+    const nodos = elegirDiversos(conocidos, { n: conocidos.length });
+    if (nodos.length < N_DEFECTO) return fallo(`Para repartirla hacen falta ${N_DEFECTO} nodos de operadores de confianza distintos (un operador, un proveedor y, como mucho, 2 por país) y solo hay ${nodos.length} de ${conocidos.length} conocidos. Con menos no la envío: así ningún operador podría juntar trozos de más.`);
     const p = cap.paginas[0];
     const blob = await exportar(renderizar(p.base, p.regiones));
     decir('Cifrando en tu móvil…', 'pensando');
@@ -952,17 +956,18 @@ async function publicarPrivada(out, fallo) {
       let subido = false;
       while (!subido && sig < nodos.length) { // si un nodo falla, ese trozo va al siguiente (un nodo nunca recibe dos)
         const nodo = nodos[sig++];
+        if (!compatible(ubic.map((u) => u.nodo), nodo)) continue; // la diversidad se mantiene también al reponer
         try {
           const hash = await subirBlob(nodo.blossom, new Blob([bytes], { type: 'application/octet-stream' }));
           if (hash !== sha256Hex(bytes)) throw new Error('hash distinto');
-          ubic.push({ i, hash, url: nodo.blossom });
+          ubic.push({ i, hash, url: nodo.blossom, nodo });
           subido = true;
         } catch { /* siguiente nodo */ }
       }
       if (!subido) return fallo(`No he podido colocar todos los trozos (${ubic.length} de ${trozos.length}): no se ha enviado un enlace utilizable.`);
       decir(`Enviado trozo ${i + 1} de ${trozos.length}…`, 'pensando');
     }
-    const enlace = location.origin + location.pathname + crearEnlace(meta, ubic);
+    const enlace = location.origin + location.pathname + crearEnlace(meta, ubic.map(({ nodo, ...u }) => u));
     vaciar(out);
     out.append(
       el('p', {}, 'Listo. Este enlace es la única forma de verla: quien lo tenga puede abrirla y reenviarla; si lo pierdes, no hay manera de recuperarla.'),

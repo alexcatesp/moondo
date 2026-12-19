@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { anuncioValido, semillasValidas, puntuar, elegirNodo, pedirJson } from '../js/red.js';
+import { anuncioValido, semillasValidas, puntuar, elegirNodo, pedirJson, certificadoValido, operadorConfiable, elegirDiversos, infoOperador } from '../js/red.js';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { firmarRegistro, publicaDe } from '../js/nucleo.js';
 
 const sk = '22'.repeat(32);
 const pub = publicaDe(sk);
 const AHORA = 1_800_000_000;
 function anuncio(url, puntuacion, extra = {}) {
-  const a = { v: 1, clave: pub, url, relay: '/relay', blossom: '/blossom', carga: { peticiones_min: 0, conexiones: 0, eventos: 0, imagenes: 0, capacidad: 100, puntuacion }, vecinos: [], fecha: AHORA, caduca: AHORA + 90, ...extra };
+  const a = { v: 1, clave: pub, url, relay: '/relay', blossom: '/blossom', carga: { peticiones_min: 0, conexiones: 0, eventos: 0, imagenes: 0, capacidad: 100, puntuacion }, vecinos: [], certificado: null, fecha: AHORA, caduca: AHORA + 90, ...extra };
   a.firma = firmarRegistro(a, sk);
   return a;
 }
@@ -99,4 +102,55 @@ test('integración: dos nodos reales (Python) se descubren y el cliente elige en
   } finally {
     procs.forEach((p) => p.kill());
   }
+});
+
+
+// ---- operadores
+const skOp = (n) => String(n).repeat(64).slice(0, 64);
+const cert = (op, nodoPub, pais, proveedor, avales = [], extra = {}) => {
+  const c = { v: 1, operador: publicaDe(skOp(op)), nodo: nodoPub, pais, proveedor, fecha: AHORA, caduca: AHORA + 86400, avales, ...extra };
+  c.firma = firmarRegistro(c, skOp(op));
+  return c;
+};
+const aval = (avalista, avalado) => { const a = { v: 1, avalista: publicaDe(skOp(avalista)), avalado: publicaDe(skOp(avalado)), fecha: AHORA }; a.firma = firmarRegistro(a, skOp(avalista)); return a; };
+
+test('certificado: firma del operador, nodo concreto, vigencia y forma', () => {
+  const c = cert(3, pub, 'ES', 'casa');
+  assert.equal(certificadoValido(c, pub, AHORA), true);
+  assert.equal(certificadoValido(c, publicaDe('44'.repeat(32)), AHORA), false); // de otro nodo
+  assert.equal(certificadoValido({ ...c, pais: 'FR' }, pub, AHORA), false);       // manipulado
+  assert.equal(certificadoValido(c, pub, AHORA + 86401), false);                  // caducado
+  assert.equal(certificadoValido({ ...c, pais: 'es' }, pub, AHORA), false);
+  assert.equal(certificadoValido({ ...c, extra: 1 }, pub, AHORA), false);
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { certificado: c }), AHORA), true);
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { certificado: { ...c, pais: 'FR' } }), AHORA), false);
+});
+
+test('un operador es de fiar si es fundador o tiene 2 avales de fundadores distintos', () => {
+  const F = [publicaDe(skOp(5)), publicaDe(skOp(6))];
+  assert.equal(operadorConfiable(cert(5, pub, 'ES', 'x'), F), true);
+  assert.equal(operadorConfiable(cert(7, pub, 'ES', 'x', [aval(5, 7)]), F), false);            // un solo aval
+  assert.equal(operadorConfiable(cert(7, pub, 'ES', 'x', [aval(5, 7), aval(5, 7)]), F), false); // el mismo avalista dos veces
+  assert.equal(operadorConfiable(cert(7, pub, 'ES', 'x', [aval(5, 7), aval(6, 7)]), F), true);
+  assert.equal(operadorConfiable(cert(7, pub, 'ES', 'x', [aval(5, 7), aval(8, 7)]), F), false); // 8 no es fundador
+  assert.equal(operadorConfiable(cert(7, pub, 'ES', 'x', [aval(5, 9), aval(6, 9)]), F), false); // avales a otro operador
+});
+
+test('elegirDiversos: un operador y un proveedor una vez, país con tope, y solo operadores de fiar', () => {
+  const nodo = (op, pais, prov, confiable = true) => ({ url: `http://${op}-${pais}-${prov}`, operador: { operador: String(op), pais, proveedor: prov, confiable } });
+  const lista = [nodo(1, 'ES', 'a'), nodo(1, 'FR', 'b'), nodo(2, 'ES', 'a'), nodo(3, 'ES', 'c'), nodo(4, 'ES', 'd'), nodo(5, 'DE', 'e'), nodo(6, 'IT', 'f', false), { url: 'sin-operador', operador: null }];
+  const r = elegirDiversos(lista, { n: 7 });
+  assert.deepEqual(r.map((x) => x.url), ['http://1-ES-a', 'http://3-ES-c', 'http://5-DE-e']); // 4-ES-d se queda fuera: ya hay 2 de ES
+  assert.equal(new Set(r.map((x) => x.operador.operador)).size, r.length);
+  assert.equal(elegirDiversos(lista, { n: 2 }).length, 2);
+  assert.equal(infoOperador(anuncio('http://a:1', 0), []), null);
+});
+
+test('interoperabilidad: un certificado emitido por Python lo valida el móvil', () => {
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const datos = mkdtempSync(path.join(tmpdir(), 'moondo-op-'));
+  const salida = execFileSync('python', [path.join(raiz, 'tools', 'operadores.py'), 'certificar', '--ejemplo', 'operador-test', '--datos', datos, '--pais', 'ES', '--proveedor', 'casa'], { encoding: 'utf8' });
+  const c = JSON.parse(salida);
+  assert.equal(certificadoValido(c, c.nodo), true);
+  assert.equal(certificadoValido({ ...c, proveedor: 'otro' }, c.nodo), false);
 });
