@@ -40,6 +40,11 @@
               "type": "number",
               "minimum": 0,
               "title": "Precio"
+            },
+            "descripcion": {
+              "type": "string",
+              "maxLength": 300,
+              "title": "Ingredientes o descripción"
             }
           }
         },

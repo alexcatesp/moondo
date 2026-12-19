@@ -31,6 +31,7 @@ test('sanearExtraccion: lo que devuelva un modelo se limpia y se acota', () => {
   ] });
   assert.equal(r.moneda, 'EUR');
   assert.deepEqual(r.items, [{ nombre: 'Café', precio: 1.5, categoria: 'Bebidas' }, { nombre: 'Agua', precio: 1 }]);
+  assert.equal(sanearExtraccion({ items: [{ nombre: 'Tosta', precio: 4, descripcion: '  Tomate,\n jamón   y aceite ' }] }).items[0].descripcion, 'Tomate, jamón y aceite');
   assert.deepEqual(sanearExtraccion(null), { moneda: 'EUR', items: [] });
 });
 

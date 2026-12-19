@@ -78,6 +78,7 @@ export function sanearExtraccion(crudo) {
       const c = it.categoria.trim().slice(0, 60);
       o.categoria = c === c.toUpperCase() ? titulo(c) : c;
     }
+    if (typeof it.descripcion === 'string' && it.descripcion.trim()) o.descripcion = it.descripcion.trim().replace(/\s+/g, ' ').slice(0, 300);
     r.items.push(o);
   }
   return r;
@@ -128,13 +129,14 @@ const ESQUEMA = {
   type: 'object',
   properties: {
     moneda: { type: 'string' },
-    items: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, categoria: { type: 'string' }, precio: { type: 'number' } }, required: ['nombre', 'precio'] } },
+    items: { type: 'array', items: { type: 'object', properties: { nombre: { type: 'string' }, categoria: { type: 'string' }, descripcion: { type: 'string' }, precio: { type: 'number' } }, required: ['nombre', 'precio'] } },
   },
   required: ['moneda', 'items'],
 };
 const PROMPT = 'Esta imagen es la carta o lista de precios de un establecimiento. Transcribe cada producto con su precio. ' +
   'Copia los nombres tal como están escritos, sin traducir ni inventar nada. El precio es un número con punto decimal (3.5). ' +
   'Si un producto no tiene un precio visible, omítelo. "categoria" es el título de la sección donde aparece (p. ej. "Bocadillos"), si lo hay. ' +
+  '"descripcion" son los ingredientes o la descripción que la carta escribe bajo o junto al nombre del producto (cópialos tal cual; déjala vacía si no hay). ' +
   '"moneda" es el código ISO de 3 letras (EUR para €).';
 
 async function conTiempo(url, opciones, ms) {

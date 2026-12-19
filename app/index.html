@@ -106,6 +106,12 @@
           </div>
           <ol id="pasos" class="pasos"></ol>
           <div id="datos"></div>
+          <div id="leyendo" class="leyendo" role="status" aria-live="polite" hidden>
+            <div class="lectura" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <p id="leyendo-texto">Leyendo la carta…</p>
+            <div class="puntitos" aria-hidden="true"><span></span><span></span><span></span></div>
+            <button type="button" id="cancelar-extraccion" class="secundario">Cancelar</button>
+          </div>
         </div>
 
         <div class="paso" id="p-publicar" hidden>

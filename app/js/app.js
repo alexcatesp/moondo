@@ -270,6 +270,7 @@ async function iniciarCaptura() {
   new ResizeObserver(ajustarLienzo).observe($('#editor'));
   irPaso('foto');
   $('#btn-extraer').addEventListener('click', extraerDatos);
+  $('#cancelar-extraccion').addEventListener('click', () => { extId++; $('#leyendo').hidden = true; $('#datos').inert = false; $('#extraer').inert = false; document.querySelector('.barra-pasos').inert = false; $('#btn-extraer').disabled = false; $('#estado-extraer').textContent = 'Lectura cancelada.'; decir('Vale, lo dejamos. Puedes rellenarlo a mano.', 'feliz'); });
   fijarFecha();
   prepararLienzo();
 }
@@ -471,13 +472,21 @@ async function sugerirTipo(miToken) {
   }
 }
 
+let extId = 0;
 async function extraerDatos() {
-  const estado = $('#estado-extraer'), boton = $('#btn-extraer');
+  const real = $('#estado-extraer'), boton = $('#btn-extraer');
+  // El texto de progreso se ve también sobre la animación de «leyendo».
+  const estado = { set textContent(t) { real.textContent = t; $('#leyendo-texto').textContent = t; }, get textContent() { return real.textContent; } };
+  const miExt = ++extId;
+  const caducada = () => miToken !== cap.token || miExt !== extId;
   if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
   if (detectandoAlguna()) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
   if (cap.form.tieneDatos('items') && !confirm('Ya has escrito productos. ¿Reemplazarlos por lo que se lea de la foto?')) return;
   const miToken = cap.token;
   boton.disabled = true;
+  $('#datos').inert = true; $('#extraer').inert = true; document.querySelector('.barra-pasos').inert = true;
+  $('#leyendo').hidden = false;
+  estado.textContent = 'Leyendo la carta…';
   decir('Leyendo la carta… esto puede tardar un poco.', 'pensando');
   try {
     // Siempre sobre las imágenes YA anonimizadas (las mismas que se publicarían), página a página.
@@ -485,7 +494,7 @@ async function extraerDatos() {
     const cfg = ajustes().vision || {};
     estado.textContent = 'Buscando un modelo de visión…';
     const vision = await detectarVision(cfg);
-    if (miToken !== cap.token) return;
+    if (caducada()) return;
     if (vision && !esLocal(vision.url) && !confirm(`Las imágenes anonimizadas se enviarán a ${vision.url} para leerlas. ¿Continuar?`)) return;
     const todos = [];
     let moneda = null, motor = '';
@@ -500,7 +509,7 @@ async function extraerDatos() {
         estado.textContent = `Leyendo la carta${donde} en tu móvil (la primera vez descarga unos 10 MB)…`;
         r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo la carta${donde} en tu móvil… ${Math.round(m.progress * 100)} %`; });
       }
-      if (miToken !== cap.token) return;
+      if (caducada()) return;
       moneda ||= r.moneda;
       motor = motor || r.motor;
       // Una misma línea puede salir en dos páginas (solapadas): no se repite.
@@ -513,7 +522,11 @@ async function extraerDatos() {
   } catch (e) {
     estado.textContent = 'No se pudo leer la carta: ' + e.message;
   } finally {
-    boton.disabled = false;
+    if (miExt === extId) { // si se canceló o empezó otra lectura, la interfaz ya la gestiona esa otra
+      boton.disabled = false;
+      $('#leyendo').hidden = true;
+      $('#datos').inert = false; $('#extraer').inert = false; document.querySelector('.barra-pasos').inert = false;
+    }
   }
 }
 
