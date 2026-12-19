@@ -55,3 +55,34 @@ parar el asignado, la recarga eligió otro.
 y emite avales; el nodo lo anuncia con `nodo.py --certificado cert.json` (se niega a arrancar si no es de su clave). El anuncio lleva
 un campo `certificado` (o `null`). Los fundadores se fijan con `tools/firmar_semillas.py --operador HEX`. Detalle y límites en
 `docs/PRIVACIDAD.md`. Verificar firmas BIP-340 en Python puro cuesta ~100 ms: el certificado se cachea y no conviene sondear a menos de 5-10 s.
+
+## Replicación por zona y nodos móviles (issues #4 y #5)
+
+Con la foto descartada tras leerla (issue #1) cada evidencia es un **registro de texto pequeño y firmado**: ya no hay
+trozos que repartir. Los nodos replican registros completos, **por zona**, y nadie necesita tenerlo todo. No hay raíz ni
+jerarquía (como DNS): solo prefijos de geohash, que ya son jerárquicos. Quien recibe un registro no se fía del que lo
+entrega, solo de la firma.
+
+- **Anuncio firmado con `zonas` y `tipo`:** `zonas` = prefijos de geohash (1 a 8 caracteres, hasta 16) que el nodo guarda;
+  `[]` = todo (nodo fijo grande: una provincia es un prefijo corto, un país, varios). `tipo` = `fijo` (siempre encendido,
+  refuerzo opcional) o `movil` (intermitente; las apps lo prefieren en último lugar). Cambiar el anuncio exige tocar `tools/nodo.py` y
+  `app/js/red.js` (`zonasValidas`, `cubre`, `nodosQueCubren`). Se arranca con `--zona ezk --zona u4p`, `--tipo movil`.
+- **Sincronización parcial:** `/nodo/sync?zonas=ezk,u4p` solo da lo de esas zonas más lo que cuelga de ello (verificaciones
+  y accesos de esas evidencias) y **siempre** los borrados (kind 5) y retiradas (7773): son pequeños y así una réplica
+  parcial nunca resucita lo retirado. El que recibe vuelve a filtrar (`admitir_sync`): no guarda lo que no le toca aunque se lo
+  manden. Las evidencias antiguas sin etiqueta `g` solo las guardan los nodos que cubren todo.
+- **Cuántas réplicas hay:** `GET /nodo/replicas` cuenta, por cada zona del nodo, las copias vivas y auditadas (él incluido) y
+  lista las `faltan` por debajo de `--replicas-min` (3 por defecto); el nodo lo escribe en su registro al cambiar.
+- **Anuncios falsos:** cada nodo audita por muestreo a sus vecinos (`/nodo/tiene?ids=…`: ¿tienes estos eventos de tu zona que
+  ya llevan >10 min?). Con ≥80 % de aciertos cuentan como réplica; si no, quedan fuera del recuento. Sin muestra suficiente se les da el
+  beneficio de la duda.
+- **Caída o marcha de un nodo:** su anuncio caduca (90 s) y deja de contar como réplica; `faltan` avisa. Si ninguno más cubre
+  la zona, los datos siguen en los móviles/nodos que los hayan guardado y vuelven a replicarse cuando alguien cubra la zona.
+- **Memoria acotada:** `--caducar` descarta (y no acepta) evidencias pasado su `valido_hasta` (+1 día): un móvil no crece sin límite.
+- **La app** consulta los nodos que cubren la zona que se ve en el mapa si el asignado no la cubre (`relaysDeZona`).
+- **Privacidad de las consultas:** un nodo ve qué zona se consulta. Los registros ya son públicos, así que se acepta; la
+  pregunta al chat sí debería ir por el relé cifrado (pendiente).
+
+**Pendiente:** el móvil como nodo *dentro del navegador* (sin conexiones entrantes): hoy solo `nodo.py` replica. Camino previsto:
+al abrir la app, sincronizar la zona del barrio desde un nodo fijo (`/nodo/sync?zonas=`) a IndexedDB y servirla localmente; WebRTC
+o relés para que otros móviles lo consulten. Pruebas: `tools/test_zonas.py`, `app/test/red.test.mjs`.

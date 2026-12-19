@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { proyectar, desproyectar, limitesVista, teselasVisibles, agrupar, zoomPara, TAM } from '../js/mapa.js';
-import { codificar, celdasQueCubren, etiquetasG } from '../js/geohash.js';
+import { codificar, celdasQueCubren, etiquetasG, prefijoComun } from '../js/geohash.js';
 
 test('proyección: ida y vuelta y puntos conocidos', () => {
   const p = proyectar(0, 0, 0);
@@ -56,4 +56,11 @@ test('celdasQueCubren: pocas celdas, y cada punto visible cae en una de ellas', 
     }
   }
   assert.ok(celdasQueCubren({ sur: -80, norte: 80, oeste: -170, este: 170 }).largo <= 2);
+});
+
+test('prefijoComun: la zona mínima que contiene varias celdas', () => {
+  assert.equal(prefijoComun(['ezksuw', 'ezksuv', 'ezksuy']), 'ezksu');
+  assert.equal(prefijoComun(['ezk', 'u4p']), '');
+  assert.equal(prefijoComun(['ezk']), 'ezk');
+  assert.equal(prefijoComun([]), '');
 });

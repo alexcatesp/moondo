@@ -5,7 +5,9 @@ import { firmaValida } from './nucleo.js';
 // Raíz de confianza de la lista de semillas. DE DESARROLLO (clave determinista de los ejemplos): en producción
 // hay que sustituirla (tools/firmar_semillas.py). Debe coincidir con nucleo.pub_ejemplo('semillas') de Python.
 export const CLAVE_SEMILLAS = '5e116c53e373f6fe189a0bd4b4e37f97be1c71eb1c90ecc10e7fe99f48d57305';
-const CAMPOS = ['v', 'clave', 'url', 'relay', 'blossom', 'carga', 'vecinos', 'certificado', 'fecha', 'caduca', 'firma'];
+const CAMPOS = ['v', 'clave', 'url', 'relay', 'blossom', 'carga', 'vecinos', 'certificado', 'zonas', 'tipo', 'fecha', 'caduca', 'firma'];
+const PREFIJO_G = /^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$/;
+export const zonasValidas = (z) => Array.isArray(z) && z.length <= 16 && new Set(z).size === z.length && z.every((x) => typeof x === 'string' && PREFIJO_G.test(x));
 const NUMEROS = ['peticiones_min', 'conexiones', 'eventos', 'imagenes', 'capacidad', 'puntuacion'];
 const urlOk = (u) => typeof u === 'string' && u.length <= 200 && /^https?:\/\/[^\s/?#]+(:\d+)?$/.test(u);
 const num = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
@@ -20,6 +22,7 @@ export function anuncioValido(a, ahora = Date.now() / 1000) {
     return a.v === 1 && /^[a-f0-9]{64}$/.test(a.clave) && urlOk(a.url) && typeof a.relay === 'string' && a.relay.startsWith('/')
       && typeof a.blossom === 'string' && a.blossom.startsWith('/') && c && typeof c === 'object' && NUMEROS.every((k) => num(c[k])) && c.capacidad > 0
       && Array.isArray(a.vecinos) && a.vecinos.length <= 20 && a.vecinos.every(urlOk)
+      && zonasValidas(a.zonas) && (a.tipo === 'fijo' || a.tipo === 'movil')
       && (a.certificado === null || certificadoValido(a.certificado, a.clave, ahora))
       && Number.isInteger(a.fecha) && Number.isInteger(a.caduca) && a.fecha <= ahora + 60 && a.caduca > ahora && a.caduca - a.fecha <= 600
       && /^[a-f0-9]{128}$/.test(a.firma) && firmaValida(a, a.clave, a.firma);
@@ -156,8 +159,16 @@ async function sondear(urls, pedir, ahora) {
 
 const describir = (m, candidatos, raiz = []) => ({
   clave: m.a.clave, operador: infoOperador(m.a, raiz), url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
-  puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga, candidatos,
+  puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga, candidatos, zonas: m.a.zonas, tipo: m.a.tipo,
 });
+
+/** ¿Cubre este nodo (o anuncio) un geohash? Zonas vacías = todo; si no, zona y geohash deben ser uno prefijo del otro. */
+export const cubre = (n, geohash) => !n.zonas?.length || n.zonas.some((z) => geohash.startsWith(z) || z.startsWith(geohash));
+
+/** Nodos que sirven una zona, los fijos antes que los móviles (que duermen) y, dentro de cada tipo, del menos cargado al más. */
+export function nodosQueCubren(nodos, geohash) {
+  return nodos.filter((n) => cubre(n, geohash)).sort((a, b) => (a.tipo === 'movil') - (b.tipo === 'movil') || a.puntuacion - b.puntuacion);
+}
 
 export async function elegirNodo({ semillas, k = 3, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
   const cand = await candidatos(semillas, pedir, ahora);

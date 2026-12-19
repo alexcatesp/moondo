@@ -51,6 +51,13 @@ MAX_CANDIDATOS = 200
 MAX_JSON = 2 * 1024 * 1024
 FALLOS_PARA_OLVIDAR = 3
 HEX64 = ds.HEX64
+PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$")  # prefijo de geohash (1 a 8 caracteres)
+MAX_ZONAS = 16
+TIPOS_NODO = ("fijo", "movil")
+KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO = 7772, 7775, 7774
+GRACIA_AUDITORIA = 600   # s: un evento más reciente que esto aún puede no haber llegado a un vecino
+MIN_AUDITORIA = 3        # muestras mínimas para juzgar a un vecino
+UMBRAL_AUDITORIA = 0.8   # fracción de la muestra que un vecino debe tener para contar como réplica
 
 
 class Estado:
@@ -73,6 +80,13 @@ class Estado:
     tumbas_registro = {}  # id de registro (evidencia) retirado por moderadores -> True
     gen = int(time.time() * 1000)  # cambia cada vez que se borra algo: los vecinos reinician su cursor
     gens = {}             # url del vecino -> su gen la última vez
+    zonas = []            # prefijos de geohash que cubre ESTE nodo; [] = todo (nodo fijo grande)
+    tipo = "fijo"         # «fijo» (siempre encendido) o «movil» (intermitente)
+    replicas_min = 3      # réplicas deseadas por zona
+    sin_sync = False      # solo pruebas: anuncia zonas pero no replica (para probar la auditoría)
+    caducar = False       # descarta (y no acepta) evidencias caducadas (`valido_hasta`)
+    faltan_antes = []
+    auditoria = {}        # url del vecino -> {"ok": n, "total": n, "t": ts}
 
 
 E = Estado()
@@ -112,7 +126,8 @@ def anuncio():
 
 def _anuncio(ahora):
     a = {"v": 1, "clave": E.pub, "url": E.url, "relay": "/relay", "blossom": "/blossom", "carga": carga(),
-         "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "certificado": E.certificado, "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
+         "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "certificado": E.certificado, "zonas": sorted(E.zonas), "tipo": E.tipo,
+         "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
     a["firma"] = nucleo.firmar_registro(a, E.sk)
     return a
 
@@ -121,11 +136,51 @@ def _url_ok(u):
     return isinstance(u, str) and len(u) <= 200 and re.match(r"^https?://[^\s/?#]+(:\d+)?$", u) is not None
 
 
+# ------------------------------------------------------------------ zonas (geohash): qué guarda cada nodo
+def zonas_validas(z):
+    return isinstance(z, list) and len(z) <= MAX_ZONAS and len(set(z)) == len(z) and all(isinstance(x, str) and PREFIJO_G.match(x) for x in z)
+
+
+def cubre(zonas, geohash):
+    """¿Una lista de zonas cubre este geohash? [] = todo; si no, la zona y el geohash deben ser uno prefijo del otro."""
+    return not zonas or any(geohash.startswith(z) or z.startswith(geohash) for z in zonas)
+
+
+def zonas_de(ev):
+    """Prefijos de geohash que lleva un evento (etiquetas `g`, y el geohash de un lugar `l`)."""
+    out = {t[1] for t in ev.get("tags", []) if len(t) > 1 and t[0] == "g" and isinstance(t[1], str) and PREFIJO_G.match(t[1])}
+    out |= {t[1][:8] for t in ev.get("tags", []) if len(t) > 1 and t[0] == "l" and isinstance(t[1], str) and PREFIJO_G.match(t[1][:8])}
+    return out
+
+
+def en_zona(ev, zonas):
+    """¿Un evento de evidencia (o fusión) pertenece a estas zonas? Sin etiqueta `g` (evidencias antiguas) solo en nodos que lo cubren todo."""
+    if not zonas:
+        return True
+    return any(z in zonas for z in zonas_de(ev))
+
+
+def _destino_e(ev):
+    return [t[1] for t in ev.get("tags", []) if len(t) > 1 and t[0] == "e" and isinstance(t[1], str)]
+
+
+def relevante(ev, zonas, ids_zona):
+    """Qué se le da a un vecino que cubre `zonas`: las evidencias y fusiones de sus zonas, lo que cuelga de ellas
+    (verificaciones y accesos) y SIEMPRE los borrados y retiradas (pequeños; así una réplica parcial nunca resucita lo retirado)."""
+    if not zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+        return True
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION):
+        return en_zona(ev, zonas)
+    if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
+        return any(i in ids_zona for i in _destino_e(ev))
+    return False
+
+
 def anuncio_valido(a, ahora=None):
     """Forma exacta + firma + vigencia. La URL declarada se comprueba aparte (la sirve ella misma)."""
     ahora = ahora if ahora is not None else time.time()
     try:
-        if not isinstance(a, dict) or set(a) != {"v", "clave", "url", "relay", "blossom", "carga", "vecinos", "certificado", "fecha", "caduca", "firma"}:
+        if not isinstance(a, dict) or set(a) != {"v", "clave", "url", "relay", "blossom", "carga", "vecinos", "certificado", "zonas", "tipo", "fecha", "caduca", "firma"}:
             return False
         ent = lambda x: isinstance(x, int) and not isinstance(x, bool)  # noqa: E731
         num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and x >= 0  # noqa: E731
@@ -134,6 +189,7 @@ def anuncio_valido(a, ahora=None):
                 and isinstance(a["relay"], str) and a["relay"].startswith("/") and isinstance(a["blossom"], str) and a["blossom"].startswith("/")
                 and isinstance(c, dict) and all(num(c.get(k)) for k in ("peticiones_min", "conexiones", "eventos", "imagenes", "capacidad", "puntuacion")) and c["capacidad"] > 0
                 and isinstance(a["vecinos"], list) and len(a["vecinos"]) <= MAX_VECINOS_ANUNCIO and all(_url_ok(v) for v in a["vecinos"])
+                and zonas_validas(a["zonas"]) and a["tipo"] in TIPOS_NODO
                 and (a["certificado"] is None or operadores.certificado_valido(a["certificado"], a["clave"], ahora))
                 and ent(a["fecha"]) and ent(a["caduca"]) and a["fecha"] <= ahora + 60 and a["caduca"] > ahora and a["caduca"] - a["fecha"] <= MAX_ANUNCIO
                 and nucleo.firma_valida(a, a["clave"], a["firma"]))
@@ -223,7 +279,80 @@ def rechazar(ev):
             return "evidencia retirada"
         if hashes_de(ev) & ds.BLOQUEADOS:
             return "imagen retirada"
+        if E.caducar and caducada(ev):
+            return "evidencia caducada"
     return None
+
+
+GRACIA_CADUCIDAD = 86400  # s de margen tras `valido_hasta` antes de descartar
+
+
+def caducada(ev):
+    """¿La evidencia superó su `valido_hasta` (más un día de margen)? Los nodos con --caducar no guardan lo vencido."""
+    try:
+        vh = json.loads(ev["content"]).get("valido_hasta")
+        return bool(vh) and nucleo.fecha(vh).timestamp() + GRACIA_CADUCIDAD < time.time()
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return False
+
+
+def purgar_caducadas():
+    """Un nodo móvil (o cualquiera con --caducar) suelta lo vencido para no crecer sin límite. Devuelve cuántas quitó."""
+    if not E.caducar:
+        return 0
+    n = borrar_eventos({e["id"] for e in ds.EVENTOS if e["kind"] == KIND_EVIDENCIA and caducada(e)})
+    if n:
+        ds.guardar_eventos()
+    return n
+
+
+def admitir_sync(ev, ids_lote):
+    """Un nodo parcial solo guarda lo que le toca, aunque el vecino se lo mande: evidencias y fusiones de sus zonas, lo que
+    cuelga de lo que ya tiene (o llega en el mismo lote) y los borrados y retiradas."""
+    if not E.zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+        return True
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION):
+        return en_zona(ev, E.zonas)
+    if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
+        return any(i in ds.IDS or i in ids_lote for i in _destino_e(ev))
+    return False
+
+
+def cumple_replica(u):
+    """¿El vecino tiene de verdad lo que dice cubrir? Sin muestra suficiente se le da el beneficio de la duda."""
+    a = E.auditoria.get(u)
+    return not a or a["total"] < MIN_AUDITORIA or a["ok"] / a["total"] >= UMBRAL_AUDITORIA
+
+
+def replicas():
+    """Cuántas copias vivas y auditadas hay de cada zona de ESTE nodo (él incluido) y qué zonas están por debajo del mínimo."""
+    ahora = time.time()
+    res = {}
+    for z in (sorted(E.zonas) or [""]):
+        n = 1
+        for u, v in E.vecinos.items():
+            a = v["anuncio"]
+            if a["caduca"] > ahora and cumple_replica(u) and (not a["zonas"] or any(z.startswith(x) for x in a["zonas"])):
+                n += 1
+        res[z or "*"] = n
+    return {"zonas": res, "minimo": E.replicas_min, "faltan": sorted(z for z, n in res.items() if n < E.replicas_min)}
+
+
+async def auditar(u):
+    """Comprueba por muestreo que un vecino tiene lo que anuncia cubrir (contra anuncios falsos): le pregunta por una
+    muestra de eventos de SUS zonas que este nodo conoce y que ya han tenido tiempo de llegar."""
+    zv = E.vecinos[u]["anuncio"]["zonas"]
+    viejo = time.time() - GRACIA_AUDITORIA
+    candidatos = [e["id"] for e in ds.EVENTOS if e["kind"] == KIND_EVIDENCIA and e["created_at"] < viejo and (not zv or en_zona(e, zv))]
+    muestra = random.sample(candidatos, min(10, len(candidatos)))
+    if len(muestra) < MIN_AUDITORIA:
+        E.auditoria[u] = {"ok": 0, "total": len(muestra), "t": time.time()}
+        return
+    d = await asyncio.to_thread(http_json, f"{u}/nodo/tiene?ids={','.join(muestra)}", 8)
+    pres = d.get("presentes")
+    if not isinstance(pres, list):
+        raise ValueError("respuesta de /nodo/tiene mal formada")
+    E.auditoria[u] = {"ok": len(set(pres) & set(muestra)), "total": len(muestra), "t": time.time()}
 
 
 def guardar_bloqueados():
@@ -333,7 +462,8 @@ async def sincronizar(url):
     nuevos = 0
     for _ in range(20):  # páginas por ciclo
         cur = E.cursores.get(url, 0)
-        d = await asyncio.to_thread(http_json, f"{url}/nodo/sync?desde={cur}&limite=200", 8)
+        z = f"&zonas={','.join(sorted(E.zonas))}" if E.zonas else ""
+        d = await asyncio.to_thread(http_json, f"{url}/nodo/sync?desde={cur}&limite=200{z}", 8)
         total, sig, evs, gen = d.get("total"), d.get("siguiente"), d.get("eventos"), d.get("gen")
         if not (isinstance(total, int) and isinstance(sig, int) and isinstance(evs, list) and isinstance(gen, int)) or sig < 0:
             raise ValueError("respuesta de sync mal formada")
@@ -346,14 +476,15 @@ async def sincronizar(url):
             E.cursores[url] = 0
             continue
         pend = E.pendientes.setdefault(url, {})
+        ids_lote = {e.get("id") for e in evs[:200] if isinstance(e, dict)}
         for ev in evs[:200]:
-            if isinstance(ev, dict) and aceptar(ev):
+            if isinstance(ev, dict) and admitir_sync(ev, ids_lote) and aceptar(ev):
                 nuevos += 1
                 for h in hashes_de(ev):
                     if h not in ds.BLOBS:
                         pend[h] = 0
         E.cursores[url] = min(sig, total)
-        if sig >= total or not evs:
+        if sig >= total:
             break
     if nuevos:
         ds.guardar_eventos()
@@ -406,10 +537,22 @@ async def ciclo():
                         E.candidatos.add(x)
         except Exception:
             pass
-        try:
-            await sincronizar(u)
-        except Exception as e:
-            print(f"[nodo] sync con {u} falló: {e}", flush=True)
+        if not E.sin_sync:
+            try:
+                await sincronizar(u)
+            except Exception as e:
+                print(f"[nodo] sync con {u} falló: {e}", flush=True)
+        if ahora - E.auditoria.get(u, {}).get("t", 0) > 30 and not E.sin_sync:
+            try:
+                await auditar(u)
+            except Exception:
+                pass
+    purgar_caducadas()
+    f = replicas()["faltan"]
+    if f != E.faltan_antes:
+        E.faltan_antes = f
+        if f:
+            print(f"[nodo] zonas con menos de {E.replicas_min} réplicas: {f}", flush=True)
 
 
 async def bucle(intervalo):
@@ -516,8 +659,18 @@ class Nodo(ds.Unico):
                 limite = min(200, max(1, int(q.get("limite", ["200"])[0])))
             except ValueError:
                 return self._enviar(400, b'{"error":"parametros invalidos"}')
-            lote = ds.EVENTOS[desde:desde + limite]
-            return self._json({"eventos": lote, "siguiente": desde + len(lote), "total": len(ds.EVENTOS), "gen": E.gen})
+            bruto = ds.EVENTOS[desde:desde + limite]
+            zonas = [z for z in q.get("zonas", [""])[0].split(",") if PREFIJO_G.match(z)][:MAX_ZONAS]
+            lote = bruto
+            if zonas:  # vecino parcial: solo lo de sus zonas (el cursor avanza por toda la lista)
+                ids_zona = {e["id"] for e in ds.EVENTOS if e["kind"] == KIND_EVIDENCIA and en_zona(e, zonas)}
+                lote = [e for e in bruto if relevante(e, zonas, ids_zona)]
+            return self._json({"eventos": lote, "siguiente": desde + len(bruto), "total": len(ds.EVENTOS), "gen": E.gen})
+        if ruta.path == "/nodo/tiene":
+            ids = [i for i in urllib.parse.parse_qs(ruta.query).get("ids", [""])[0].split(",") if HEX64.match(i)][:50]
+            return self._json({"presentes": [i for i in ids if i in ds.IDS]})
+        if ruta.path == "/nodo/replicas":
+            return self._json(replicas())
         contar_peticion()
         super().do_GET()
 
@@ -619,6 +772,13 @@ async def principal(args):
     ds.GANCHOS["rechazar"] = rechazar
     ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA) else None
     reconstruir_retiradas()
+    E.zonas = sorted({z.strip().lower() for z in args.zona if PREFIJO_G.match(z.strip().lower())})[:MAX_ZONAS]
+    if len(E.zonas) != len(args.zona):
+        sys.exit("--zona: prefijos de geohash de 1 a 8 caracteres (0-9 y b-z sin a, i, l, o)")
+    E.tipo = args.tipo
+    E.replicas_min = max(1, args.replicas_min)
+    E.sin_sync = args.sin_sync
+    E.caducar = args.caducar
     E.permitir_local = args.permitir_red_local
     E.capacidad = float(args.capacidad)
     E.url = (args.url_publica or f"http://localhost:{args.puerto_app}").rstrip("/")
@@ -659,6 +819,11 @@ if __name__ == "__main__":
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo pruebas)")
     ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
+    ap.add_argument("--zona", action="append", default=[], help="prefijo de geohash (1-8 caracteres) que cubre este nodo; repetible. Sin --zona cubre todo (nodo fijo grande)")
+    ap.add_argument("--tipo", choices=TIPOS_NODO, default="fijo", help="«movil» = intermitente (el resto de nodos no cuenta con él para consultas)")
+    ap.add_argument("--replicas-min", type=int, default=3, help="copias deseadas de cada zona; por debajo se avisa y /nodo/replicas lo lista")
+    ap.add_argument("--caducar", action="store_true", help="descarta y no acepta evidencias pasado su `valido_hasta` (un día de margen)")
+    ap.add_argument("--sin-sync", action="store_true", help=argparse.SUPPRESS)  # solo pruebas: anuncia zonas pero no replica
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)

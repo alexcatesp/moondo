@@ -7,11 +7,11 @@ import { detectarVision, extraerConVision, extraerConOcr, clasificarConVision } 
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
-import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible } from './red.js';
+import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible, cubre, nodosQueCubren } from './red.js';
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara } from './mapa.js';
-import { etiquetasG, celdasQueCubren } from './geohash.js';
+import { etiquetasG, celdasQueCubren, prefijoComun } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { detectarChat, preguntar, idCorto } from './consulta.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
@@ -716,7 +716,7 @@ async function cargarExplorar(reintento = false) {
   let ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
   if (vis.vista || vis.celdasExtra) { // el mapa se ha movido o se mira un lugar: además, lo que haya en esas celdas (geohash), aunque no esté entre las 100 más recientes
     const celdas = [...(vis.vista ? celdasQueCubren(vis.vista.limites).celdas : []), ...(vis.celdasExtra || [])];
-    const z = await consultar(cfg.relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
+    const z = await consultar(await relaysDeZona(cfg, celdas), { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
     const ids = new Set(ev.eventos.map((e) => e.id));
     ev = { ...ev, eventos: [...ev.eventos, ...z.eventos.filter((e) => !ids.has(e.id))] };
   }
@@ -751,6 +751,17 @@ async function cargarExplorar(reintento = false) {
   aplicarFiltroLista();
   marcarMapa();
   detectarChatNodo();
+}
+
+/** Issues #4/#5: cada nodo guarda solo ciertas zonas. Si el nodo asignado no cubre lo que se mira, se consultan los que sí. */
+async function relaysDeZona(cfg, celdas) {
+  try {
+    if (ajustesGuardados().auto === false || !nodoActual) return cfg.relays;
+    const gh = prefijoComun(celdas);
+    if (cubre(nodoActual, gh)) return cfg.relays;
+    const otros = nodosQueCubren(await nodosVivos(), gh).slice(0, 2);
+    return otros.length ? otros.map((n) => n.relay) : cfg.relays;
+  } catch { return cfg.relays; }
 }
 
 // ------------------------------------------------------------ lugares (issue #2: geohash de 8 + nombre normalizado; fusiones corroboradas)

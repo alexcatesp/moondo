@@ -13,7 +13,7 @@ const sk = '22'.repeat(32);
 const pub = publicaDe(sk);
 const AHORA = 1_800_000_000;
 function anuncio(url, puntuacion, extra = {}) {
-  const a = { v: 1, clave: pub, url, relay: '/relay', blossom: '/blossom', carga: { peticiones_min: 0, conexiones: 0, eventos: 0, imagenes: 0, capacidad: 100, puntuacion }, vecinos: [], certificado: null, fecha: AHORA, caduca: AHORA + 90, ...extra };
+  const a = { v: 1, clave: pub, url, relay: '/relay', blossom: '/blossom', carga: { peticiones_min: 0, conexiones: 0, eventos: 0, imagenes: 0, capacidad: 100, puntuacion }, vecinos: [], certificado: null, zonas: [], tipo: 'fijo', fecha: AHORA, caduca: AHORA + 90, ...extra };
   a.firma = firmarRegistro(a, sk);
   return a;
 }
@@ -153,4 +153,19 @@ test('interoperabilidad: un certificado emitido por Python lo valida el móvil',
   const c = JSON.parse(salida);
   assert.equal(certificadoValido(c, c.nodo), true);
   assert.equal(certificadoValido({ ...c, proveedor: 'otro' }, c.nodo), false);
+});
+
+test('zonas y tipo en el anuncio: forma exacta y firma', async () => {
+  const { zonasValidas, cubre, nodosQueCubren } = await import('../js/red.js');
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { zonas: ['ezk', 'ezs4'], tipo: 'movil' }), AHORA), true);
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { zonas: ['EZK'] }), AHORA), false, 'mayúsculas no');
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { zonas: ['ezk', 'ezk'] }), AHORA), false, 'repetidos no');
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { zonas: ['a'] }), AHORA), false, 'la letra a no existe en geohash');
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { zonas: ['123456789'] }), AHORA), false, 'más de 8 caracteres no');
+  assert.equal(anuncioValido(anuncio('http://a:1', 0, { tipo: 'otro' }), AHORA), false);
+  assert.equal(zonasValidas(Array.from({ length: 17 }, (_, i) => 'e' + 'bcdefghjkmnpqrstu'[i])), false, 'máximo 16 zonas');
+  assert.ok(cubre({ zonas: [] }, 'ezksuw80') && cubre({ zonas: ['ezk'] }, 'ezksuw80') && cubre({ zonas: ['ezksuw80'] }, 'ez') && !cubre({ zonas: ['u4p'] }, 'ezksuw80'));
+  const n = (url, zonas, tipo, puntuacion) => ({ url, zonas, tipo, puntuacion });
+  const r = nodosQueCubren([n('m', ['ezk'], 'movil', 0), n('f2', [], 'fijo', 0.5), n('lejos', ['u4p'], 'fijo', 0), n('f1', ['ez'], 'fijo', 0.1)], 'ezksuw80');
+  assert.deepEqual(r.map((x) => x.url), ['f1', 'f2', 'm']);
 });

@@ -72,3 +72,11 @@ export function celdasQueCubren(b, max = 12) {
     if (celdas.size <= max || largo === 1) return { largo, celdas: [...celdas].slice(0, 32) };
   }
 }
+
+/** Prefijo común más largo de una lista de geohashes ('' si no comparten ninguno): la zona mínima que los contiene. */
+export function prefijoComun(celdas) {
+  if (!celdas.length) return '';
+  let p = celdas[0];
+  for (const c of celdas) while (!c.startsWith(p)) p = p.slice(0, -1);
+  return p;
+}
