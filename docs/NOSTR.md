@@ -59,3 +59,8 @@ Por el puerto de la app también se sirven `/relay` (WebSocket, reenviado al rel
   `dificultad` bits a cero. El nodo que la exige responde `OK false "pow: N"` (relay) o `401 {"error":"pow: N"}` (Blossom).
 - `autor` y `verificador` de los registros son claves de un solo uso: la clave del evento Nostr es la misma que firma el registro, y
   la autorización de subida usa otra desechable. Ver `docs/PRIVACIDAD.md`.
+
+
+## Acceso a imágenes selladas
+- **kind 7774** (provisional): `content` = registro `acceso` (`schemas/acceso.schema.json`) firmado por un umbral de custodios; etiqueta `e` = id de
+  la evidencia. Lo publica `tools/custodio.py abrir` antes de descifrar.

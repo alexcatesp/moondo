@@ -86,10 +86,6 @@
             <label for="otro-etiqueta">¿Qué es? En pocas palabras</label>
             <input id="otro-etiqueta" maxlength="60" autocomplete="off" placeholder="p. ej. árbol de Navidad">
           </div>
-          <div class="campo check privado-campo">
-            <input id="privado" type="checkbox">
-            <label for="privado">🔒 Enviar en privado: se cifra en tu móvil y se reparte entre 7 nodos; solo la ve quien tenga el enlace.</label>
-          </div>
         </div>
 
         <div class="paso" id="p-donde" hidden>
@@ -135,15 +131,6 @@
       </div>
     </section>
 
-    <section id="privada" class="vista" hidden>
-      <article class="tarjeta">
-        <div class="cabecera-tarjeta"><h3>🔒 Evidencia privada</h3></div>
-        <div class="cara cara-foto"><div class="marco" id="privada-marco"></div></div>
-        <p class="meta" id="privada-estado" role="status"></p>
-        <div class="pie-tarjeta"><button type="button" class="secundario" id="privada-cerrar">Cerrar</button><button type="button" id="privada-abrir">Abrir</button></div>
-      </article>
-    </section>
-
     <section id="ajustes" class="vista" hidden>
       <div class="segmentos" role="tablist" aria-label="Ajustes">
         <button type="button" role="tab" data-aj="servidores" aria-pressed="true">Servidores</button>
@@ -151,6 +138,7 @@
         <button type="button" role="tab" data-aj="identidad" aria-pressed="false">Identidad</button>
       </div>
       <div class="panel" id="aj-servidores">
+        <div class="campo check"><input id="pruebas" type="checkbox"><label for="pruebas">Modo de pruebas (INSEGURO): sellar sin exigir 7 nodos de operadores distintos. Solo para desarrollo.</label></div>
         <div class="campo check"><input id="auto-nodo" type="checkbox"><label for="auto-nodo">Elegir nodo automáticamente (según su carga)</label></div>
         <div id="nodo-auto">
           <p class="meta" id="nodo-info" role="status"></p>

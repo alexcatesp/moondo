@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bip340
 import confianza
+import sellado
 import nucleo
 import privacidad
 from nucleo import fecha, id_registro
@@ -190,6 +191,12 @@ def main():
         max_img = m.get("captura", {}).get("max_imagenes", 1)
         if len(imagenes) > max_img:
             falla(f"{ruta.name}: {len(imagenes)} imágenes, pero el módulo admite {max_img} (captura.max_imagenes)")
+        for img in imagenes:
+            if "sellada" in img:
+                if img.get("mirrors"):
+                    falla(f"{ruta.name}: una imagen sellada no lleva 'mirrors' (no se pide por hash)")
+                for msg in sellado.sellada_errores(img["sellada"]):
+                    falla(f"{ruta.name}: imagen sellada incoherente: {msg}")
         hashes = [i["hash_sha256"] for i in imagenes]
         if len(set(hashes)) != len(hashes):
             falla(f"{ruta.name}: imágenes con hash repetido")

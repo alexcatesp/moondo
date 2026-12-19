@@ -7,8 +7,8 @@ import { detectarVision, extraerConVision, extraerConOcr, clasificarConVision } 
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
-import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, elegirDiversos, compatible } from './red.js';
-import { N_DEFECTO, sellar, crearEnlace, leerEnlace, recuperar } from './privado.js';
+import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible } from './red.js';
+import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
 
@@ -19,8 +19,8 @@ const MODULOS_MVP = ['carta.restaurante', 'urbano.desperfecto', 'otro'];
 // hacia tools/dev_servidor.py), la app usa el relay y Blossom de ese mismo origen (/relay y /blossom).
 const ES_LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
 const AJUSTES_DEFECTO = ES_LOCAL
-  ? { relays: ['ws://localhost:7777'], blossom: ['http://localhost:7778'], licencia: 'CC0-1.0' }
-  : { relays: [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`], blossom: [`${location.origin}/blossom`], licencia: 'CC0-1.0' };
+  ? { relays: ['ws://localhost:7777'], blossom: ['http://localhost:7778'], licencia: 'CC0-1.0', pruebas: true }
+  : { relays: [`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/relay`], blossom: [`${location.origin}/blossom`], licencia: 'CC0-1.0', pruebas: false };
 
 // ------------------------------------------------------------ utilidades de DOM (nunca innerHTML con datos remotos)
 const $ = (s, r = document) => r.querySelector(s);
@@ -55,13 +55,13 @@ function ajustes() {
 }
 async function cargarRed() {
   const semillas = [];
-  let raiz = [];
+  let raiz = [], custodios = { claves: [], umbral: 0 };
   try {
     const r = await fetch(new URL('../semillas.json', import.meta.url), { cache: 'no-store' });
-    if (r.ok) { const d = await r.json(); semillas.push(...semillasValidas(d)); raiz = operadoresRaiz(d); }
+    if (r.ok) { const d = await r.json(); semillas.push(...semillasValidas(d)); raiz = operadoresRaiz(d); custodios = custodiosRaiz(d); }
   } catch { /* sin lista: basta con el nodo que sirve la app */ }
   if (/^https?:$/.test(location.protocol)) semillas.push(location.origin);
-  return { semillas, raiz };
+  return { semillas, raiz, custodios };
 }
 async function buscarNodo() {
   const { semillas } = await cargarRed();
@@ -124,11 +124,7 @@ function irPaso(nombre) {
   if (nombre === 'revisar') requestAnimationFrame(() => { ajustarLienzo(); pintar(); });
   if (nombre === 'tipo' && cap.mensajeTipo) decir(cap.mensajeTipo, 'contento');
   else if (nombre === 'datos' && cap.modulo?.id === 'carta.restaurante') decir('Puedo leer la carta de la foto: pulsa «Rellenar desde la foto». Luego revísala.', 'feliz');
-  else if (nombre === 'publicar' && $('#privado').checked) decir(`Se cifrará aquí y se repartirá en trozos entre ${N_DEFECTO} nodos. Te daré un enlace: quien lo tenga podrá verla.`, 'feliz');
   else if (MENSAJE_PASO[nombre]) decir(MENSAJE_PASO[nombre], 'feliz');
-  const priv = $('#privado').checked;
-  $('#etiquetas').closest('.campo').hidden = priv;
-  $('#publicar').textContent = priv ? 'Cifrar y enviar' : 'Publicar';
 }
 
 function actualizarBarra() {
@@ -146,10 +142,6 @@ async function avanzar() {
       if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras en tu foto…', 'pensando');
       break;
     case 'tipo':
-      if ($('#privado').checked) {
-        if (cap.paginas.length > 1) return fallo('En privado va una sola foto: quita las páginas que sobren.');
-        return irPaso('publicar'); // sin tipo, ubicación ni datos: solo la imagen cifrada
-      }
       if (!cap.modulo) return fallo('Elige qué has fotografiado.');
       if (cap.modulo.id === 'otro' && !$('#otro-etiqueta').value.trim()) return fallo('Dime en pocas palabras qué es.');
       if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: vuelve atrás y quita las que sobren.`);
@@ -168,7 +160,6 @@ async function avanzar() {
 }
 
 function retroceder() {
-  if (cap.paso === 'publicar' && $('#privado').checked) return irPaso('tipo');
   const i = PASOS.indexOf(cap.paso);
   if (i > 0) irPaso(PASOS[i - 1]);
 }
@@ -554,8 +545,6 @@ async function extraerDatos() {
 
 function reiniciarCaptura() {
   cap.token++; // invalida cualquier detección en curso
-  $('#privado').checked = false;
-  $('#tipos').hidden = false;
   vaciar($('#resultado'));
   cap.paginas = [];
   cap.idx = 0;
@@ -607,7 +596,6 @@ async function publicarEvidencia() {
   const out = $('#resultado');
   vaciar(out);
   const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); };
-  if ($('#privado').checked) return publicarPrivada(out, fallo);
   const m = cap.modulo;
   if (!m) return fallo('Elige qué has fotografiado.');
   if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');
@@ -618,7 +606,7 @@ async function publicarEvidencia() {
   const cfg = ajustes();
   if (!cfg.relays.length || !cfg.blossom.length) return fallo('Configura al menos un relay y un servidor de imágenes en Ajustes.');
   const externos = [...cfg.relays, ...cfg.blossom].filter((u) => !esLocal(u));
-  if (externos.length && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLa imagen anonimizada y los datos serán públicos y no se podrán borrar de forma fiable. ¿Continuar?`)) return;
+  if (externos.length && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLos datos serán públicos y no se podrán borrar de forma fiable; la imagen va cifrada y troceada. ¿Continuar?`)) return;
 
   cap.ocupado = true;
   $('#publicar').disabled = true;
@@ -632,7 +620,9 @@ async function publicarEvidencia() {
     }
     if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
     const { sk, pub } = claveEvidencia(blobs[0].hash); // clave de un solo uso: ningún otro registro lleva la misma
-    const refImagen = (b) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, ...(cfg.blossom.length ? { mirrors: cfg.blossom.map((u) => u.replace(/\/$/, '')) } : {}) });
+    out.append(el('p', {}, 'Cifrando y repartiendo la imagen…'));
+    const sellos = await sellarYSubir(blobs, cfg); // la imagen nunca sale en claro: trozos cifrados en nodos distintos y clave entre custodios
+    const refImagen = (b, i) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, sellada: sellos[i] });
     const obs = new Date($('#fecha-obs').value || Date.now());
     const ahora = new Date();
     const datos = cap.form.obtener();
@@ -651,7 +641,7 @@ async function publicarEvidencia() {
       creado: ahora.toISOString(),
       fecha_observacion: obs.toISOString(),
       ubicacion: cap.ubicacion,
-      imagen: refImagen(blobs[0]),
+      imagen: refImagen(blobs[0], 0),
       captura: { ediciones_declaradas: [...(cap.paginas.every((p) => p.detector === 'auto') ? ['difuminado_automatico'] : []), ...(cap.paginas.some((p) => p.regiones.some((r) => !r.auto)) ? ['difuminado_manual'] : [])], app_version: VERSION_APP },
       privacidad: {
         riesgo: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii),
@@ -665,14 +655,12 @@ async function publicarEvidencia() {
     };
     if (m.caducidad_dias) registro.valido_hasta = new Date(obs.getTime() + m.caducidad_dias * 86400000).toISOString();
     if (etiquetas.length) registro.etiquetas = etiquetas;
-    if (blobs.length > 1) registro.imagenes_adicionales = blobs.slice(1).map(refImagen);
+    if (blobs.length > 1) registro.imagenes_adicionales = blobs.slice(1).map((b, i) => refImagen(b, i + 1));
     registro.firma = firmarRegistro(registro, sk);
 
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
-    out.append(el('p', {}, blobs.length > 1 ? `Subiendo ${blobs.length} imágenes…` : 'Subiendo imagen…'));
-    for (const s of cfg.blossom) for (const b of blobs) await subirBlob(s, b.blob);
     const { resultados: res } = await publicarMinando(cfg.relays, {
       kind: KIND.evidencia,
       content: JSON.stringify(registro),
@@ -860,10 +848,11 @@ function pintarTarjeta(t, cfg) {
     const mal = [...estadoImg.values()].filter((v) => !v).length;
     chipImg.hidden = false;
     chipImg.className = 'chip ' + (mal ? 'mal' : 'ok');
-    chipImg.textContent = mal ? `imagen ✗ (${mal}/${imagenes.length})` : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`;
+    chipImg.textContent = mal ? `imagen ✗ (${mal}/${imagenes.length})` : imagenes.every((x) => x.sellada) ? 'sellada 🔒' : `imagen${imagenes.length > 1 ? 'es' : ''} ✓`;
   };
   const pedir = (i) => {
     const im = imagenes[i];
+    if (im.sellada) { imgCache.set(im.hash_sha256, 'sellada'); estadoImg.set(i, true); resumenImg(); return; }
     if (imgCache.has(im.hash_sha256) || estadoImg.has(i)) return;
     descargarBlob(t.servidores, im.hash_sha256).then((d) => {
       if (d && d.hashCoincide) { const u = URL.createObjectURL(d.blob); urls.add(u); imgCache.set(im.hash_sha256, u); estadoImg.set(i, true); }
@@ -876,6 +865,7 @@ function pintarTarjeta(t, cfg) {
     const im = imagenes[k], v = imgCache.get(im.hash_sha256);
     if (!v) marco.append(el('span', { class: 'meta' }, 'Cargando imagen…'));
     else if (v === 'hash') marco.append(el('span', { class: 'error' }, 'La imagen no coincide con su hash: descartada.'));
+    else if (v === 'sellada') marco.append(el('div', { class: 'sellada' }, el('b', {}, '🔒 Foto sellada'), el('span', { class: 'meta' }, `Cifrada y repartida en ${im.sellada.n} nodos; solo la abren ${im.sellada.umbral} de ${im.sellada.sobres.length} custodios (orden judicial o auditoría) y cada acceso queda registrado. Hash ${im.hash_sha256.slice(0, 10)}…`)));
     else if (v === 'falta') marco.append(el('span', { class: 'error' }, 'Imagen no disponible en los servidores.'));
     else marco.append(el('img', { src: v, alt: imagenes.length > 1 ? `Página ${k + 1} de ${imagenes.length}, anonimizada` : 'Imagen anonimizada de la evidencia' }));
     posImg.textContent = imagenes.length > 1 ? `Página ${k + 1} de ${imagenes.length}` : '';
@@ -931,98 +921,47 @@ function pintarTarjeta(t, cfg) {
 }
 
 /** Retira una evidencia propia: evento de borrado (NIP-09) que los nodos replican y aplican (también a la imagen). */
-// ---- modo privado: cifrado en el móvil + trozos repartidos entre nodos distintos
-async function publicarPrivada(out, fallo) {
-  if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');
-  if (cap.paginas.length !== 1 || !cap.paginas[0].base) return fallo('En privado va una sola foto.');
-  if (!$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
-  cap.ocupado = true;
-  $('#publicar').disabled = true;
-  try {
-    decir('Buscando nodos donde repartir los trozos…', 'pensando');
-    const { semillas, raiz } = await cargarRed();
+/**
+ * Sella cada imagen: la cifra en el móvil, reparte el texto cifrado en 7 trozos (uno por nodo distinto: operadores,
+ * proveedores y países diversos) y reparte la clave entre los custodios con umbral. Devuelve los descriptores `sellada`.
+ * En «modo de pruebas» (inseguro, por defecto solo en local) los trozos van a los servidores de Ajustes sin exigir diversidad.
+ */
+async function sellarYSubir(blobs, cfg) {
+  const { semillas, raiz, custodios } = await cargarRed();
+  if (!custodios.claves.length) throw new Error('Esta app no trae custodios firmados: sin ellos no se puede sellar la imagen y no se publica sin sellar.');
+  const pruebas = ajustesGuardados().pruebas === true;
+  let nodos;
+  if (pruebas) {
+    nodos = cfg.blossom.map((u) => ({ blossom: u.replace(/\/$/, '') }));
+    if (!nodos.length) throw new Error('No hay servidor de imágenes en Ajustes.');
+  } else {
     const conocidos = await descubrirNodos({ semillas, raiz });
-    // un operador y un proveedor una sola vez (y como mucho 2 por país), solo operadores de fiar: así 4 nodos no son de la misma persona por descuido
-    const nodos = elegirDiversos(conocidos, { n: conocidos.length });
-    if (nodos.length < N_DEFECTO) return fallo(`Para repartirla hacen falta ${N_DEFECTO} nodos de operadores de confianza distintos (un operador, un proveedor y, como mucho, 2 por país) y solo hay ${nodos.length} de ${conocidos.length} conocidos. Con menos no la envío: así ningún operador podría juntar trozos de más.`);
-    const p = cap.paginas[0];
-    const blob = await exportar(renderizar(p.base, p.regiones));
-    decir('Cifrando en tu móvil…', 'pensando');
-    const { meta, trozos } = await sellar(new Uint8Array(await blob.arrayBuffer()), blob.type);
-    const ubic = [];
+    nodos = elegirDiversos(conocidos, { n: conocidos.length }); // un operador y un proveedor una vez; ≤2 por país; solo operadores de fiar
+    if (nodos.length < 7) throw new Error(`Para sellar la imagen hacen falta 7 nodos de operadores de confianza distintos (un operador, un proveedor y, como mucho, 2 por país) y hay ${nodos.length} de ${conocidos.length} conocidos. Con menos no la envío: ningún operador debe juntar trozos de más.`);
+  }
+  const sellos = [];
+  for (const b of blobs) {
+    const { sellada, trozos } = await sellarImagen(new Uint8Array(await b.blob.arrayBuffer()), b.blob.type, custodios.claves, custodios.umbral);
+    const usados = [];
     let sig = 0;
     for (let i = 0; i < trozos.length; i++) {
-      const bytes = trozos[i];
       let subido = false;
-      while (!subido && sig < nodos.length) { // si un nodo falla, ese trozo va al siguiente (un nodo nunca recibe dos)
-        const nodo = nodos[sig++];
-        if (!compatible(ubic.map((u) => u.nodo), nodo)) continue; // la diversidad se mantiene también al reponer
+      while (!subido && (pruebas || sig < nodos.length)) { // un nodo que falla cede su trozo al siguiente (nunca dos a uno)
+        const nodo = pruebas ? nodos[i % nodos.length] : nodos[sig++];
+        if (!pruebas && !compatible(usados, nodo)) continue;
         try {
-          const hash = await subirBlob(nodo.blossom, new Blob([bytes], { type: 'application/octet-stream' }));
-          if (hash !== sha256Hex(bytes)) throw new Error('hash distinto');
-          ubic.push({ i, hash, url: nodo.blossom, nodo });
+          const hash = await subirBlob(nodo.blossom, new Blob([trozos[i]], { type: 'application/octet-stream' }));
+          if (hash !== sha256Hex(trozos[i])) throw new Error('hash distinto');
+          sellada.trozos.push({ i, hash, url: nodo.blossom });
+          usados.push(nodo);
           subido = true;
-        } catch { /* siguiente nodo */ }
+        } catch { if (pruebas) break; }
       }
-      if (!subido) return fallo(`No he podido colocar todos los trozos (${ubic.length} de ${trozos.length}): no se ha enviado un enlace utilizable.`);
-      decir(`Enviado trozo ${i + 1} de ${trozos.length}…`, 'pensando');
+      if (!subido) throw new Error(`No he podido colocar todos los trozos de la imagen (${sellada.trozos.length} de ${trozos.length}): no publico nada.`);
     }
-    const enlace = location.origin + location.pathname + crearEnlace(meta, ubic.map(({ nodo, ...u }) => u));
-    vaciar(out);
-    out.append(
-      el('p', {}, 'Listo. Este enlace es la única forma de verla: quien lo tenga puede abrirla y reenviarla; si lo pierdes, no hay manera de recuperarla.'),
-      el('input', { id: 'enlace-privado', readonly: true, value: enlace, 'aria-label': 'Enlace privado' }),
-      el('div', { class: 'acciones' },
-        el('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(enlace); aviso('Enlace copiado.'); } catch { $('#enlace-privado').select(); aviso('Selecciónalo y cópialo a mano.'); } } }, 'Copiar'),
-        navigator.share ? el('button', { type: 'button', class: 'secundario', onclick: () => navigator.share({ title: 'Moondo (privado)', url: enlace }).catch(() => {}) }, 'Compartir') : null,
-        el('button', { type: 'button', class: 'secundario', onclick: reiniciarCaptura }, 'Hecho')));
-    $('#publicar').hidden = true;
-    decir('¡Enviada en privado! Copia el enlace antes de salir.', 'contento');
-  } catch (e) {
-    fallo('No se pudo enviar en privado: ' + e.message);
-  } finally {
-    cap.ocupado = false;
-    $('#publicar').disabled = false;
+    sellos.push(sellada);
   }
-}
-
-async function pedirBytes(url) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 10000);
-  try {
-    const r = await fetch(url, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (!r.ok || Number(r.headers.get('Content-Length') || 0) > 4 * 1024 * 1024) return null;
-    const b = new Uint8Array(await r.arrayBuffer());
-    return b.length <= 4 * 1024 * 1024 ? b : null;
-  } catch { return null; } finally { clearTimeout(t); }
-}
-
-let urlPrivada = null;
-function abrirPrivado(texto) {
-  const estado = $('#privada-estado'), marco = $('#privada-marco'), abrir = $('#privada-abrir');
-  vaciar(marco);
-  ir('privada');
-  let enlace;
-  try { enlace = leerEnlace(texto); } catch (e) { estado.textContent = e.message + '.'; abrir.hidden = true; return; }
-  const hosts = [...new Set(enlace.trozos.map((t) => new URL(t.url).host))];
-  estado.textContent = `Este enlace pedirá ${enlace.meta.k} trozos cifrados a ${hosts.length} servidor(es) (${hosts.join(', ')}). Ninguno tiene la imagen entera; la clave está en el enlace y no sale de tu móvil.`;
-  abrir.hidden = false;
-  abrir.disabled = false;
-  abrir.onclick = async () => {
-    abrir.disabled = true;
-    estado.textContent = 'Recuperando trozos y descifrando…';
-    try {
-      const bytes = await recuperar(enlace, pedirBytes);
-      if (urlPrivada) URL.revokeObjectURL(urlPrivada);
-      urlPrivada = URL.createObjectURL(new Blob([bytes], { type: enlace.meta.mime }));
-      marco.append(el('img', { src: urlPrivada, alt: 'Evidencia privada descifrada' }));
-      estado.textContent = 'Descifrada en tu móvil. Al cerrar esta pantalla se olvida.';
-      abrir.hidden = true;
-    } catch (e) {
-      estado.textContent = 'No se pudo abrir: ' + e.message;
-      abrir.disabled = false;
-    }
-  };
+  return sellos;
 }
 
 async function retirar(t, cfg) {
@@ -1064,6 +1003,7 @@ function pintarNodo() {
 function pintarAjustes() {
   const cfg = ajustesGuardados();
   pintarNodo();
+  $('#pruebas').checked = cfg.pruebas === true;
   $('#relays').value = cfg.relays.join('\n');
   $('#blossom').value = cfg.blossom.join('\n');
   $('#licencia').value = cfg.licencia;
@@ -1079,7 +1019,7 @@ function iniciarAjustes() {
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
     const visionUrl = $('#vision-url').value.trim();
     if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
-    guardarAjustes({ auto, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
+    guardarAjustes({ auto, pruebas: $('#pruebas').checked, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
     aviso('Ajustes guardados.');
     if (auto && !nodoActual) buscarNodo().then(pintarNodo);
     pintarNodo();
@@ -1134,16 +1074,6 @@ async function arrancar() {
   await iniciarCaptura();
   await eligiendo;
   ir('explorar');
-  $('#privado').addEventListener('change', () => { const p = $('#privado').checked; $('#tipos').hidden = p; if (p) $('#otro-campo').hidden = true; else sincronizarOtro(); });
-  $('#privada-cerrar').addEventListener('click', () => {
-    if (urlPrivada) { URL.revokeObjectURL(urlPrivada); urlPrivada = null; }
-    vaciar($('#privada-marco'));
-    history.replaceState(null, '', location.pathname);
-    ir('explorar');
-  });
-  const alHash = () => { if (location.hash.startsWith('#privado=')) abrirPrivado(location.hash); };
-  window.addEventListener('hashchange', alHash);
-  alHash();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 

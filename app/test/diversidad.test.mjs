@@ -36,9 +36,12 @@ test('elegirDiversos sobre nodos reales: un operador una vez y ≤2 por país', 
       '--intervalo', '8', '--permitir-red-local', '--url-publica', `http://127.0.0.1:${p}`, ...semilla], { stdio: 'ignore' }));
   });
   for (let i = 0; i < PLAN.length; i++) await esperar(`http://127.0.0.1:${BASE + i * 10}/nodo`);
-  await new Promise((r) => setTimeout(r, 16000)); // gossip (verificar firmas en Python puro es lento: no se sondea más a menudo)
-
-  const conocidos = await descubrirNodos({ semillas: [`http://127.0.0.1:${BASE}`], raiz: [...fundadores] });
+  // gossip: verificar firmas en Python puro es lento; se espera hasta que todos aparezcan (o 60 s)
+  let conocidos = [];
+  for (const fin = Date.now() + 60000; Date.now() < fin && conocidos.length < PLAN.length;) {
+    await new Promise((r) => setTimeout(r, 4000));
+    conocidos = await descubrirNodos({ semillas: [`http://127.0.0.1:${BASE}`], raiz: [...fundadores] });
+  }
   assert.equal(conocidos.length, 5);
   assert.ok(conocidos.every((n) => n.operador?.confiable));
   const elegidos = elegirDiversos(conocidos, { n: 5 });

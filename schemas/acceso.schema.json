@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/moondo/schemas/acceso.schema.json",
+  "title": "Acceso a una imagen sellada",
+  "description": "Registro PÚBLICO y firmado de que un umbral de custodios ha abierto la imagen sellada de una evidencia (orden judicial o auditoría de los propios custodios). Sin este registro publicado no se abre nada: la herramienta de los custodios (tools/custodio.py) lo publica antes de descifrar. Cada custodio firma el SHA-256 del JSON canónico (RFC 8785) del registro sin el campo 'custodios'. Vale si reúne al menos el 'umbral' de la imagen sellada de firmas de custodios distintos que son destinatarios de sus sobres.",
+  "type": "object",
+  "required": ["version_nucleo", "evidencia_sha256", "imagen_sha256", "motivo", "referencia", "fecha", "custodios"],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "evidencia_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "'id' del registro de evidencia cuya imagen se abre." },
+    "imagen_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Hash de la imagen abierta (principal o adicional) de esa evidencia." },
+    "motivo": { "enum": ["orden_judicial", "auditoria_custodios"] },
+    "referencia": { "type": "string", "minLength": 3, "maxLength": 300, "description": "Identificación de la orden o del expediente, o la razón de la auditoría. Texto libre: no pongas datos de personas." },
+    "orden_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Opcional. SHA-256 del documento de la orden, para poder comprobarlo después sin publicarlo." },
+    "fecha": { "type": "string", "format": "date-time" },
+    "custodios": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": ["clave", "firma"],
+        "additionalProperties": false,
+        "properties": {
+          "clave": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "firma": { "type": "string", "pattern": "^[a-f0-9]{128}$" }
+        }
+      }
+    }
+  }
+}

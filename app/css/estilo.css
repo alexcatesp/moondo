@@ -251,8 +251,5 @@ html { overflow: hidden; } main { overflow: hidden; } .paso { overflow: hidden; 
 fieldset { min-width: 0; max-width: 100%; }
 #datos, #datos fieldset, .carril { min-width: 0; max-width: 100%; }
 
-/* Modo privado */
-.privado-campo { margin-top: auto; padding: .5rem .7rem; border: 1.5px dashed var(--linea); border-radius: 14px; background: color-mix(in srgb, var(--acento) 6%, transparent); }
-#enlace-privado { width: 100%; font-size: .78rem; }
-#resultado .acciones { margin-top: .4rem; }
-#privada .tarjeta { margin-top: .4rem; }
+
+.sellada { display: grid; gap: .4rem; place-content: center; text-align: center; padding: 1.2rem; }

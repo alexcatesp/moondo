@@ -112,3 +112,26 @@ En una red abierta no se puede *impedir* que una persona monte varios nodos; se 
 - **Límites:** los país y proveedor son declarados (falseables); una persona puede conseguir varios operadores si convence a
   fundadores o se los inventa donde no se vigila; la clave de fundadores de esta versión es de desarrollo. Por eso, en la fase 3 la
   clave de la imagen no depende de los nodos sino de custodios con umbral.
+
+
+## Imágenes selladas (siempre) y custodios
+Decisión del proyecto: **las fotos no son públicas**. Lo público es el resultado (los datos extraídos, firmados) y el hash de la foto, que
+la compromete sin revelarla. Las personas y los agentes de IA consumen datos; la foto solo se abre con orden judicial o auditoría.
+- **Sellado en el móvil** (`app/js/sellado.js`, `privado.js`): la foto anonimizada se cifra con AES-256-GCM y el texto cifrado se reparte en
+  7 trozos (Reed-Solomon, cualesquiera 4 lo recomponen), cada uno en un nodo distinto (operadores diversos, ver arriba). Los nodos no tienen
+  ni la clave ni la foto ni el texto cifrado entero.
+- **La clave no depende de los nodos:** se reparte con Shamir sobre GF(256) entre los **custodios** (por defecto 3 de 5, lista firmada en
+  `app/semillas.json`: `custodios`, `umbral_custodios`) y cada parte viaja cifrada (ECIES sobre secp256k1) para un solo custodio, dentro del
+  propio registro (`imagen.sellada`, ver `schemas/evidencia.schema.json`). Con menos del umbral de custodios no se sabe nada de la clave;
+  con 4 nodos en connivencia solo se junta texto cifrado.
+- **Abrir una imagen** (`tools/custodio.py`): un umbral de custodios firma un registro de **acceso** (`schemas/acceso.schema.json`: motivo
+  `orden_judicial` o `auditoria_custodios`, referencia, hash opcional de la orden); la herramienta lo **publica en un relay (kind 7774)
+  antes de descifrar** y, si no puede, no abre nada. Comprueba que lo descifrado coincide con el hash del registro. Cualquiera puede ver
+  quién accedió (claves de custodios), a qué evidencia, cuándo y con qué motivo.
+- **Los datos extraídos siguen siendo públicos y verificables**; la verificación de una evidencia se apoya en sus datos y en corroboraciones
+  independientes, no en que todo el mundo vea la foto. Perdemos la auditoría visual abierta: es el precio de la privacidad.
+- **Límites:** los custodios de esta versión son claves de DESARROLLO con clave pública conocida (no dan privacidad hasta que se sustituyan
+  por custodios reales y se vuelva a firmar `semillas.json`); un umbral de custodios coludidos abre todo (de ahí la diversidad entre
+  custodios y el registro público); los trozos no se retiran con la retirada del evento; no hay rotación ni revocación de custodios, y las
+  imágenes ya selladas siguen atadas a los custodios de entonces; el registro de acceso lo publica quien abre, un custodio malicioso podría
+  usar su parte fuera de la herramienta (por eso hace falta umbral); en «modo de pruebas» (Ajustes, solo desarrollo) no se exige diversidad de nodos.

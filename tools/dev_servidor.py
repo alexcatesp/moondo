@@ -32,7 +32,7 @@ import bip340  # noqa: E402
 
 RAIZ = AQUI.parent
 MAX_BLOB = 5 * 1024 * 1024
-MIME_OK = {"image/webp", "image/jpeg", "image/png", "image/avif"}  # nada de SVG ni HTML
+MIME_OK = {"image/webp", "image/jpeg", "image/png", "image/avif", "application/octet-stream"}  # octet-stream: trozos cifrados de imágenes selladas (opacos; se sirven con nosniff y sandbox)  # nada de SVG ni HTML
 EVENTOS = []          # lista de eventos aceptados
 IDS = set()           # ids ya aceptados (duplicados en O(1))
 BLOBS = {}            # sha256 -> (bytes, mime)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 DESTINO = RAIZ / "app" / "data"
-ESQUEMAS = ["evidencia", "verificacion", "estado", "revision", "denuncia"]
+ESQUEMAS = ["evidencia", "verificacion", "estado", "revision", "denuncia", "acceso"]
 
 
 def esperado():

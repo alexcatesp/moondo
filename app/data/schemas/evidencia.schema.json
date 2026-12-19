@@ -278,7 +278,113 @@
             "type": "string",
             "format": "uri"
           },
-          "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera)."
+          "description": "Servidores de blobs sugeridos (opcional; el hash basta para pedirla a cualquiera). No se usa con 'sellada'."
+        },
+        "sellada": {
+          "type": "object",
+          "description": "Imagen SELLADA: la foto anonimizada está cifrada (AES-256-GCM) y troceada entre nodos; su clave está repartida entre custodios con umbral (Shamir) y cada parte va cifrada para un custodio. 'hash_sha256' es el de la imagen en claro: compromete el resultado con la foto sin revelarla. Solo un umbral de custodios puede recomponerla, y cada acceso deja un registro público (acceso.schema.json). Ver docs/PRIVACIDAD.md.",
+          "required": [
+            "v",
+            "k",
+            "n",
+            "len",
+            "nonce",
+            "umbral",
+            "trozos",
+            "sobres"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "k": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 32,
+              "description": "Trozos necesarios para recomponer el texto cifrado."
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 32,
+              "description": "Trozos totales (uno por nodo)."
+            },
+            "len": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "nonce": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "umbral": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 16,
+              "description": "Custodios necesarios para abrir la clave."
+            },
+            "trozos": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "required": [
+                  "i",
+                  "hash",
+                  "url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "i": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 31
+                  },
+                  "hash": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            "sobres": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 16,
+              "items": {
+                "type": "object",
+                "required": [
+                  "custodio",
+                  "efimera",
+                  "nonce",
+                  "ct"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "custodio": {
+                    "$ref": "#/$defs/clave_publica"
+                  },
+                  "efimera": {
+                    "$ref": "#/$defs/clave_publica"
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{24}$"
+                  },
+                  "ct": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{98}$",
+                    "description": "33 bytes (x + 32 de la parte) + 16 de etiqueta GCM, en hex."
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

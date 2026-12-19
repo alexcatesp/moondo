@@ -20,6 +20,8 @@ for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
 const mul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
 const inv = (a) => { if (!a) throw new Error('división por cero'); return EXP[255 - LOG[a]]; };
 
+export const gfMul = mul, gfInv = inv; // para el reparto de la clave entre custodios (sellado.js)
+
 /** Reparte `datos` en n trozos; con cualesquiera k se recompone. El trozo i evalúa el polinomio en x = i + 1. */
 export function dividir(datos, k, n) {
   if (!(k >= 2 && n >= k && n <= 32)) throw new Error('k y n no válidos');

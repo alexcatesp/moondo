@@ -66,6 +66,15 @@ export function operadoresRaiz(d) {
   } catch { return []; }
 }
 
+/** Custodios de las imágenes selladas y su umbral, de la lista firmada del proyecto. Sin lista válida: ninguno (no se puede sellar). */
+export function custodiosRaiz(d) {
+  try {
+    if (!d || d.clave !== CLAVE_SEMILLAS || !Array.isArray(d.custodios) || !firmaValida(d, d.clave, d.firma)) return { claves: [], umbral: 0 };
+    const claves = [...new Set(d.custodios.filter((x) => HEX64.test(x)))];
+    return Number.isInteger(d.umbral_custodios) && d.umbral_custodios >= 2 && d.umbral_custodios <= claves.length ? { claves, umbral: d.umbral_custodios } : { claves: [], umbral: 0 };
+  } catch { return { claves: [], umbral: 0 }; }
+}
+
 /** {operador, pais, proveedor, confiable} de un anuncio ya validado, o null si el nodo no declara operador. */
 export function infoOperador(a, fundadores) {
   const c = a.certificado;
