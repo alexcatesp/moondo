@@ -264,3 +264,13 @@ fieldset { min-width: 0; max-width: 100%; }
 .mapa-ctl { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
 .mapa-ctl .redondo { width: 40px; height: 40px; font-size: 1.3rem; background: #fffd; color: #222; border: 1px solid #0003; }
 .mapa-attr { position: absolute; left: 0; bottom: 0; padding: .1rem .4rem; font-size: .7rem; background: #fffc; color: #222; border-top-right-radius: 8px; }
+
+/* Chat con IA de Explorar: cabe en la pantalla sin desplazarla; solo la respuesta, si fuese larga, se recorta con scroll interno */
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .5rem; }
+.chat[hidden] { display: none; }
+.chat-resp { flex: 1; min-height: 0; overflow: auto; padding: .75rem .9rem; border-radius: 16px; background: var(--superficie); border: 1.5px solid var(--linea); }
+.chat-resp p { margin: 0 0 .4rem; } .chat-resp .pregunta { font-weight: 600; color: var(--tenue); }
+.chat-citas { flex: none; display: flex; gap: .4rem; overflow-x: auto; }
+.chat-citas button { flex: none; min-height: 0; padding: .35rem .7rem; font-size: .85rem; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; }
+.chat-aviso, .chat .meta { margin: 0; font-size: .8rem; }
+.chat-form { flex: none; display: flex; gap: .5rem; } .chat-form input { flex: 1; min-width: 0; } .chat-form button { flex: none; }

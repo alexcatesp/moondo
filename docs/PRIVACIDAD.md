@@ -111,7 +111,7 @@ la trayectoria de una persona; por eso **cada evidencia y cada verificación se 
   no recibe nada del móvil. **Límite:** tu nodo sí ve tu IP y qué zona miras (las teselas y la consulta `#g` de evidencias por celda
   de geohash revelan el área); no pasa por el relé cifrado. Las evidencias son públicas y llevan su posición exacta (por diseño);
   la etiqueta `g` solo la indexa. Quien monte un nodo debe usar una fuente de teselas con licencia y atribución (`--teselas`).
-- **Pendiente:** chat con IA en Explorar.
+- **Chat con IA en Explorar (fase 5, parcial):** el modelo del nodo (Ollama, `/ollama/`) responde sobre las evidencias ya cargadas; solo ve fichas de texto (nunca imágenes, que están selladas) y la app solo da por citadas las que realmente se le pasaron. **Límite:** la pregunta viaja directa al nodo, que ve tu IP y lo que preguntas; **pendiente:** enviarla por el relé cifrado y usar primero un modelo local del teléfono.
 
 ## Operadores de nodos: que cuatro nodos no sean de la misma persona
 En una red abierta no se puede *impedir* que una persona monte varios nodos; se dificulta (`tools/operadores.py`, `app/js/red.js`):
