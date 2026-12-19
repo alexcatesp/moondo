@@ -1,25 +1,22 @@
-// Lógica pura (sin DOM) del análisis en directo de la cámara: cuándo se bloquea el disparador y qué pista
+// Lógica pura (sin DOM) del análisis en directo de la cámara: qué avisar (las caras se difuminan, no se bloquea) y qué pista
 // de tipo da lo que se ve. Se prueba en Node (app/test/escena.test.mjs).
 
 export const UMBRAL_CARA = 0.5;       // confianza mínima para considerar que hay una cara
 export const UMBRAL_PERSONA = 0.5;    // idem para una persona de cuerpo entero (COCO)
-export const AREA_PERSONA_BLOQUEO = 0.10; // una persona que ocupe más de este % del cuadro bloquea
 const VEHICULOS = new Set(['car', 'truck', 'bus', 'motorcycle']);
 
 /**
  * caras:   [{x,y,w,h,score}]  (px del fotograma)
  * objetos: [{categoria,score,x,y,w,h}] (COCO)
- * Devuelve {bloqueo: null|'cara'|'persona', estado: 'feliz'|'alerta'|'mirando', mensaje, avisos[]}.
+ * Nunca bloquea: las caras se difuminan en directo y se tapan al hacer la foto (bloqueo queda siempre null).
+ * Devuelve {bloqueo: null, estado: 'feliz'|'mirando', mensaje, avisos[]}.
  */
-export function evaluarEscena({ caras = [], objetos = [], ancho = 1, alto = 1 }) {
-  const area = ancho * alto;
+export function evaluarEscena({ caras = [], objetos = [] }) {
   const cs = caras.filter((c) => c.score >= UMBRAL_CARA);
   const personas = objetos.filter((o) => o.categoria === 'person' && o.score >= UMBRAL_PERSONA);
-  const grandes = personas.filter((o) => (o.w * o.h) / area >= AREA_PERSONA_BLOQUEO);
   const avisos = [];
   if (objetos.some((o) => VEHICULOS.has(o.categoria) && o.score >= 0.4)) avisos.push('Hay un vehículo: tapa la matrícula a mano después.');
-  if (cs.length) return { bloqueo: 'cara', estado: 'alerta', mensaje: cs.length === 1 ? 'Veo una cara. Apunta a otro sitio: no se puede hacer la foto.' : `Veo ${cs.length} caras. Apunta a otro sitio: no se puede hacer la foto.`, avisos };
-  if (grandes.length) return { bloqueo: 'persona', estado: 'alerta', mensaje: 'Hay una persona muy cerca. Encuádrala fuera para poder hacer la foto.', avisos };
+  if (cs.length) return { bloqueo: null, estado: 'mirando', mensaje: cs.length === 1 ? 'Veo una cara: la difumino y saldrá tapada en la foto.' : `Veo ${cs.length} caras: las difumino y saldrán tapadas en la foto.`, avisos };
   if (personas.length) avisos.unshift('Se ve gente al fondo: intenta encuadrar sin personas.');
   return { bloqueo: null, estado: avisos.length ? 'mirando' : 'feliz', mensaje: avisos[0] || 'Todo despejado. Cuando quieras, haz la foto.', avisos };
 }

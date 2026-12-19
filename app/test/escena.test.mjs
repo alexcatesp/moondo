@@ -4,19 +4,19 @@ import { evaluarEscena, pistaDeClases } from '../js/escena.js';
 
 const cuadro = { ancho: 1000, alto: 1000 };
 
-test('cualquier cara con confianza suficiente bloquea el disparador', () => {
+test('una cara avisa de que se difumina, pero no bloquea el disparador', () => {
   const r = evaluarEscena({ ...cuadro, caras: [{ x: 10, y: 10, w: 20, h: 20, score: 0.8 }] });
-  assert.equal(r.bloqueo, 'cara');
-  assert.equal(r.estado, 'alerta');
+  assert.equal(r.bloqueo, null);
+  assert.match(r.mensaje, /difumino/);
 });
 
-test('una cara dudosa (confianza baja) no bloquea', () => {
-  assert.equal(evaluarEscena({ ...cuadro, caras: [{ x: 0, y: 0, w: 50, h: 50, score: 0.3 }] }).bloqueo, null);
+test('una cara dudosa (confianza baja) no se anuncia', () => {
+  assert.doesNotMatch(evaluarEscena({ ...cuadro, caras: [{ x: 0, y: 0, w: 50, h: 50, score: 0.3 }] }).mensaje, /difumino/);
 });
 
-test('una persona grande bloquea; una pequeña solo avisa', () => {
+test('una persona nunca bloquea; avisa de que hay gente', () => {
   const grande = evaluarEscena({ ...cuadro, objetos: [{ categoria: 'person', score: 0.9, x: 0, y: 0, w: 500, h: 500 }] });
-  assert.equal(grande.bloqueo, 'persona');
+  assert.equal(grande.bloqueo, null);
   const lejos = evaluarEscena({ ...cuadro, objetos: [{ categoria: 'person', score: 0.9, x: 0, y: 0, w: 100, h: 200 }] });
   assert.equal(lejos.bloqueo, null);
   assert.equal(lejos.estado, 'mirando');

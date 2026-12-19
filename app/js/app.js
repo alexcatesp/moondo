@@ -1,4 +1,5 @@
 // Moondo MVP: captura anonimizada + lector de evidencias sobre Nostr y Blossom.
+import { UMBRAL_CARA } from './escena.js';
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
@@ -126,7 +127,6 @@ async function avanzar() {
     case 'foto': if (!cap.paginas.length) return fallo('Primero haz una foto con la cámara.'); break;
     case 'revisar':
       if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras en tu foto…', 'pensando');
-      if (cap.paginas.some((p) => p.primerPlano)) return fallo('Hay una persona en primer plano: quita esa página o haz otra foto sin gente.');
       break;
     case 'tipo':
       if (!cap.modulo) return fallo('Elige qué has fotografiado.');
@@ -166,7 +166,6 @@ function cerrarCamara() {
   camara = null;
   ultimoAnalisis = null;
   $('#camara').hidden = true;
-  $('#camara').classList.remove('bloqueada');
   $('#pista').hidden = true;
   $('#inicio-captura').hidden = false;
   actualizarBarra();
@@ -198,8 +197,7 @@ function alAnalizar(s) {
   if (!camara) return;
   if (s.error) { $('#disparar').disabled = true; return decir('El análisis en directo ha fallado (' + s.error + '). Cierra la cámara y vuelve a abrirla.', 'alerta'); }
   ultimoAnalisis = s;
-  $('#disparar').disabled = !!s.bloqueo;
-  $('#camara').classList.toggle('bloqueada', !!s.bloqueo);
+  $('#disparar').disabled = false; // nunca se bloquea: las caras se difuminan
   decir(s.mensaje, s.estado);
   const pista = $('#pista');
   pista.hidden = !(s.pista && !camaraExtra);
@@ -211,11 +209,27 @@ function alAnalizar(s) {
   g.lineWidth = Math.max(3, s.ancho / 250);
   const caja = (b, color, texto) => { g.strokeStyle = color; g.strokeRect(b.x, b.y, b.w, b.h); g.fillStyle = color; g.font = `${Math.round(s.ancho / 38)}px system-ui`; g.fillText(texto, b.x + 4, Math.max(14, b.y - 6)); };
   for (const o of s.objetos) if (o.categoria === 'person') caja(o, '#ffb020', 'persona'); else if (['car', 'truck', 'bus', 'motorcycle'].includes(o.categoria)) caja(o, '#ffe14d', 'vehículo');
-  for (const f of s.caras) caja(f, '#ff4d5a', 'cara');
+  difuminar(g, $('#video'), s.caras.filter((f) => f.score >= UMBRAL_CARA));
+}
+
+/** Vista previa del difuminado: pinta las caras pixeladas sobre el vídeo (la foto final las tapa con el detector de imagen). */
+const mini = document.createElement('canvas');
+function difuminar(g, video, caras) {
+  const mg = mini.getContext('2d');
+  for (const f of caras) {
+    const m = 0.25, x = Math.max(0, f.x - f.w * m), y = Math.max(0, f.y - f.h * m);
+    const w = Math.min(g.canvas.width - x, f.w * (1 + 2 * m)), h = Math.min(g.canvas.height - y, f.h * (1 + 2 * m));
+    if (w < 2 || h < 2) continue;
+    mini.width = 8; mini.height = Math.max(2, Math.round((8 * h) / w));
+    mg.drawImage(video, x, y, w, h, 0, 0, mini.width, mini.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(mini, 0, 0, mini.width, mini.height, x, y, w, h);
+    g.strokeStyle = '#fff'; g.strokeRect(x, y, w, h);
+  }
 }
 
 async function disparar() {
-  if (!camara || !ultimoAnalisis || ultimoAnalisis.bloqueo) return;
+  if (!camara || !ultimoAnalisis) return;
   const pista = camaraExtra ? null : ultimoAnalisis.pista;
   try {
     const archivo = await camara.foto();
@@ -347,13 +361,10 @@ async function procesarArchivo(archivo, extra, pista) {
       if (!viva()) return;
       p.regiones.push(...regiones);
       p.primerPlano = primerPlano;
-      $('#estado-foto').textContent = primerPlano
-        ? 'Hay una persona en primer plano: no se puede publicar. Quita esta página o haz otra foto sin gente cerca.'
-        : regiones.length
+      $('#estado-foto').textContent = regiones.length
           ? `Se taparon ${regiones.length} cara(s). Revisa el resultado: el detector no ve caras pequeñas, de perfil o tapadas. Tapa a mano esas, y las matrículas, carteles o nombres.`
           : 'No se detectaron caras, pero el detector puede fallar (caras pequeñas, de perfil o tapadas). Revisa la imagen y tapa a mano lo que haga falta, incluidas matrículas, carteles y nombres.';
-      if (p.primerPlano) decir('Hay una persona en primer plano, así que no puedo publicar esta foto. Haz otra sin gente.', 'alerta');
-      else decir(regiones.length ? `He tapado ${regiones.length} cara(s). Revisa la imagen y tapa a mano lo que falte.` : 'Foto lista. Revisa que no se vea nada personal (matrículas, nombres…).', 'feliz');
+      decir(regiones.length ? `He tapado ${regiones.length} cara(s). Revisa la imagen y tapa a mano lo que falte.` : 'Foto lista. Revisa que no se vea nada personal (matrículas, nombres…).', 'feliz');
     } catch (e) {
       if (!viva()) return;
       p.detector = 'manual'; // se declarará tal cual en el registro
@@ -363,7 +374,7 @@ async function procesarArchivo(archivo, extra, pista) {
     }
     if (viva()) pintar();
     if (!extra) {
-      if (viva() && !p.primerPlano) sugerirTipo(cap.token); // sin await: no bloquea nada
+      if (viva()) sugerirTipo(cap.token); // sin await: no bloquea nada
       else $('#estado-tipo').textContent = '';
     }
   } catch (e) {
@@ -464,7 +475,6 @@ async function extraerDatos() {
   const estado = $('#estado-extraer'), boton = $('#btn-extraer');
   if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return (estado.textContent = 'Primero haz o elige la foto de la carta.');
   if (detectandoAlguna()) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
-  if (cap.paginas.some((p) => p.primerPlano)) return (estado.textContent = 'Hay una página con una persona en primer plano: quítala.');
   if (cap.form.tieneDatos('items') && !confirm('Ya has escrito productos. ¿Reemplazarlos por lo que se lea de la foto?')) return;
   const miToken = cap.token;
   boton.disabled = true;
@@ -564,7 +574,6 @@ async function publicarEvidencia() {
   if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');
   if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return fallo('Falta la foto.');
   if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: quita las que sobren.`);
-  if (cap.paginas.some((p) => p.primerPlano)) return fallo('Hay una persona en primer plano en una de las imágenes: no se puede publicar. Quítala.');
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
   if (!$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();

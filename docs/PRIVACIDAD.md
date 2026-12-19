@@ -12,7 +12,7 @@
 ## Requisitos funcionales
 
 1. **Anonimización en origen** (móvil): caras, matrículas, texto personal. Difuminado fuerte o recuadro opaco; tapar ante la duda.
-2. **Rechazo directo:** primer plano de persona, menores, documentos, interiores privados.
+2. **Rechazo directo:** menores, documentos, interiores privados (la app ya no rechaza el primer plano de una persona: tapa su cara con mosaico y la revisión humana comprueba el resultado).
 3. **Recomprobación en cada nodo** con los mismos detectores; guardar qué detectó y con qué versión.
 4. **Solo circula la imagen anonimizada.** El original no sale del móvil, sin excepciones. Esto vale para cada imagen de una evidencia con varias (`imagenes_adicionales`); `pii_detectado` suma las de todas y la detección y el visto bueno de privacidad son por imagen.
 5. **Revisión comunitaria** (`revision.schema.json`) solo sobre imágenes ya difuminadas; asimétrica (1 "no seguro" bloquea; 5 aprobaciones para publicar en riesgo medio). Revisores aleatorios, independientes, con imágenes trampa para medir calidad.
@@ -27,7 +27,7 @@
 
 ## Análisis en directo en la cámara
 
-La app analiza el vídeo en el propio móvil con MediaPipe (caras, personas, vehículos) y bloquea el disparador si ve una cara. Es una capa extra, **no** sustituye a la anonimización de la imagen ya hecha: un detector en directo falla con caras pequeñas, de perfil o tapadas. El fotograma se toma de un canvas (sin metadatos) y ningún fotograma ni resultado del análisis sale del dispositivo.
+La app analiza el vídeo en el propio móvil con MediaPipe (caras, personas, vehículos) y **difumina en directo las caras** que ve (vista previa); la foto se hace igualmente y la imagen final se anonimiza con el detector, sin bloquear nunca el disparador. Es una capa extra, **no** sustituye a la anonimización de la imagen ya hecha: un detector en directo falla con caras pequeñas, de perfil o tapadas. El fotograma se toma de un canvas (sin metadatos) y ningún fotograma ni resultado del análisis sale del dispositivo.
 
 ## Riesgos de diseño abiertos (revisión 0.2)
 
