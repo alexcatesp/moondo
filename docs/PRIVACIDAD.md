@@ -80,3 +80,24 @@ caída de 3 nodos.
   que firme la subida; falta cuota por clave.
 - La fragmentación **no se aplica** a las evidencias públicas: protegería de un único operador curioso, pero cualquiera
   recompondría la imagen pidiendo los trozos a varios nodos igual que un lector normal.
+
+
+## Anonimato de quien sube: sin cuentas, claves de un solo uso
+
+Moondo no tiene cuentas ni identidad pública. Con la ubicación y la hora exactas de cada observación, una clave fija dibujaría
+la trayectoria de una persona; por eso **cada evidencia y cada verificación se firman con una clave distinta** (`app/js/anonimato.js`).
+- El móvil guarda un único *secreto del dispositivo* que nunca se publica. De él se derivan las claves
+  (`sha256(dominio ‖ etiqueta ‖ secreto)`): la de una evidencia sale del hash de su imagen y la de una verificación, del `id` de la
+  evidencia verificada. Así el móvil recuerda sus claves sin guardar nada por registro: con ellas **retira** lo suyo (kind 5) y
+  **rectifica** una verificación (misma clave → sustituye, no suma). Quien lea la red no puede enlazar dos registros por su firma.
+- Las autorizaciones de subida a los nodos (Blossom) llevan una clave desechable nueva cada vez.
+- Perder el secreto = no poder retirar lo propio (los moderadores sí). Copia de seguridad en Ajustes → Identidad.
+- **Spam sin cuentas:** prueba de trabajo NIP-13 en cada evento y cada subida (la app mina 12 bits por defecto; el nodo la pide con
+  `--pow N`, y si pide más la app lo rehace). Es un freno, no una garantía.
+- **Confianza:** sin identidad no se puede saber si diez confirmaciones son de diez personas; cada firma cuesta trabajo pero nada más.
+  La confianza sigue siendo un desglose de firmas, nunca de personas ni de reputación (`docs/CONFIANZA.md`).
+- **Límite que no se puede quitar:** con lugar y hora exactos, varios registros de la misma persona pueden enlazarse por movimiento
+  (casa a las 8:10, trabajo a las 9:00) aunque lleven claves distintas. Se diluye con más usuarios, no se elimina sin degradar la precisión.
+- **Pendiente** (fases siguientes): ocultar la IP y el momento de la subida a los nodos (relé cifrado + subida diferida), registro de
+  operadores con avales para que cuatro nodos no sean de la misma persona, y la imagen siempre troceada con la clave repartida entre
+  custodios con umbral.

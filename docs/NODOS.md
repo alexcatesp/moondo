@@ -5,7 +5,7 @@ coordinador central. Estado: **prototipo probado en local con varios procesos**,
 
 ## Piezas
 - **Nodo** (`tools/nodo.py`): relay Nostr + Blossom + la app (lo de `dev_servidor.py`) más la capa de red.
-  `python3 tools/nodo.py --datos mi-nodo [--semilla URL] [--tunel]`. La identidad es una clave BIP-340 en `<datos>/nodo.key`.
+  `python3 tools/nodo.py --datos mi-nodo [--semilla URL] [--tunel] [--pow 12]` (`--pow`: bits de prueba de trabajo que se exigen a eventos y subidas; 0 = ninguna). La identidad es una clave BIP-340 en `<datos>/nodo.key`.
 - **Anuncio** (`GET /nodo`): JSON firmado por el nodo (mismo canonizado y firma que los registros): `v`, `clave`, `url`,
   `relay`, `blossom` (rutas), `carga`, `vecinos` (≤ 20 URLs), `fecha`, `caduca` (≤ 10 min) y `firma`. Un anuncio es
   válido si la firma es de `clave`, no ha caducado y no tiene campos de más.

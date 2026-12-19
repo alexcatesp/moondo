@@ -511,6 +511,7 @@ async def principal(args):
     ds.cargar_datos()
     ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
+    ds.POW["bits"] = max(0, min(args.pow, 32))
     E.moderadores = {m.lower() for m in args.moderador if HEX64.match(m.lower())}
     ds.GANCHOS["rechazar"] = rechazar
     ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA) else None
@@ -550,6 +551,7 @@ if __name__ == "__main__":
     ap.add_argument("--intervalo", type=float, default=10, help="segundos entre rondas de gossip y sincronización")
     ap.add_argument("--permitir-red-local", action="store_true", help="permite sondear nodos en localhost/red privada (pruebas)")
     ap.add_argument("--moderador", action="append", default=[], help="clave pública (hex) de un moderador cuyas retiradas (kind 7773) acepta este nodo; repetible")
+    ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)

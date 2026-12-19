@@ -11,8 +11,37 @@ export function idEvento(ev) {
   return bytesToHex(sha256(enc.encode(s)));
 }
 
-export function crearEvento({ kind, content, tags = [], skHex, ahora = Math.floor(Date.now() / 1000) }) {
+/** Ceros iniciales (en bits) de un id hexadecimal: la «dificultad» de NIP-13. */
+export function ceroBits(idHex) {
+  let n = 0;
+  for (const c of idHex) {
+    const v = parseInt(c, 16);
+    if (v === 0) { n += 4; continue; }
+    return n + Math.clz32(v) - 28;
+  }
+  return n;
+}
+
+/** Dificultad que mina la app por defecto (NIP-13): frena el correo basura sin cuentas ni reputación. */
+export const DIFICULTAD = 12;
+export const DIFICULTAD_MAX = 20;
+
+/** Lo que pide un nodo cuando rechaza por poca dificultad («pow: N»), o 0. */
+export function dificultadPedida(mensaje) {
+  const m = /pow:\s*(\d+)/.exec(mensaje || '');
+  return m ? Math.min(Number(m[1]), DIFICULTAD_MAX) : 0;
+}
+
+export function crearEvento({ kind, content, tags = [], skHex, ahora = Math.floor(Date.now() / 1000), dificultad = 0 }) {
   const ev = { pubkey: bytesToHex(schnorr.getPublicKey(hexToBytes(skHex))), created_at: ahora, kind, tags, content };
+  if (dificultad > 0) {
+    const base = tags.filter((t) => t[0] !== 'nonce');
+    for (let n = 0; ; n++) { // el nonce va en las etiquetas, como en NIP-13
+      ev.tags = [...base, ['nonce', String(n), String(dificultad)]];
+      ev.id = idEvento(ev);
+      if (ceroBits(ev.id) >= dificultad) break;
+    }
+  }
   ev.id = idEvento(ev);
   ev.sig = bytesToHex(schnorr.sign(hexToBytes(ev.id), hexToBytes(skHex)));
   return ev;
@@ -88,6 +117,19 @@ export function consultarEn(url, filtro, timeoutMs = 8000) {
   }, timeoutMs);
 }
 
+/** Crea y publica un evento con una clave de un solo uso; si algún relay pide más dificultad, lo rehace solo para ese. */
+export async function publicarMinando(relays, params) {
+  let ev = crearEvento({ ...params, dificultad: DIFICULTAD });
+  let res = await publicar(relays, ev);
+  const pide = Math.max(0, ...res.filter((r) => !r.ok).map((r) => dificultadPedida(r.mensaje)));
+  if (pide > DIFICULTAD) {
+    ev = crearEvento({ ...params, dificultad: pide });
+    const otra = await publicar(res.filter((r) => !r.ok && dificultadPedida(r.mensaje)).map((r) => r.relay), ev);
+    res = [...res.filter((r) => r.ok || !dificultadPedida(r.mensaje)), ...otra];
+  }
+  return { evento: ev, resultados: res };
+}
+
 export async function publicar(relays, ev) {
   const res = await Promise.allSettled(relays.map((r) => publicarEn(r, ev)));
   return res.map((r, i) => ({ relay: relays[i], ok: r.status === 'fulfilled' && r.value.ok, mensaje: r.status === 'fulfilled' ? r.value.mensaje : String(r.reason?.message || r.reason) }));
@@ -106,20 +148,30 @@ export async function consultar(relays, filtro) {
 }
 
 // ---------------------------------------------------------------- Blossom
-export async function subirBlob(servidor, blob, skHex) {
+export async function subirBlob(servidor, blob, skHex = bytesToHex(schnorr.utils.randomPrivateKey())) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const hash = sha256Hex(bytes);
-  const auth = crearEvento({
-    kind: 24242,
-    content: 'Subir imagen anonimizada',
-    tags: [['t', 'upload'], ['x', hash], ['expiration', String(Math.floor(Date.now() / 1000) + 600)]],
-    skHex,
-  });
-  const r = await fetch(servidor.replace(/\/$/, '') + '/upload', {
-    method: 'PUT',
-    headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': blob.type || 'application/octet-stream', 'X-SHA-256': hash },
-    body: blob,
-  });
+  const enviar = (dificultad) => {
+    const auth = crearEvento({
+      kind: 24242,
+      content: 'Subir imagen anonimizada',
+      tags: [['t', 'upload'], ['x', hash], ['expiration', String(Math.floor(Date.now() / 1000) + 600)]],
+      skHex,
+      dificultad,
+    });
+    return fetch(servidor.replace(/\/$/, '') + '/upload', {
+      method: 'PUT',
+      headers: { Authorization: 'Nostr ' + btoa(JSON.stringify(auth)), 'Content-Type': blob.type || 'application/octet-stream', 'X-SHA-256': hash },
+      body: blob,
+    });
+  };
+  let r = await enviar(DIFICULTAD); // la autorización lleva su propia clave desechable: la subida no se enlaza con nadie
+  if (r.status === 401) {
+    const texto = await r.text();
+    const pide = dificultadPedida(texto);
+    if (pide > DIFICULTAD) r = await enviar(pide);
+    else throw new Error(`Blossom 401: ${texto.slice(0, 120)}`);
+  }
   if (!r.ok) throw new Error(`Blossom ${r.status}: ${(await r.text()).slice(0, 120)}`);
   return hash;
 }

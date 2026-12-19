@@ -52,3 +52,10 @@ Por el puerto de la app también se sirven `/relay` (WebSocket, reenviado al rel
   (`--moderador`) con la política por motivo de `tools/confianza.py`; si basta, borra la evidencia (se localiza por el `id` de
   registro, no por el id del evento) y bloquea `imagen_sha256`.
 - `GET /nodo/sync` devuelve además `gen`: cambia cuando un nodo borra algo y los vecinos reinician su cursor.
+
+
+## Prueba de trabajo (NIP-13) y claves de un solo uso
+- Los eventos y las autorizaciones de subida (kind 24242) llevan una etiqueta `["nonce", n, dificultad]` y su `id` debe tener al menos
+  `dificultad` bits a cero. El nodo que la exige responde `OK false "pow: N"` (relay) o `401 {"error":"pow: N"}` (Blossom).
+- `autor` y `verificador` de los registros son claves de un solo uso: la clave del evento Nostr es la misma que firma el registro, y
+  la autorización de subida usa otra desechable. Ver `docs/PRIVACIDAD.md`.

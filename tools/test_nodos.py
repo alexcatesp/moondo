@@ -57,8 +57,19 @@ def esperar(cond, segundos=25, paso=0.5):
     return None
 
 
-def evento(sk, kind, tags, content="", ahora=None):
+POW = 12  # dificultad por defecto de nodo.py
+
+
+def evento(sk, kind, tags, content="", ahora=None, pow_bits=POW):
     ev = {"pubkey": bip340.clave_publica(sk).hex(), "created_at": ahora or int(time.time()), "kind": kind, "tags": tags, "content": content}
+    if pow_bits:  # NIP-13: el nonce va en las etiquetas
+        n = 0
+        while True:
+            ev["tags"] = [*tags, ["nonce", str(n), str(pow_bits)]]
+            ev["id"] = ds.id_evento(ev)
+            if ds.ceros_bits(ev["id"]) >= pow_bits:
+                break
+            n += 1
     ev["id"] = ds.id_evento(ev)
     ev["sig"] = bip340.firmar(bytes.fromhex(ev["id"]), sk).hex()
     return ev
@@ -239,6 +250,28 @@ class Red(unittest.TestCase):
         self.assertTrue(any(e["id"] == ev["id"] for e in get(url("A") + "/nodo/sync?desde=0&limite=200")["eventos"]), "una retirada de un desconocido no debe valer")
         asyncio.run(publicar(NODOS["A"]["relay"], retirada(MOD_SK)))
         self._desaparece(ev, h)
+
+
+    def test_9_prueba_de_trabajo_contra_el_correo_basura(self):
+        sk = nucleo.clave_ejemplo("pow")  # clave cualquiera: sin cuentas, lo que se exige es trabajo, no identidad
+        sin = evento(sk, 7771, [["t", "otro"]], "{}", pow_bits=0)
+        r = asyncio.run(publicar(NODOS["A"]["relay"], sin))
+        self.assertFalse(r[2])
+        self.assertEqual(r[3], f"pow: {POW}")
+        con = evento(sk, 7771, [["t", "otro"]], "{}")
+        self.assertTrue(asyncio.run(publicar(NODOS["A"]["relay"], con))[2])
+        # la subida de una imagen también pide trabajo
+        cuerpo = b"RIFF" + b"\x00" * 40
+        h = hashlib.sha256(cuerpo).hexdigest()
+        for bits, esperado in ((0, 401), (POW, 200)):
+            auth = evento(sk, 24242, [["t", "upload"], ["x", h], ["expiration", str(int(time.time()) + 600)]], pow_bits=bits)
+            req = urllib.request.Request(f"http://127.0.0.1:{NODOS['A']['blossom']}" + "/upload", data=cuerpo, method="PUT",
+                                         headers={"Authorization": "Nostr " + base64.b64encode(json.dumps(auth).encode()).decode(), "Content-Type": "image/webp"})
+            try:
+                codigo = urllib.request.urlopen(req).status
+            except urllib.error.HTTPError as e:
+                codigo = e.code
+            self.assertEqual(codigo, esperado)
 
 
 if __name__ == "__main__":

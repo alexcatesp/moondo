@@ -169,14 +169,14 @@
         <div class="campo"><label for="vision-modelo">Modelo de visión (vacío = el primero con visión)</label><input id="vision-modelo" placeholder="qwen3.5:9b-q8_0"></div>
       </div>
       <div class="panel" id="aj-identidad" hidden>
-        <p>Clave pública: <span id="pub" class="mono"></span></p>
-        <p class="meta">La clave secreta se guarda solo en este navegador. Si la pierdes, pierdes la autoría. En este MVP no está cifrada.</p>
+        <p>Sin cuentas: no tienes identidad pública. Cada evidencia y cada verificación se firman con una clave de un solo uso, así que nadie puede enlazar dos registros tuyos por su firma.</p>
+        <p class="meta">Estas claves se derivan de un secreto que solo vive en este navegador (en este MVP no está cifrado). Con él puedes retirar lo tuyo y cambiar tus verificaciones; si lo pierdes, ya no. Guarda una copia si te importa.</p>
         <div class="acciones">
-          <button type="button" class="secundario" id="exportar-clave">Mostrar clave</button>
+          <button type="button" class="secundario" id="exportar-clave">Mostrar secreto</button>
           <button type="button" class="secundario" id="importar-clave">Importar</button>
-          <button type="button" class="secundario" id="nueva-clave">Nueva identidad</button>
+          <button type="button" class="secundario" id="nueva-clave">Secreto nuevo</button>
         </div>
-        <div class="campo"><label for="clave-visible">Clave secreta (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
+        <div class="campo"><label for="clave-visible">Secreto del dispositivo (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
       </div>
       <div class="barra-pasos" id="barra-ajustes"><button type="button" id="guardar-ajustes">Guardar</button></div>
     </section>

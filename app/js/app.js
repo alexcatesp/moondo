@@ -9,7 +9,8 @@ import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
 import { elegirNodo, descubrirNodos, semillasValidas } from './red.js';
 import { N_DEFECTO, sellar, crearEnlace, leerEnlace, recuperar } from './privado.js';
-import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
+import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
+import { claveEvidencia, claveVerificacion, secretoLocal } from './anonimato.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
 const VERSION_NUCLEO = '0.2';
@@ -67,18 +68,6 @@ async function buscarNodo() {
   return nodoActual;
 }
 function guardarAjustes(a) { localStorage.setItem('moondo.ajustes', JSON.stringify(a)); }
-function clave() {
-  let sk = localStorage.getItem('moondo.sk');
-  try {
-    if (!sk || !/^[a-f0-9]{64}$/.test(sk)) throw new Error('clave ausente o mal formada');
-    return { sk, pub: publicaDe(sk) }; // publicaDe lanza si la clave está fuera de rango
-  } catch {
-    sk = nuevaClave().sk;
-    localStorage.setItem('moondo.sk', sk);
-    return { sk, pub: publicaDe(sk) };
-  }
-}
-
 const cache = { indice: null, modulos: {}, esquemas: {} };
 async function json(ruta) {
   const r = await fetch(new URL('../data/' + ruta, import.meta.url));
@@ -633,7 +622,6 @@ async function publicarEvidencia() {
   cap.ocupado = true;
   $('#publicar').disabled = true;
   try {
-    const { sk, pub } = clave();
     const piis = cap.paginas.map((p) => resumenPii(p.regiones));
     const pii = { caras: piis.reduce((s, x) => s + x.caras, 0), matriculas: piis.reduce((s, x) => s + x.matriculas, 0), texto_personal: piis.some((x) => x.texto_personal) };
     const blobs = [];
@@ -642,6 +630,7 @@ async function publicarEvidencia() {
       blobs.push({ blob: b, hash: sha256Hex(new Uint8Array(await b.arrayBuffer())) });
     }
     if (new Set(blobs.map((b) => b.hash)).size !== blobs.length) throw new Error('Hay dos páginas idénticas: quita la repetida.');
+    const { sk, pub } = claveEvidencia(blobs[0].hash); // clave de un solo uso: ningún otro registro lleva la misma
     const refImagen = (b) => ({ hash_sha256: b.hash, mime: b.blob.type, bytes: b.blob.size, anonimizada: true, ...(cfg.blossom.length ? { mirrors: cfg.blossom.map((u) => u.replace(/\/$/, '')) } : {}) });
     const obs = new Date($('#fecha-obs').value || Date.now());
     const ahora = new Date();
@@ -682,14 +671,13 @@ async function publicarEvidencia() {
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
 
     out.append(el('p', {}, blobs.length > 1 ? `Subiendo ${blobs.length} imágenes…` : 'Subiendo imagen…'));
-    for (const s of cfg.blossom) for (const b of blobs) await subirBlob(s, b.blob, sk);
-    const evento = crearEvento({
+    for (const s of cfg.blossom) for (const b of blobs) await subirBlob(s, b.blob);
+    const { resultados: res } = await publicarMinando(cfg.relays, {
       kind: KIND.evidencia,
       content: JSON.stringify(registro),
       tags: [['t', registro.tipo], ...blobs.map((b) => ['x', b.hash]), ['moondo', VERSION_NUCLEO]],
       skHex: sk,
     });
-    const res = await publicar(cfg.relays, evento);
     vaciar(out);
     const ok = res.filter((r) => r.ok);
     out.append(
@@ -827,7 +815,7 @@ async function analizar(evento, eventosVerif, cfg) {
     }
     t.confirman = [...ultimas.values()].filter((v) => v.resultado === 'confirma').length;
     t.contradicen = [...ultimas.values()].filter((v) => v.resultado === 'contradice').length;
-    t.suya = [...ultimas.values()].find((v) => v.verificador === clave().pub)?.resultado;
+    t.suya = [...ultimas.values()].find((v) => v.verificador === claveVerificacion(t.id).pub)?.resultado;
     // Solo los servidores de TUS ajustes: los 'mirrors' de un registro ajeno no se consultan
     // (evitan que un autor haga pedir a tu navegador URLs arbitrarias y le filtre tu IP).
     t.servidores = cfg.blossom;
@@ -927,8 +915,8 @@ function pintarTarjeta(t, cfg) {
   bDatos.addEventListener('click', () => cambiar(true));
 
   const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)), chipImg);
-  const yo = clave().pub;
-  const acciones = r.autor === yo
+  const acciones = r.autor === claveEvidencia(r.imagen.hash_sha256).pub // sin cuentas: la evidencia es mía si su clave de un solo uso sale de mi secreto
+
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
       el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Lo confirmo'),
@@ -957,7 +945,7 @@ async function publicarPrivada(out, fallo) {
     const blob = await exportar(renderizar(p.base, p.regiones));
     decir('Cifrando en tu móvil…', 'pensando');
     const { meta, trozos } = await sellar(new Uint8Array(await blob.arrayBuffer()), blob.type);
-    const sk = clave().sk, ubic = [];
+    const ubic = [];
     let sig = 0;
     for (let i = 0; i < trozos.length; i++) {
       const bytes = trozos[i];
@@ -965,7 +953,7 @@ async function publicarPrivada(out, fallo) {
       while (!subido && sig < nodos.length) { // si un nodo falla, ese trozo va al siguiente (un nodo nunca recibe dos)
         const nodo = nodos[sig++];
         try {
-          const hash = await subirBlob(nodo.blossom, new Blob([bytes], { type: 'application/octet-stream' }), sk);
+          const hash = await subirBlob(nodo.blossom, new Blob([bytes], { type: 'application/octet-stream' }));
           if (hash !== sha256Hex(bytes)) throw new Error('hash distinto');
           ubic.push({ i, hash, url: nodo.blossom });
           subido = true;
@@ -1034,8 +1022,7 @@ function abrirPrivado(texto) {
 
 async function retirar(t, cfg) {
   if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren junto con su imagen. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
-  const ev = crearEvento({ kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: clave().sk });
-  const res = await publicar(cfg.relays, ev);
+  const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: claveEvidencia(t.registro.imagen.hash_sha256).sk });
   const ok = res.filter((r) => r.ok).length;
   aviso(ok ? `Retirada pedida a ${ok} de ${res.length} relay(s). Los nodos la irán aplicando.` : 'No se pudo pedir la retirada a ningún relay.', ok ? 'info' : 'error');
   if (ok) cargarExplorar();
@@ -1043,13 +1030,12 @@ async function retirar(t, cfg) {
 
 async function verificar(t, resultado, cfg) {
   try {
-    const { sk, pub } = clave();
+    const { sk, pub } = claveVerificacion(t.id); // siempre la misma para esta evidencia: rectificar sustituye, no suma
     const v = { version_nucleo: VERSION_NUCLEO, evidencia_sha256: t.id, verificador: pub, metodo: 'auditoria_humana', resultado, fecha: new Date().toISOString(), version_verificador: VERSION_APP };
     v.firma = firmarRegistro(v, sk);
     const err = validar(await esquema('verificacion'), v);
     if (err.length) throw new Error(err.join('; '));
-    const ev = crearEvento({ kind: KIND.verificacion, content: JSON.stringify(v), tags: [['e', t.evento.id], ['moondo', VERSION_NUCLEO]], skHex: sk });
-    const res = await publicar(cfg.relays, ev);
+    const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.verificacion, content: JSON.stringify(v), tags: [['e', t.evento.id], ['moondo', VERSION_NUCLEO]], skHex: sk });
     if (!res.some((r) => r.ok)) throw new Error('Ningún relay aceptó la verificación.');
     aviso('Verificación publicada.');
     cargarExplorar();
@@ -1078,7 +1064,6 @@ function pintarAjustes() {
   $('#licencia').value = cfg.licencia;
   $('#vision-url').value = cfg.vision?.url || '';
   $('#vision-modelo').value = cfg.vision?.modelo || '';
-  $('#pub').textContent = clave().pub;
 }
 
 function iniciarAjustes() {
@@ -1102,11 +1087,11 @@ function iniciarAjustes() {
     aviso(n ? `Nodo asignado: ${n.url}` : 'No encontré ningún nodo.', n ? 'info' : 'error');
   });
   $('#nueva-clave').addEventListener('click', () => {
-    if (!confirm('Se generará una identidad nueva. Si no guardaste la clave actual, perderás la autoría de lo que publicaste. ¿Continuar?')) return;
+    if (!confirm('Se generará un secreto nuevo. Si no guardaste el actual, ya no podrás retirar lo que publicaste desde este móvil ni cambiar tus verificaciones. ¿Continuar?')) return;
     localStorage.setItem('moondo.sk', nuevaClave().sk);
     pintarAjustes();
   });
-  $('#exportar-clave').addEventListener('click', () => { $('#clave-visible').value = clave().sk; });
+  $('#exportar-clave').addEventListener('click', () => { $('#clave-visible').value = secretoLocal(); });
   $('#importar-clave').addEventListener('click', () => {
     const v = $('#clave-visible').value.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(v)) return aviso('La clave son 64 caracteres hexadecimales.', 'error');

@@ -45,6 +45,25 @@ def id_evento(ev):
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+POW = {"bits": 0}  # dificultad mínima (NIP-13) que se exige a los eventos publicados y a las autorizaciones de subida
+
+
+def ceros_bits(id_hex):
+    n = 0
+    for c in id_hex:
+        v = int(c, 16)
+        if v == 0:
+            n += 4
+            continue
+        return n + 4 - v.bit_length()
+    return n
+
+
+def falta_pow(ev):
+    """Mensaje «pow: N» si el id del evento no tiene N bits a cero (prueba de trabajo contra el correo basura), o None."""
+    return f"pow: {POW['bits']}" if POW["bits"] and ceros_bits(ev["id"]) < POW["bits"] else None
+
+
 HEX64 = re.compile(r"^[a-f0-9]{64}$")
 HEX128 = re.compile(r"^[a-f0-9]{128}$")
 MAX_EVENTOS = 50000
@@ -113,6 +132,9 @@ async def relay(ws):
                         continue
                     if ev["id"] in IDS:
                         await ws.send(json.dumps(["OK", ev["id"], True, "duplicate: ya lo tenía"]))
+                        continue
+                    if (motivo := falta_pow(ev)):
+                        await ws.send(json.dumps(["OK", ev["id"], False, motivo]))
                         continue
                     if GANCHOS["rechazar"] and (motivo := GANCHOS["rechazar"](ev)):
                         await ws.send(json.dumps(["OK", ev["id"], False, "blocked: " + motivo]))
@@ -213,6 +235,8 @@ class Blossom(SimpleHTTPRequestHandler):
             etiquetas = {t[0]: t[1] for t in ev["tags"] if len(t) > 1}
             if not evento_valido(ev) or ev["kind"] != 24242 or etiquetas.get("t") != "upload" or etiquetas.get("x") != h:
                 return self._enviar(401, b'{"error":"autorizacion invalida"}')
+            if (motivo := falta_pow(ev)):
+                return self._enviar(401, json.dumps({"error": motivo}).encode())
             caduca = etiquetas.get("expiration")
             if caduca is not None and (not caduca.isdigit() or int(caduca) < time.time()):
                 return self._enviar(401, b'{"error":"autorizacion caducada"}')
@@ -400,6 +424,7 @@ def cargar_datos():
 
 
 async def principal(args):
+    POW["bits"] = max(0, min(args.pow, 32))
     global DATOS
     DATOS = Path(args.datos).resolve() if args.datos else None
     cargar_datos()
@@ -415,6 +440,7 @@ async def principal(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--datos", help="carpeta donde guardar eventos y blobs (por defecto, solo en memoria)")
+    ap.add_argument("--pow", type=int, default=0, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434", help="activa /ollama/ hacia tu Ollama local (extracción de cartas con un modelo de visión)")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)
