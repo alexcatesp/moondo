@@ -138,8 +138,15 @@
         <button type="button" role="tab" data-aj="identidad" aria-pressed="false">Identidad</button>
       </div>
       <div class="panel" id="aj-servidores">
-        <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="2"></textarea></div>
-        <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="2"></textarea></div>
+        <div class="campo check"><input id="auto-nodo" type="checkbox"><label for="auto-nodo">Elegir nodo automáticamente (según su carga)</label></div>
+        <div id="nodo-auto">
+          <p class="meta" id="nodo-info" role="status"></p>
+          <button type="button" class="secundario" id="otro-nodo">Buscar otro nodo</button>
+        </div>
+        <div id="nodo-manual">
+          <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="2"></textarea></div>
+          <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="2"></textarea></div>
+        </div>
         <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
           <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
         <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>

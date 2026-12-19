@@ -7,6 +7,7 @@ import { detectarVision, extraerConVision, extraerConOcr, clasificarConVision } 
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
+import { elegirNodo, semillasValidas } from './red.js';
 import { KIND, crearEvento, publicar, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
@@ -40,8 +41,25 @@ const aviso = (texto, tipo = 'info') => {
 };
 
 // ------------------------------------------------------------ estado persistente
-function ajustes() {
+function ajustesGuardados() {
   try { return { ...AJUSTES_DEFECTO, ...JSON.parse(localStorage.getItem('moondo.ajustes') || '{}') }; } catch { return { ...AJUSTES_DEFECTO }; }
+}
+// Con «nodo automático» (por defecto) los servidores son los del nodo asignado al arrancar; si no hay red de nodos
+// (p. ej. un servidor de desarrollo suelto) se usan los de los ajustes.
+let nodoActual = null;
+function ajustes() {
+  const a = ajustesGuardados();
+  return a.auto !== false && nodoActual ? { ...a, relays: [nodoActual.relay], blossom: [nodoActual.blossom] } : a;
+}
+async function buscarNodo() {
+  const semillas = [];
+  try {
+    const r = await fetch(new URL('../semillas.json', import.meta.url), { cache: 'no-store' });
+    if (r.ok) semillas.push(...semillasValidas(await r.json()));
+  } catch { /* sin lista: basta con el nodo que sirve la app */ }
+  if (/^https?:$/.test(location.protocol)) semillas.push(location.origin);
+  nodoActual = semillas.length ? await elegirNodo({ semillas }).catch(() => null) : null;
+  return nodoActual;
 }
 function guardarAjustes(a) { localStorage.setItem('moondo.ajustes', JSON.stringify(a)); }
 function clave() {
@@ -678,7 +696,7 @@ const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (
 let cargaActual = 0;
 const vis = { lista: [], i: 0, cfg: null };
 
-async function cargarExplorar() {
+async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
   const cfg = ajustes();
   estado.textContent = 'Consultando…';
@@ -687,7 +705,10 @@ async function cargarExplorar() {
   urls.clear();
   imgCache.clear();
   const miCarga = ++cargaActual;
-  const ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
+  let ev = await consultar(cfg.relays, { kinds: [KIND.evidencia], limit: 100 });
+  if (!reintento && ev.errores.length >= cfg.relays.length && ajustesGuardados().auto !== false && await buscarNodo()) {
+    return cargarExplorar(true); // el nodo asignado no responde: se elige otro
+  }
   // Las verificaciones se piden solo de las evidencias mostradas (etiqueta #e), para que el spam no las expulse.
   const ve = ev.eventos.length
     ? await consultar(cfg.relays, { kinds: [KIND.verificacion], '#e': ev.eventos.map((e) => e.id), limit: 2000 })
@@ -920,8 +941,20 @@ async function verificar(t, resultado, cfg) {
 }
 
 // ------------------------------------------------------------ AJUSTES
+function pintarNodo() {
+  const auto = ajustesGuardados().auto !== false;
+  $('#auto-nodo').checked = auto;
+  $('#nodo-auto').hidden = !auto;
+  $('#nodo-manual').hidden = auto;
+  const n = nodoActual;
+  $('#nodo-info').textContent = n
+    ? `Nodo asignado: ${n.url} · carga ${Math.round(n.carga.puntuacion * 100)} % · ${n.rtt} ms · ${n.candidatos} nodo(s) conocidos`
+    : 'No he encontrado una red de nodos: uso el servidor de esta misma web (o los de «manual»).';
+}
+
 function pintarAjustes() {
-  const cfg = ajustes();
+  const cfg = ajustesGuardados();
+  pintarNodo();
   $('#relays').value = cfg.relays.join('\n');
   $('#blossom').value = cfg.blossom.join('\n');
   $('#licencia').value = cfg.licencia;
@@ -933,12 +966,22 @@ function pintarAjustes() {
 function iniciarAjustes() {
   $('#guardar-ajustes').addEventListener('click', () => {
     const lineas = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean);
-    const relays = lineas('#relays'), blossom = lineas('#blossom');
+    const auto = $('#auto-nodo').checked;
+    const relays = auto ? ajustesGuardados().relays : lineas('#relays'), blossom = auto ? ajustesGuardados().blossom : lineas('#blossom');
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
     const visionUrl = $('#vision-url').value.trim();
     if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
-    guardarAjustes({ relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
+    guardarAjustes({ auto, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
     aviso('Ajustes guardados.');
+    if (auto && !nodoActual) buscarNodo().then(pintarNodo);
+    pintarNodo();
+  });
+  $('#auto-nodo').addEventListener('change', () => { $('#nodo-auto').hidden = !$('#auto-nodo').checked; $('#nodo-manual').hidden = $('#auto-nodo').checked; });
+  $('#otro-nodo').addEventListener('click', async () => {
+    $('#nodo-info').textContent = 'Buscando nodos…';
+    const n = await buscarNodo();
+    pintarNodo();
+    aviso(n ? `Nodo asignado: ${n.url}` : 'No encontré ningún nodo.', n ? 'info' : 'error');
   });
   $('#nueva-clave').addEventListener('click', () => {
     if (!confirm('Se generará una identidad nueva. Si no guardaste la clave actual, perderás la autoría de lo que publicaste. ¿Continuar?')) return;
@@ -979,7 +1022,9 @@ async function arrancar() {
   const filtro = $('#filtro');
   for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));
   iniciarAjustes();
+  const eligiendo = ajustesGuardados().auto !== false ? buscarNodo() : null; // en paralelo con el resto del arranque
   await iniciarCaptura();
+  await eligiendo;
   ir('explorar');
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

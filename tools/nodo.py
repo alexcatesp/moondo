@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Nodo de la red Moondo (PROTOTIPO): relay Nostr + Blossom + app, y la capa de red entre nodos.
+
+    python3 tools/nodo.py --datos mi-nodo                       # nodo local en :8080
+    python3 tools/nodo.py --datos n2 --puerto-app 8081 --puerto-relay 7787 --puerto-blossom 7788 \\
+        --semilla http://localhost:8080 --permitir-red-local     # segundo nodo que se une al primero
+    python3 tools/nodo.py --datos mi-nodo --tunel                # con URL HTTPS pública (cloudflared)
+
+Qué añade a tools/dev_servidor.py (ver docs/NODOS.md):
+  * identidad del nodo (clave BIP-340 en <datos>/nodo.key) y un ANUNCIO firmado en GET /nodo con su URL y su carga;
+  * directorio por gossip: cada nodo sondea a los que conoce (semillas + lo que le cuentan), y solo da por
+    vivo a quien responde él mismo con un anuncio válido desde su propia URL;
+  * replicación: cada nodo copia de sus vecinos los eventos nuevos (GET /nodo/sync) y las imágenes que citan;
+  * /nodo/directorio: los anuncios vivos que conoce, para que un móvil elija nodo sin coordinador central.
+
+Es un prototipo para desarrollo: sin límites de tasa, sin reputación de nodos y con la carga AUTODECLARADA
+(un nodo puede mentir sobre ella; las firmas protegen los datos, no ese anuncio).
+"""
+import argparse
+import asyncio
+import ipaddress
+import json
+import os
+import random
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import deque
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI))
+import bip340  # noqa: E402
+import dev_servidor as ds  # noqa: E402
+import nucleo  # noqa: E402
+
+TTL_ANUNCIO = 90          # s de validez de un anuncio
+MAX_ANUNCIO = 600         # un anuncio no puede declarar más validez que esto
+MAX_VECINOS_ANUNCIO = 20
+MAX_CANDIDATOS = 200
+MAX_JSON = 2 * 1024 * 1024
+FALLOS_PARA_OLVIDAR = 3
+HEX64 = ds.HEX64
+
+
+class Estado:
+    sk = None
+    pub = ""
+    url = ""
+    capacidad = 100.0
+    permitir_local = False
+    semillas = set()
+    vecinos = {}        # url -> {"anuncio": ..., "visto": ts}
+    candidatos = set()  # urls oídas por gossip, aún sin sondear con éxito
+    fallos = {}         # url -> nº de sondeos fallidos seguidos
+    cursores = {}       # url -> índice en la lista de eventos del vecino
+    pendientes = {}     # url -> {hash: intentos}
+    peticiones = deque()
+    inicio = time.time()
+
+
+E = Estado()
+
+
+# ------------------------------------------------------------------ anuncio firmado
+def contar_peticion():
+    ahora = time.time()
+    E.peticiones.append(ahora)
+    while E.peticiones and E.peticiones[0] < ahora - 60:
+        E.peticiones.popleft()
+
+
+def carga():
+    ahora = time.time()
+    while E.peticiones and E.peticiones[0] < ahora - 60:
+        E.peticiones.popleft()
+    p, c = len(E.peticiones), len(ds.ACTIVOS)
+    return {
+        "peticiones_min": p, "conexiones": c, "eventos": len(ds.EVENTOS), "imagenes": len(ds.BLOBS),
+        "capacidad": E.capacidad, "puntuacion": round((p + 5 * c) / E.capacidad, 4),  # menor = más libre
+    }
+
+
+def anuncio():
+    ahora = int(time.time())
+    a = {"v": 1, "clave": E.pub, "url": E.url, "relay": "/relay", "blossom": "/blossom", "carga": carga(),
+         "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
+    a["firma"] = nucleo.firmar_registro(a, E.sk)
+    return a
+
+
+def _url_ok(u):
+    return isinstance(u, str) and len(u) <= 200 and re.match(r"^https?://[^\s/?#]+(:\d+)?$", u) is not None
+
+
+def anuncio_valido(a, ahora=None):
+    """Forma exacta + firma + vigencia. La URL declarada se comprueba aparte (la sirve ella misma)."""
+    ahora = ahora if ahora is not None else time.time()
+    try:
+        if not isinstance(a, dict) or set(a) != {"v", "clave", "url", "relay", "blossom", "carga", "vecinos", "fecha", "caduca", "firma"}:
+            return False
+        ent = lambda x: isinstance(x, int) and not isinstance(x, bool)  # noqa: E731
+        num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and x >= 0  # noqa: E731
+        c = a["carga"]
+        return (a["v"] == 1 and isinstance(a["clave"], str) and HEX64.match(a["clave"]) and _url_ok(a["url"])
+                and isinstance(a["relay"], str) and a["relay"].startswith("/") and isinstance(a["blossom"], str) and a["blossom"].startswith("/")
+                and isinstance(c, dict) and all(num(c.get(k)) for k in ("peticiones_min", "conexiones", "eventos", "imagenes", "capacidad", "puntuacion")) and c["capacidad"] > 0
+                and isinstance(a["vecinos"], list) and len(a["vecinos"]) <= MAX_VECINOS_ANUNCIO and all(_url_ok(v) for v in a["vecinos"])
+                and ent(a["fecha"]) and ent(a["caduca"]) and a["fecha"] <= ahora + 60 and a["caduca"] > ahora and a["caduca"] - a["fecha"] <= MAX_ANUNCIO
+                and nucleo.firma_valida(a, a["clave"], a["firma"]))
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+# ------------------------------------------------------------------ red saliente (con cuidado con SSRF)
+class SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+_abridor = urllib.request.build_opener(SinRedireccion)
+
+
+def url_permitida(url):
+    """Solo http(s). Salvo --permitir-red-local, nunca direcciones privadas, de bucle o locales de enlace:
+    un nodo no debe poder usarse para sondear la red interna de otro."""
+    try:
+        p = urllib.parse.urlsplit(url)
+        if p.scheme not in ("http", "https") or not p.hostname:
+            return False
+        for info in socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80), proto=socket.IPPROTO_TCP):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+                return False
+            if not E.permitir_local and (ip.is_private or ip.is_loopback or ip.is_reserved):
+                return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _leer(url, max_bytes, timeout, cabeceras=None):
+    if not url_permitida(url):
+        raise ValueError("url no permitida")
+    req = urllib.request.Request(url, headers={"User-Agent": "moondo-nodo/0", **(cabeceras or {})})
+    with _abridor.open(req, timeout=timeout) as r:
+        tipo = r.headers.get("Content-Type", "").split(";")[0].strip()
+        cuerpo = r.read(max_bytes + 1)
+    if len(cuerpo) > max_bytes:
+        raise ValueError("respuesta demasiado grande")
+    return cuerpo, tipo
+
+
+def http_json(url, timeout=3):
+    cuerpo, _ = _leer(url, MAX_JSON, timeout, {"X-Moondo-Nodo": E.url})  # saludo: así el sondeado se entera de que existimos
+    return json.loads(cuerpo)
+
+
+# ------------------------------------------------------------------ gossip
+def sondear(url):
+    """Pide /nodo a `url`; vale si el anuncio es válido, declara esa misma URL y no es este nodo."""
+    a = http_json(url + "/nodo")
+    if not anuncio_valido(a) or a["url"].rstrip("/") != url or a["clave"] == E.pub:
+        return None
+    return a
+
+
+def guardar_blob(h, cuerpo, mime):
+    ds.BLOBS[h] = (cuerpo, mime)
+    if ds.DATOS:
+        (ds.DATOS / "blobs").mkdir(exist_ok=True)
+        (ds.DATOS / "blobs" / h).write_bytes(cuerpo)
+        (ds.DATOS / "blobs" / (h + ".mime")).write_text(mime)
+
+
+def aceptar(ev):
+    """Misma admisión que el relay: forma, id, firma, tamaño, duplicado y límite."""
+    if not ds.evento_valido(ev) or len(json.dumps(ev)) > 256 * 1024 or ev["id"] in ds.IDS or len(ds.EVENTOS) >= ds.MAX_EVENTOS:
+        return False
+    ds.EVENTOS.append(ev)
+    ds.IDS.add(ev["id"])
+    return True
+
+
+def hashes_de(ev):
+    return {t[1] for t in ev["tags"] if len(t) > 1 and t[0] == "x" and ds.HEX64.match(t[1])}
+
+
+def bajar_blob(url, h):
+    cuerpo, mime = _leer(f"{url}/blossom/{h}", ds.MAX_BLOB, 10)
+    if mime not in ds.MIME_OK or ds.hashlib.sha256(cuerpo).hexdigest() != h:
+        raise ValueError("imagen con hash o tipo incorrectos")
+    return cuerpo, mime
+
+
+async def sincronizar(url):
+    nuevos = 0
+    for _ in range(20):  # páginas por ciclo
+        cur = E.cursores.get(url, 0)
+        d = await asyncio.to_thread(http_json, f"{url}/nodo/sync?desde={cur}&limite=200", 8)
+        total, sig, evs = d.get("total"), d.get("siguiente"), d.get("eventos")
+        if not (isinstance(total, int) and isinstance(sig, int) and isinstance(evs, list)) or sig < 0:
+            raise ValueError("respuesta de sync mal formada")
+        if cur > total:  # el vecino perdió datos: se empieza de nuevo
+            E.cursores[url] = 0
+            continue
+        pend = E.pendientes.setdefault(url, {})
+        for ev in evs[:200]:
+            if isinstance(ev, dict) and aceptar(ev):
+                nuevos += 1
+                for h in hashes_de(ev):
+                    if h not in ds.BLOBS:
+                        pend[h] = 0
+        E.cursores[url] = min(sig, total)
+        if sig >= total or not evs:
+            break
+    if nuevos:
+        ds.guardar_eventos()
+    for h in list(E.pendientes.get(url, {}))[:50]:
+        if h in ds.BLOBS:
+            E.pendientes[url].pop(h, None)
+            continue
+        try:
+            cuerpo, mime = await asyncio.to_thread(bajar_blob, url, h)
+            guardar_blob(h, cuerpo, mime)
+            E.pendientes[url].pop(h, None)
+        except Exception:
+            E.pendientes[url][h] += 1
+            if E.pendientes[url][h] >= 5:
+                E.pendientes[url].pop(h, None)
+    return nuevos
+
+
+async def ciclo():
+    cand = (E.semillas | set(E.vecinos) | E.candidatos) - {E.url}
+    cand = set(list(cand)[:MAX_CANDIDATOS])
+
+    async def uno(u):
+        try:
+            return u, await asyncio.to_thread(sondear, u)
+        except Exception:
+            return u, None
+
+    for u, a in await asyncio.gather(*(uno(u) for u in cand)):
+        if a:
+            E.vecinos[u] = {"anuncio": a, "visto": time.time()}
+            E.fallos.pop(u, None)
+            E.candidatos.discard(u)
+        else:
+            E.fallos[u] = E.fallos.get(u, 0) + 1
+            if E.fallos[u] >= FALLOS_PARA_OLVIDAR:
+                E.vecinos.pop(u, None)
+                E.candidatos.discard(u)
+    ahora = time.time()
+    for u in [u for u, v in E.vecinos.items() if v["anuncio"]["caduca"] < ahora - 3 * TTL_ANUNCIO]:
+        E.vecinos.pop(u, None)
+    # gossip: lo que cuentan los vecinos son solo candidatos; se sondean ellos mismos en el siguiente ciclo
+    for u in list(E.vecinos):
+        try:
+            d = await asyncio.to_thread(http_json, u + "/nodo/directorio")
+            for a in d.get("nodos", [])[:100]:
+                if anuncio_valido(a) and a["clave"] != E.pub:
+                    x = a["url"].rstrip("/")
+                    if x != E.url and x not in E.vecinos and len(E.candidatos) < MAX_CANDIDATOS:
+                        E.candidatos.add(x)
+        except Exception:
+            pass
+        try:
+            await sincronizar(u)
+        except Exception as e:
+            print(f"[nodo] sync con {u} falló: {e}", flush=True)
+
+
+async def bucle(intervalo):
+    while True:
+        try:
+            await ciclo()
+        except Exception as e:  # el bucle no debe morir nunca
+            print(f"[nodo] ciclo falló: {e}", flush=True)
+        await asyncio.sleep(intervalo)
+
+
+# ------------------------------------------------------------------ HTTP: la app + /nodo*
+class Nodo(ds.Unico):
+    def _saludo(self):
+        """Un nodo que nos sondea nos dice su URL: pasa a ser candidato (se sondeará nosotros antes de darlo por vivo)."""
+        u = (self.headers.get("X-Moondo-Nodo") or "").rstrip("/")
+        if _url_ok(u) and u != E.url and u not in E.vecinos and len(E.candidatos) < MAX_CANDIDATOS:
+            E.candidatos.add(u)
+
+    def _json(self, obj):
+        self._enviar(200, json.dumps(obj, ensure_ascii=False).encode(), "application/json", {"Cache-Control": "no-store"})
+
+    def do_GET(self):
+        ruta = urllib.parse.urlsplit(self.path)
+        if ruta.path.startswith("/nodo"):
+            self._saludo()
+        if ruta.path == "/nodo":
+            return self._json(anuncio())
+        if ruta.path == "/nodo/directorio":
+            vivos = [v["anuncio"] for v in E.vecinos.values() if v["anuncio"]["caduca"] > time.time()]
+            return self._json({"nodos": [anuncio()] + vivos})
+        if ruta.path == "/nodo/sync":
+            q = urllib.parse.parse_qs(ruta.query)
+            try:
+                desde = max(0, int(q.get("desde", ["0"])[0]))
+                limite = min(200, max(1, int(q.get("limite", ["200"])[0])))
+            except ValueError:
+                return self._enviar(400, b'{"error":"parametros invalidos"}')
+            lote = ds.EVENTOS[desde:desde + limite]
+            return self._json({"eventos": lote, "siguiente": desde + len(lote), "total": len(ds.EVENTOS)})
+        contar_peticion()
+        super().do_GET()
+
+    def do_PUT(self):
+        contar_peticion()
+        super().do_PUT()
+
+
+# ------------------------------------------------------------------ arranque
+def cargar_clave(datos):
+    if datos:
+        datos.mkdir(exist_ok=True)
+        f = datos / "nodo.key"
+        if f.exists():
+            sk = bytes.fromhex(f.read_text().strip())
+        else:
+            sk = os.urandom(32)
+            f.write_text(sk.hex())
+    else:
+        sk = os.urandom(32)
+    E.sk = sk
+    E.pub = bip340.clave_publica(sk).hex()
+
+
+def leer_semillas_firmadas(ruta):
+    """app/semillas.json: lista firmada con la clave del proyecto (ver tools/firmar_semillas.py)."""
+    try:
+        d = json.loads(Path(ruta).read_text(encoding="utf-8"))
+        if d.get("clave") == nucleo.pub_ejemplo("semillas") and nucleo.firma_valida(d, d["clave"], d["firma"]):
+            return {u.rstrip("/") for u in d["semillas"] if _url_ok(u.rstrip("/"))}
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    return set()
+
+
+def abrir_tunel(puerto, espera=40):
+    """Túnel HTTPS saliente con cloudflared (sin tocar el router). Devuelve la URL pública o None."""
+    try:
+        p = subprocess.Popen(["cloudflared", "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{puerto}"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except FileNotFoundError:
+        print("[nodo] --tunel necesita 'cloudflared' en el PATH (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Sigo solo en local.", flush=True)
+        return None, None
+    encontrada = []
+
+    def leer():
+        for linea in p.stdout:
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", linea)
+            if m and not encontrada:
+                encontrada.append(m.group(0))
+    threading.Thread(target=leer, daemon=True).start()
+    fin = time.time() + espera
+    while time.time() < fin and not encontrada:
+        time.sleep(0.3)
+    if not encontrada:
+        p.terminate()
+        print("[nodo] el túnel no dio URL a tiempo. Sigo solo en local.", flush=True)
+        return None, None
+    return encontrada[0], p
+
+
+async def principal(args):
+    ds.DATOS = Path(args.datos).resolve() if args.datos else None
+    ds.cargar_datos()
+    cargar_clave(ds.DATOS)
+    E.permitir_local = args.permitir_red_local
+    E.capacidad = float(args.capacidad)
+    E.url = (args.url_publica or f"http://localhost:{args.puerto_app}").rstrip("/")
+    E.semillas = {u.rstrip("/") for u in args.semilla} | leer_semillas_firmadas(ds.RAIZ / "app" / "semillas.json")
+    Nodo.puerto_relay = args.puerto_relay
+    Nodo.ollama = args.ollama
+    ds.servir(Nodo, args.puerto_app, directory=str(ds.RAIZ / "app"))
+    ds.servir(ds.Blossom, args.puerto_blossom)
+    tunel = None
+    if args.tunel:
+        url, tunel = await asyncio.to_thread(abrir_tunel, args.puerto_app)
+        if url:
+            E.url = url
+    async with ds.websockets.serve(ds.relay, "127.0.0.1", args.puerto_relay, max_size=512 * 1024):
+        print(f"Nodo {E.pub[:12]}…  {E.url}\n  app http://localhost:{args.puerto_app}/  relay /relay  blossom /blossom/  anuncio /nodo\n"
+              f"  semillas: {sorted(E.semillas) or 'ninguna (primer nodo de la red)'}\n(Ctrl+C para parar)", flush=True)
+        tarea = asyncio.create_task(bucle(args.intervalo))
+        try:
+            await asyncio.Future()
+        finally:
+            tarea.cancel()
+            if tunel:
+                tunel.terminate()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--datos", help="carpeta donde guardar eventos, imágenes y la clave del nodo (por defecto, solo en memoria)")
+    ap.add_argument("--semilla", action="append", default=[], help="URL de un nodo conocido para entrar en la red (repetible)")
+    ap.add_argument("--url-publica", help="URL base con la que otros llegan a este nodo (por defecto http://localhost:<puerto-app>)")
+    ap.add_argument("--tunel", action="store_true", help="abre un túnel HTTPS con cloudflared y usa su URL como URL pública")
+    ap.add_argument("--capacidad", type=float, default=100, help="peticiones/min que consideras 'carga 1' (la puntuación = carga / capacidad)")
+    ap.add_argument("--intervalo", type=float, default=10, help="segundos entre rondas de gossip y sincronización")
+    ap.add_argument("--permitir-red-local", action="store_true", help="permite sondear nodos en localhost/red privada (pruebas)")
+    ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
+    ap.add_argument("--puerto-app", type=int, default=8080)
+    ap.add_argument("--puerto-relay", type=int, default=7777)
+    ap.add_argument("--puerto-blossom", type=int, default=7778)
+    try:
+        asyncio.run(principal(ap.parse_args()))
+    except KeyboardInterrupt:
+        pass
