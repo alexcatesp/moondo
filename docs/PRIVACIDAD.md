@@ -52,3 +52,31 @@ Constituir una asociación o fundación sin ánimo de lucro como titular del pro
 ## Límite honesto
 
 Es imposible garantizar cero datos personales en fotos del público. El objetivo es **diligencia demostrable**: prevención automática, retirada rápida y documentación.
+
+
+## Frente a los nodos: qué protege y qué no
+
+**Evidencias públicas.** Son públicas a propósito: cualquiera (personas, agentes de IA) debe poder verlas y verificarlas. Por eso
+no se cifran ni se trocean: si la clave o los trozos están al alcance de cualquier lector, quien quiera extraerlas las extrae
+igual. La protección está *antes* de publicar (anonimización en el móvil: caras con mosaico, zonas tapadas a mano, original que
+nunca sale, imagen limitada a 1280 px) y *después* (retirada).
+
+**Retirada propagada** (kinds provisionales, `docs/NOSTR.md`). La autora o el autor retira lo suyo con un evento de borrado
+(kind 5, NIP-09, botón «Retirar» en la app). Los moderadores que un nodo reconoce (`--moderador`) retiran con un registro
+`retirada` del núcleo (kind 7773, política de firmas por motivo de `tools/confianza.py`). Cada nodo borra el evento y bloquea
+la imagen por hash (no la vuelve a aceptar ni a replicar), y los vecinos replican la propia retirada, así que se propaga. Límites:
+un nodo malicioso puede ignorarla, y quien ya copió la imagen la conserva; la retirada pide, no garantiza.
+
+**Modo privado** (casilla «Enviar en privado» en el paso del tipo; `app/js/privado.js`). La imagen se cifra en el móvil con
+AES-256-GCM y el texto cifrado se reparte en 7 trozos con un código Reed-Solomon (cualesquiera 4 recomponen): cada trozo va a un
+nodo distinto. Ningún nodo tiene la clave, la imagen ni el texto cifrado completo. La clave y la lista de trozos viajan solo en el
+fragmento `#` del enlace, que el navegador no envía a ningún servidor. Se exigen 7 nodos distintos o no se envía nada. Tolera la
+caída de 3 nodos.
+- **No protege** de que los nodos vean *que* alguien subió algo, cuándo y desde qué IP; ni de quien tenga el enlace (puede abrirlo
+  y reenviarlo); ni de que 4 nodos en connivencia junten el texto cifrado (inútil sin la clave, pero lo tendrían).
+- Los trozos no se replican (no hay evento que los cite): cada uno vive en un solo nodo y, si ese nodo lo borra, se pierde uno
+  de los 7. No caducan ni se pueden retirar todavía (sin evento, la retirada no tiene a qué apuntar).
+- Los nodos aceptan `application/octet-stream` para guardar trozos opacos: es espacio de almacenamiento gratuito para cualquiera
+  que firme la subida; falta cuota por clave.
+- La fragmentación **no se aplica** a las evidencias públicas: protegería de un único operador curioso, pero cualquiera
+  recompondría la imagen pidiendo los trozos a varios nodos igual que un lector normal.

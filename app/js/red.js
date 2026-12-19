@@ -66,25 +66,39 @@ export async function pedirJson(url, ms = 2500, f = fetch, reloj = () => perform
  * el de menor puntuación. El azar reparte a los móviles entre nodos parecidos; sondear k=3 evita apilarse en el «mejor».
  * Devuelve {url, relay, blossom, puntuacion, rtt, carga, candidatos} o null si ninguno responde.
  */
-export async function elegirNodo({ semillas, k = 3, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
+async function candidatos(semillas, pedir, ahora) {
   const cand = new Set(semillas.map((u) => u.replace(/\/$/, '')).filter(urlOk));
   const dirs = await Promise.allSettled([...cand].map((u) => pedir(u + '/nodo/directorio')));
   for (const d of dirs) {
     if (d.status !== 'fulfilled' || !Array.isArray(d.value.json?.nodos)) continue;
     for (const a of d.value.json.nodos.slice(0, 100)) if (anuncioValido(a, ahora())) cand.add(a.url.replace(/\/$/, ''));
   }
-  const elegidos = barajar([...cand], azar).slice(0, Math.max(1, k));
-  const sondeos = await Promise.allSettled(elegidos.map(async (u) => {
+  return cand;
+}
+
+async function sondear(urls, pedir, ahora) {
+  const s = await Promise.allSettled(urls.map(async (u) => {
     const { json: a, rtt } = await pedir(u + '/nodo');
     if (!anuncioValido(a, ahora()) || a.url.replace(/\/$/, '') !== u) throw new Error('anuncio inválido');
     return { url: u, a, rtt };
   }));
-  const vivos = sondeos.filter((s) => s.status === 'fulfilled').map((s) => s.value).sort((x, y) => puntuar(x.a, x.rtt) - puntuar(y.a, y.rtt));
-  if (!vivos.length) return null;
-  const m = vivos[0];
-  return {
-    url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
-    puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga,
-    candidatos: cand.size,
-  };
+  return s.filter((x) => x.status === 'fulfilled').map((x) => x.value).sort((x, y) => puntuar(x.a, x.rtt) - puntuar(y.a, y.rtt));
+}
+
+const describir = (m, candidatos) => ({
+  url: m.url, relay: m.url.replace(/^http/, 'ws') + m.a.relay, blossom: m.url + m.a.blossom,
+  puntuacion: Math.round(puntuar(m.a, m.rtt) * 1000) / 1000, rtt: Math.round(m.rtt), carga: m.a.carga, candidatos,
+});
+
+export async function elegirNodo({ semillas, k = 3, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
+  const cand = await candidatos(semillas, pedir, ahora);
+  const vivos = await sondear(barajar([...cand], azar).slice(0, Math.max(1, k)), pedir, ahora);
+  return vivos.length ? describir(vivos[0], cand.size) : null;
+}
+
+/** Todos los nodos que responden bien (hasta `max`), del más libre al más cargado. Para repartir trozos entre N nodos distintos. */
+export async function descubrirNodos({ semillas, max = 40, azar = Math.random, pedir = pedirJson, ahora = () => Date.now() / 1000 }) {
+  const cand = await candidatos(semillas, pedir, ahora);
+  const vivos = await sondear(barajar([...cand], azar).slice(0, max), pedir, ahora);
+  return vivos.map((m) => describir(m, cand.size));
 }

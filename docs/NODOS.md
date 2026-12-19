@@ -28,7 +28,7 @@ coordinador central. Estado: **prototipo probado en local con varios procesos**,
   (hace falta HTTPS para cámara y geolocalización del móvil). **No probado aquí** (no hay `cloudflared` instalado).
 
 ## Qué está probado
-`python3 tools/test_nodos.py` (3 procesos reales): anuncio firmado y manipulado, descubrimiento por gossip (C solo conoce a B y
+`python3 tools/test_nodos.py` (3 procesos reales; incluye que una retirada de la autora o de un moderador reconocido borra evento e imagen en los 3 nodos, que un tercero o un moderador desconocido no puede, y que lo retirado no reaparece): anuncio firmado y manipulado, descubrimiento por gossip (C solo conoce a B y
 llega a ver a A), replicación de un evento y su imagen a los otros dos, imagen con hash falso rechazada, la carga sube con las
 peticiones, URLs privadas bloqueadas. `app/test/red.test.mjs`: elección por carga y latencia, reparto con azar, nodos
 caídos o que mienten sobre su URL, semillas firmadas y una integración con dos nodos reales. En el navegador: la app,
@@ -41,7 +41,7 @@ parar el asignado, la recarga eligió otro.
 - **Sybil/spam de nodos**: cualquiera puede anunciar nodos. Un nodo malicioso puede negarse a replicar o servir datos viejos.
 - **SSRF acotado**: un nodo solo hace GET, sin seguir redirecciones, a http(s), y rechaza direcciones privadas/locales
   salvo `--permitir-red-local` (el enlace local `169.254.*` nunca). No protege contra DNS rebinding.
-- **Sin borrado propagado**: una retirada aún no se replica como orden de borrado (el lector tampoco la aplica todavía).
+- **Retirada**: se propaga entre nodos (kind 5 de la autora o el autor, kind 7773 de moderadores que cada nodo reconoce; ver docs/PRIVACIDAD.md) pero la app aún no aplica retiradas de moderadores por sí misma ni hay lista de reconocimiento portada; un nodo malicioso puede ignorarlas.
 - La replicación es **solo de lectura de los vecinos** (pull) cada pocos segundos: hay un retraso de unos segundos y el
   relay no avisa por WebSocket de lo replicado. Sin límites de tasa ni de espacio por vecino. Sin NAT traversal: un nodo
   detrás de un router necesita túnel o dominio.

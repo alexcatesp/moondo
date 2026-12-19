@@ -37,6 +37,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import bip340  # noqa: E402
+import confianza  # noqa: E402
 import dev_servidor as ds  # noqa: E402
 import nucleo  # noqa: E402
 
@@ -63,6 +64,11 @@ class Estado:
     pendientes = {}     # url -> {hash: intentos}
     peticiones = deque()
     inicio = time.time()
+    moderadores = set()   # claves cuyas retiradas (kind 7773) acepta ESTE nodo
+    tumbas = {}           # id de evento borrado -> clave que lo borró (kind 5): no se vuelve a aceptar
+    tumbas_registro = {}  # id de registro (evidencia) retirado por moderadores -> True
+    gen = int(time.time() * 1000)  # cambia cada vez que se borra algo: los vecinos reinician su cursor
+    gens = {}             # url del vecino -> su gen la última vez
 
 
 E = Estado()
@@ -87,8 +93,20 @@ def carga():
     }
 
 
+_cache_anuncio = {"seg": 0, "a": None}
+
+
 def anuncio():
+    """Firmar (BIP-340 en Python puro) cuesta decenas de ms: se reutiliza el anuncio durante 1 s."""
     ahora = int(time.time())
+    if _cache_anuncio["seg"] == ahora and _cache_anuncio["a"]:
+        return _cache_anuncio["a"]
+    a = _anuncio(ahora)
+    _cache_anuncio.update(seg=ahora, a=a)
+    return a
+
+
+def _anuncio(ahora):
     a = {"v": 1, "clave": E.pub, "url": E.url, "relay": "/relay", "blossom": "/blossom", "carga": carga(),
          "vecinos": sorted(E.vecinos)[:MAX_VECINOS_ANUNCIO], "fecha": ahora, "caduca": ahora + TTL_ANUNCIO}
     a["firma"] = nucleo.firmar_registro(a, E.sk)
@@ -179,13 +197,120 @@ def guardar_blob(h, cuerpo, mime):
         (ds.DATOS / "blobs" / (h + ".mime")).write_text(mime)
 
 
+KIND_BORRADO = 5      # NIP-09: la autora o el autor retira SUS eventos
+KIND_RETIRADA = 7773  # registro `retirada` del núcleo (moderadores reconocidos por este nodo); provisional
+KIND_EVIDENCIA = 7771
+
+
+def id_registro_de(ev):
+    try:
+        return nucleo.id_registro(json.loads(ev["content"]))
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def rechazar(ev):
+    """Motivo por el que este nodo no admite el evento (retirado antes o con una imagen bloqueada), o None."""
+    if E.tumbas.get(ev["id"]) == ev["pubkey"]:
+        return "evento borrado por su autor"
+    if ev["kind"] == KIND_EVIDENCIA:
+        if E.tumbas_registro and id_registro_de(ev) in E.tumbas_registro:
+            return "evidencia retirada"
+        if hashes_de(ev) & ds.BLOQUEADOS:
+            return "imagen retirada"
+    return None
+
+
+def guardar_bloqueados():
+    if ds.DATOS:
+        (ds.DATOS / "bloqueados.txt").write_text("\n".join(sorted(ds.BLOQUEADOS)), encoding="utf-8")
+
+
+def retirar_imagen(h):
+    ds.BLOQUEADOS.add(h)
+    ds.BLOBS.pop(h, None)
+    if ds.DATOS:
+        for suf in ("", ".mime"):
+            try:
+                (ds.DATOS / "blobs" / (h + suf)).unlink()
+            except OSError:
+                pass
+
+
+def borrar_eventos(ids):
+    """Quita eventos y bloquea sus imágenes si ningún otro evento las cita. Devuelve cuántos quitó."""
+    ids = set(ids)
+    quitar = [e for e in ds.EVENTOS if e["id"] in ids]
+    if not quitar:
+        return 0
+    hashes = set().union(*(hashes_de(e) for e in quitar))
+    ds.EVENTOS[:] = [e for e in ds.EVENTOS if e["id"] not in ids]
+    resto = set().union(*(hashes_de(e) for e in ds.EVENTOS)) if ds.EVENTOS else set()
+    for h in hashes - resto:
+        retirar_imagen(h)
+    guardar_bloqueados()
+    E.gen = max(E.gen + 1, int(time.time() * 1000))
+    return len(quitar)
+
+
+def retirada_valida(ev):
+    """Registro `retirada` del núcleo dentro de un evento 7773: firmas de moderadores que ESTE nodo reconoce."""
+    try:
+        r = json.loads(ev["content"])
+        if not (isinstance(r, dict) and HEX64.match(r["objetivo_sha256"]) and isinstance(r["emisores"], list) and r["motivo"] in confianza.POLITICA_RETIRADA):
+            return None
+        if "imagen_sha256" in r and not HEX64.match(str(r["imagen_sha256"])):
+            return None
+        if nucleo.fecha(r["fecha"]).timestamp() > time.time() + 300:
+            return None
+        claves = set()
+        for em in r["emisores"]:
+            if em["clave"] in E.moderadores and nucleo.firma_valida(r, em["clave"], em["firma"], excluir="emisores"):
+                claves.add(em["clave"])
+        return r if len(claves) >= confianza.POLITICA_RETIRADA[r["motivo"]] else None
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def aplicar(ev):
+    """Efecto de un evento de borrado o de retirada ya admitido. Devuelve cuántos eventos quitó."""
+    if ev["kind"] == KIND_BORRADO:
+        ids = {t[1] for t in ev["tags"] if len(t) > 1 and t[0] == "e" and HEX64.match(t[1])}
+        for i in ids:
+            E.tumbas.setdefault(i, ev["pubkey"])  # aunque el original aún no haya llegado
+        return borrar_eventos({e["id"] for e in ds.EVENTOS if e["id"] in ids and e["pubkey"] == ev["pubkey"]})
+    if ev["kind"] == KIND_RETIRADA:
+        r = retirada_valida(ev)
+        if not r:
+            return 0
+        E.tumbas_registro[r["objetivo_sha256"]] = True
+        if r.get("imagen_sha256"):
+            retirar_imagen(r["imagen_sha256"])
+            guardar_bloqueados()
+        return borrar_eventos({e["id"] for e in ds.EVENTOS if e["kind"] == KIND_EVIDENCIA and id_registro_de(e) == r["objetivo_sha256"]})
+    return 0
+
+
 def aceptar(ev):
-    """Misma admisión que el relay: forma, id, firma, tamaño, duplicado y límite."""
-    if not ds.evento_valido(ev) or len(json.dumps(ev)) > 256 * 1024 or ev["id"] in ds.IDS or len(ds.EVENTOS) >= ds.MAX_EVENTOS:
+    """Misma admisión que el relay: forma, id, firma, tamaño, duplicado y límite (y las retiradas ya conocidas)."""
+    if not ds.evento_valido(ev) or len(json.dumps(ev)) > 256 * 1024 or ev["id"] in ds.IDS or len(ds.EVENTOS) >= ds.MAX_EVENTOS or rechazar(ev):
         return False
     ds.EVENTOS.append(ev)
     ds.IDS.add(ev["id"])
+    if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+        aplicar(ev)
     return True
+
+
+def reconstruir_retiradas():
+    """Al arrancar: las retiradas guardadas vuelven a surtir efecto (tumbas, imágenes bloqueadas)."""
+    if ds.DATOS and (ds.DATOS / "bloqueados.txt").exists():
+        for h in (ds.DATOS / "bloqueados.txt").read_text().split():
+            if HEX64.match(h):
+                retirar_imagen(h)
+    for ev in [e for e in ds.EVENTOS if e["kind"] in (KIND_BORRADO, KIND_RETIRADA)]:
+        aplicar(ev)
+    ds.guardar_eventos()
 
 
 def hashes_de(ev):
@@ -204,9 +329,14 @@ async def sincronizar(url):
     for _ in range(20):  # páginas por ciclo
         cur = E.cursores.get(url, 0)
         d = await asyncio.to_thread(http_json, f"{url}/nodo/sync?desde={cur}&limite=200", 8)
-        total, sig, evs = d.get("total"), d.get("siguiente"), d.get("eventos")
-        if not (isinstance(total, int) and isinstance(sig, int) and isinstance(evs, list)) or sig < 0:
+        total, sig, evs, gen = d.get("total"), d.get("siguiente"), d.get("eventos"), d.get("gen")
+        if not (isinstance(total, int) and isinstance(sig, int) and isinstance(evs, list) and isinstance(gen, int)) or sig < 0:
             raise ValueError("respuesta de sync mal formada")
+        if E.gens.get(url) != gen:  # el vecino borró algo: sus posiciones cambiaron; se relee desde el principio
+            E.gens[url] = gen
+            if cur:
+                E.cursores[url] = 0
+                continue
         if cur > total:  # el vecino perdió datos: se empieza de nuevo
             E.cursores[url] = 0
             continue
@@ -314,7 +444,7 @@ class Nodo(ds.Unico):
             except ValueError:
                 return self._enviar(400, b'{"error":"parametros invalidos"}')
             lote = ds.EVENTOS[desde:desde + limite]
-            return self._json({"eventos": lote, "siguiente": desde + len(lote), "total": len(ds.EVENTOS)})
+            return self._json({"eventos": lote, "siguiente": desde + len(lote), "total": len(ds.EVENTOS), "gen": E.gen})
         contar_peticion()
         super().do_GET()
 
@@ -379,7 +509,12 @@ def abrir_tunel(puerto, espera=40):
 async def principal(args):
     ds.DATOS = Path(args.datos).resolve() if args.datos else None
     ds.cargar_datos()
+    ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
+    E.moderadores = {m.lower() for m in args.moderador if HEX64.match(m.lower())}
+    ds.GANCHOS["rechazar"] = rechazar
+    ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA) else None
+    reconstruir_retiradas()
     E.permitir_local = args.permitir_red_local
     E.capacidad = float(args.capacidad)
     E.url = (args.url_publica or f"http://localhost:{args.puerto_app}").rstrip("/")
@@ -414,6 +549,7 @@ if __name__ == "__main__":
     ap.add_argument("--capacidad", type=float, default=100, help="peticiones/min que consideras 'carga 1' (la puntuación = carga / capacidad)")
     ap.add_argument("--intervalo", type=float, default=10, help="segundos entre rondas de gossip y sincronización")
     ap.add_argument("--permitir-red-local", action="store_true", help="permite sondear nodos en localhost/red privada (pruebas)")
+    ap.add_argument("--moderador", action="append", default=[], help="clave pública (hex) de un moderador cuyas retiradas (kind 7773) acepta este nodo; repetible")
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
     ap.add_argument("--puerto-app", type=int, default=8080)
     ap.add_argument("--puerto-relay", type=int, default=7777)

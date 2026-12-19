@@ -114,12 +114,17 @@ async def relay(ws):
                     if ev["id"] in IDS:
                         await ws.send(json.dumps(["OK", ev["id"], True, "duplicate: ya lo tenía"]))
                         continue
+                    if GANCHOS["rechazar"] and (motivo := GANCHOS["rechazar"](ev)):
+                        await ws.send(json.dumps(["OK", ev["id"], False, "blocked: " + motivo]))
+                        continue
                     if len(EVENTOS) >= MAX_EVENTOS:
                         await ws.send(json.dumps(["OK", ev["id"], False, "blocked: relay lleno"]))
                         continue
                     EVENTOS.append(ev)
                     IDS.add(ev["id"])
                     guardar_eventos()
+                    if GANCHOS["despues"]:
+                        GANCHOS["despues"](ev)
                     await ws.send(json.dumps(["OK", ev["id"], True, ""]))
                     for otro, s in list(ACTIVOS.items()):
                         for sid, filtros in list(s.items()):
@@ -150,6 +155,8 @@ async def relay(ws):
 
 
 ACTIVOS = {}  # ws -> {subid: [filtros]}
+BLOQUEADOS = set()  # sha256 de imágenes retiradas: este servidor ya no las acepta ni las sirve
+GANCHOS = {"rechazar": None, "despues": None}  # los usa tools/nodo.py: rechazar(ev) -> motivo|None; despues(ev) tras aceptar
 
 
 def guardar_eventos():
@@ -214,6 +221,8 @@ class Blossom(SimpleHTTPRequestHandler):
         mime = self.headers.get("Content-Type", "").split(";")[0].strip()
         if mime not in MIME_OK:
             return self._enviar(415, b'{"error":"solo webp, jpeg, png o avif"}')
+        if h in BLOQUEADOS:
+            return self._enviar(410, b'{"error":"imagen retirada"}')
         BLOBS[h] = (cuerpo, mime)
         if DATOS:
             (DATOS / "blobs").mkdir(exist_ok=True)

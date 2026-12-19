@@ -3,7 +3,7 @@
 import { schnorr, sha256, bytesToHex, hexToBytes } from '../vendor/noble.js';
 import { sha256Hex } from './nucleo.js';
 
-export const KIND = { evidencia: 7771, verificacion: 7772 };
+export const KIND = { evidencia: 7771, verificacion: 7772, borrado: 5 }; // 5 = NIP-09: la autora o el autor retira lo suyo
 const enc = new TextEncoder();
 
 export function idEvento(ev) {

@@ -42,3 +42,13 @@ Con `--ollama [URL]` también se reenvían `/ollama/api/tags` y `/ollama/api/cha
 Por el puerto de la app también se sirven `/relay` (WebSocket, reenviado al relay) y `/blossom/` (imágenes), para exponer todo con un único túnel HTTPS.
 
 `python3 tools/dev_servidor.py` levanta la app (8080), un relay mínimo (7777) y un servidor Blossom (7778) **solo en tu máquina** (`127.0.0.1`). No es un nodo de producción: sin moderación. Valida la estructura de los eventos, el tamaño (256 KB por evento, 5 MB por imagen), la caducidad (`expiration`) de la autorización de Blossom y solo acepta webp/jpeg/png/avif.
+
+
+## Borrado y retirada (provisional)
+- **kind 5** (NIP-09): la autora o el autor borra eventos suyos (`e` = id del evento, `k` = 7771). Los nodos (`tools/nodo.py`) borran
+  el evento, bloquean sus imágenes por hash si ningún otro evento las cita, recuerdan la «tumba» para no volver a aceptarlo y replican
+  el propio evento de borrado.
+- **kind 7773**: `content` = registro `retirada` del núcleo. Cada nodo cuenta las firmas de los moderadores que tiene configurados
+  (`--moderador`) con la política por motivo de `tools/confianza.py`; si basta, borra la evidencia (se localiza por el `id` de
+  registro, no por el id del evento) y bloquea `imagen_sha256`.
+- `GET /nodo/sync` devuelve además `gen`: cambia cuando un nodo borra algo y los vecinos reinician su cursor.
