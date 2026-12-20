@@ -260,9 +260,22 @@ fieldset { min-width: 0; max-width: 100%; }
 .mapa-pins { pointer-events: none; }
 .mapa-tesela { position: absolute; max-width: none; pointer-events: none; }
 .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 26px; min-height: 0; height: 26px; padding: 0 .35rem; display: flex; align-items: center; justify-content: center; border-radius: 13px; border: 2px solid #fff; background: #6f4ae0; color: #fff; font-size: .8rem; line-height: 1; box-shadow: 0 1px 4px #0006; cursor: pointer; }
-.pin.e-cad { background: #d64545; } .pin.e-pend { background: #e8890c; } .pin.e-ok { background: #2e9e5b; }
+/* Relleno = tipo (sector); anillo = estado de los datos (rojo caducado, naranja falta confianza, verde completo) */
+.pin { --anillo: #e8890c; border: 2px solid #fff; box-shadow: 0 0 0 3px var(--anillo), 0 2px 6px #0007; background: var(--relleno, #475569); }
+.pin.e-cad { --anillo: #d64545; } .pin.e-pend { --anillo: #e8890c; } .pin.e-ok { --anillo: #2e9e5b; }
+.pin.s-urbanismo { --relleno: #7a5af8; } .pin.s-negocios { --relleno: #0e9fb3; } .pin.s-restaurantes { --relleno: #e0489a; } .pin.s-supermercado { --relleno: #2f6fe0; } .pin.s-mixto { --relleno: #475569; }
 .pin.grupo { min-width: 34px; min-height: 0; height: 34px; border-radius: 17px; font-weight: 700; }
-.mapa-leyenda { position: absolute; left: .4rem; top: .4rem; display: flex; gap: .5rem; padding: .15rem .5rem; border-radius: 999px; background: #fffc; color: #222; font-size: .72rem; pointer-events: none; }
+.mapa-leyenda { position: absolute; left: .4rem; bottom: 1.5rem; display: flex; gap: .3rem; font-size: .72rem; }
+.mapa-leyenda button { min-height: 28px; height: 28px; padding: 0 .5rem; border-radius: 999px; background: #fffe; color: #222; border: 1.5px solid #0003; font-size: .72rem; font-weight: 600; gap: .25rem; }
+.mapa-leyenda button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.mapa-leyenda button[aria-pressed="true"] { background: #fffe; color: #222; border-color: #0003; }
+.mapa-filtros { position: absolute; left: .4rem; top: .4rem; right: 3.6rem; display: flex; gap: .3rem; overflow-x: auto; scrollbar-width: none; }
+.mapa-filtros::-webkit-scrollbar { display: none; }
+.mapa-filtros button { flex: none; min-height: 30px; height: 30px; padding: 0 .6rem; border-radius: 999px; background: #fffe; color: #222; border: 1.5px solid #0003; font-size: .75rem; font-weight: 650; gap: .3rem; }
+.mapa-filtros button[aria-pressed="false"] { opacity: .5; }
+.mapa-filtros button[aria-pressed="true"] { background: #fffe; color: #222; }
+.mapa-filtros i { width: .7rem; height: .7rem; border-radius: 50%; background: var(--relleno); display: inline-block; }
+.mapa-filtros .s-urbanismo { --relleno: #7a5af8; } .mapa-filtros .s-negocios { --relleno: #0e9fb3; } .mapa-filtros .s-restaurantes { --relleno: #e0489a; } .mapa-filtros .s-supermercado { --relleno: #2f6fe0; }
 .mapa-leyenda i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .2rem; vertical-align: -1px; }
 .mapa-leyenda .l-cad i { background: #d64545; } .mapa-leyenda .l-pend i { background: #e8890c; } .mapa-leyenda .l-ok i { background: #2e9e5b; }
 .mapa-ctl { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .4rem; }

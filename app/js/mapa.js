@@ -46,6 +46,12 @@ export function peorEstado(items) {
   return items.some((i) => i.estado === 'ok') ? 'ok' : 'pend';
 }
 
+/** Sector común de un grupo de marcadores (el relleno del pin); si hay varios, 'mixto'. Cada item lleva `sector`. */
+export function sectorComun(items) {
+  const s = new Set(items.map((i) => i.sector).filter(Boolean));
+  return s.size === 1 ? [...s][0] : 'mixto';
+}
+
 export function agrupar(puntos, z, px = 44) {
   const celdas = new Map();
   for (const it of puntos) {
@@ -123,7 +129,7 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
       const n = g.items.length;
       const est = peorEstado(g.items), txtEst = { cad: 'datos caducados', pend: 'falta confianza', ok: 'completo' }[est];
-      const b = el('button', { type: 'button', class: 'pin e-' + est + (n > 1 ? ' grupo' : ''), 'aria-label': (n > 1 ? `${n} evidencias aquí` : 'Una evidencia') + ` (${txtEst})`, onclick: () => alElegir(g.items) }, n > 1 ? String(n) : '●');
+      const b = el('button', { type: 'button', class: 'pin e-' + est + ' s-' + sectorComun(g.items) + (n > 1 ? ' grupo' : ''), 'aria-label': (n > 1 ? `${n} evidencias aquí` : 'Una evidencia') + ` (${txtEst})`, onclick: () => alElegir(g.items) }, n > 1 ? String(n) : '●');
       b.style.left = x + 'px'; b.style.top = y + 'px';
       capaPins.append(b);
     }

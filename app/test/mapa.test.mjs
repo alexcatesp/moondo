@@ -64,3 +64,9 @@ test('prefijoComun: la zona mínima que contiene varias celdas', () => {
   assert.equal(prefijoComun(['ezk']), 'ezk');
   assert.equal(prefijoComun([]), '');
 });
+
+import { sectorComun } from '../js/mapa.js';
+test('sectorComun: el del grupo, o mixto si hay varios', () => {
+  assert.equal(sectorComun([{ sector: 'negocios' }, { sector: 'negocios' }]), 'negocios');
+  assert.equal(sectorComun([{ sector: 'negocios' }, { sector: 'urbanismo' }]), 'mixto');
+});

@@ -997,7 +997,7 @@ async function publicarEvidencia() {
 const urls = new Set();
 const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (no se vuelve a pedir al cambiar de tarjeta)
 let cargaActual = 0;
-const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', modoElegido: false, filtroLista: null, mapa: null, vista: null };
+const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', modoElegido: false, ver: null, filtroLista: null, mapa: null, vista: null };
 
 async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
@@ -1367,10 +1367,26 @@ function urlTesela(z, x, y) {
   const base = nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '');
   return `${base.replace(/\/$/, '')}/tiles/${z}/${x}/${y}.png`;
 }
+const TODOS_SECTORES = ['urbanismo', 'negocios', 'restaurantes', 'supermercado'], TODOS_ESTADOS = ['cad', 'pend', 'ok'];
+function cargarVista() {
+  try { const v = JSON.parse(localStorage.getItem('moondo.mapaver') || '{}'); return { sectores: new Set((v.sectores ?? TODOS_SECTORES).filter((x) => TODOS_SECTORES.includes(x))), estados: new Set((v.estados ?? TODOS_ESTADOS).filter((x) => TODOS_ESTADOS.includes(x))) }; } catch { return { sectores: new Set(TODOS_SECTORES), estados: new Set(TODOS_ESTADOS) }; }
+}
+vis.ver = cargarVista();
+function guardarVista() { try { localStorage.setItem('moondo.mapaver', JSON.stringify({ sectores: [...vis.ver.sectores], estados: [...vis.ver.estados] })); } catch { /* sin almacenamiento */ } }
+/** Tipo (sector) de una evidencia, para el color de su marcador: las altas por el tipo de sitio; el resto, por su categoría (lo desconocido cuenta como urbanismo). */
+function sectorDeEvidencia(r) {
+  if (r.tipo === 'sitio.alta') return sectorDePunto({ tareas: tipoSitioPorId(r.datos?.tipo)?.tareas ?? [] });
+  if (r.tipo === 'carta.restaurante' || r.tipo === 'restaurante.ticket') return 'restaurantes';
+  if (r.tipo === 'supermercado.precios') return 'supermercado';
+  if (r.tipo === 'negocio.contacto' || r.tipo === 'horario') return 'negocios';
+  if (r.tipo === 'incidencia' && ['horario', 'cerrado'].includes(r.datos?.categoria)) return 'negocios';
+  return 'urbanismo';
+}
 function marcarMapa() {
   if (!vis.mapa) return;
   if (vis.modo === 'mapa') $('#estado-lista').textContent = `${vis.todas.filter(enZona(vis.mapa.vista().limites)).length} evidencia(s) en esta zona`;
-  vis.mapa.marcar(vis.todas.filter((t) => t.registro?.ubicacion).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, estado: estadoCompletud(t), t })));
+  const puntos = vis.todas.filter((t) => t.registro?.ubicacion).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, estado: estadoCompletud(t), sector: sectorDeEvidencia(t.registro), t }));
+  vis.mapa.marcar(puntos.filter((p) => vis.ver.sectores.has(p.sector) && vis.ver.estados.has(p.estado)));
 }
 function enZona(l) { return (t) => { const u = t.registro?.ubicacion; return u && u.lat >= l.sur && u.lat <= l.norte && u.lon >= l.oeste && u.lon <= l.este; }; }
 let celdasPedidas = '';
@@ -1404,7 +1420,11 @@ function mostrarModo(modo) {
     const u = vis.lista?.[vis.i]?.registro?.ubicacion;
     if (!vis.mapa) {
       vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { const poi = poiDeItems(items); if (poi) return verFichaPoi(poi); const ids = new Set(items.map((x) => x.t.id)); vis.filtroLista = (t) => ids.has(t.id); /* por id: al recargar Explorar las tarjetas son otros objetos */ vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
-      $('#mapa').append(el('div', { class: 'mapa-leyenda', 'aria-hidden': 'true' }, el('span', { class: 'l-cad' }, el('i'), 'caducado'), el('span', { class: 'l-pend' }, el('i'), 'falta confianza'), el('span', { class: 'l-ok' }, el('i'), 'completo')));
+      // Filtros del mapa: por tipo (relleno del marcador) y por estado de los datos (anillo del marcador); se recuerdan en este móvil
+      const alternar = (conjunto, valor, boton) => { if (conjunto.has(valor)) conjunto.delete(valor); else conjunto.add(valor); boton.setAttribute('aria-pressed', String(conjunto.has(valor))); guardarVista(); marcarMapa(); };
+      $('#mapa').append(
+        el('div', { class: 'mapa-filtros', role: 'group', 'aria-label': 'Qué ver en el mapa' }, SECTORES.map((s) => { const b = el('button', { type: 'button', class: 's-' + s.id, 'aria-pressed': String(vis.ver.sectores.has(s.id)) }, el('i'), s.etiqueta); b.addEventListener('click', () => alternar(vis.ver.sectores, s.id, b)); return b; })),
+        el('div', { class: 'mapa-leyenda', role: 'group', 'aria-label': 'Estado de los datos' }, [['cad', 'caducado', '#d64545'], ['pend', 'por confirmar', '#e8890c'], ['ok', 'completo', '#2e9e5b']].map(([k, t, c]) => { const b = el('button', { type: 'button', 'aria-pressed': String(vis.ver.estados.has(k)) }, el('span', { class: 'punto-estado', 'data-e': k }, '●'), t); b.firstChild.style.color = c; b.addEventListener('click', () => alternar(vis.ver.estados, k, b)); return b; })));
     }
     vis.filtroLista = null;
     const aEvidencia = () => (u ? vis.mapa?.centrar(u.lat, u.lon, 15) : vis.mapa?.redibujar());
