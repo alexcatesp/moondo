@@ -57,7 +57,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--acento); }
 .vacio { text-align: center; color: var(--tenue); padding: 1.5rem 0; display: grid; justify-items: center; gap: .3rem; }
 .mo-cuerpo { transform-origin: 60px 64px; animation: mo-flota 4.2s ease-in-out infinite; }
 .mo-orbita { transform-origin: 60px 64px; animation: mo-orbita 9s linear infinite; }
-.mo-ojo { transform-origin: 50% 62px; transform-box: fill-box; animation: mo-parpadeo 5s infinite; }
+.mo-ojo { transform-origin: 50% 62px; transform-box: fill-box; }
 .mo-pupila { transition: transform .3s; animation: mo-mira 7s ease-in-out infinite; }
 .mo-ojos-felices, .mo-cejas, .mo-puntos, .mo-boca-contenta, .mo-boca-alerta, .mo-boca-pensando { display: none; }
 .mo-puntos { fill: #8f86ff; }
@@ -339,3 +339,20 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 
 /* Los marcadores del mapa no se mueven al tocarlos (button:active reescribía el transform y los desplazaba medio tamaño) */
 .pin, .pin:active { transition: none; transform: translate(-50%, -50%); }
+
+/* Listas de tarjetas (productos, franjas): el «+» va en el lateral derecho */
+.carril-caja { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.carril-caja .carril { flex: 1; min-width: 0; }
+.redondo.mas { flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 1.7rem; line-height: 1; aspect-ratio: 1; }
+.fieldset-info, fieldset > .meta { margin: .1rem .2rem 0; }
+/* Franja horaria: dos filas de dos campos, sin textos de ayuda */
+.carril .fila.fila-franja { grid-template-columns: 1fr 1fr; gap: .35rem .6rem; }
+.fila-franja [data-cp="dia"], .fila-franja [data-cp="hasta_dia"], .fila-franja [data-cp="desde"], .fila-franja [data-cp="hasta"] { grid-column: auto; }
+.fila-franja small { display: none; }
+.fila-franja select, .fila-franja input { width: 100%; min-height: 40px; }
+.redondo.mas { background: var(--grad); color: #fff; }
+
+/* Franja: los selectores de hora del móvil tienen un ancho propio; se encogen a su celda para no solaparse */
+.carril .fila.fila-franja { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.fila-franja input[type="time"], .fila-franja select { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; }
+.fila-franja input[type="time"]::-webkit-date-and-time-value { text-align: center; min-width: 0; }

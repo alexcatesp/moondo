@@ -140,11 +140,16 @@ function irPaso(nombre) {
   else if (MENSAJE_PASO[nombre]) decir(MENSAJE_PASO[nombre], 'feliz');
 }
 
+/** ¿Hace falta la pantalla final? Solo para marcar que se ha revisado la imagen (con foto y fuera del modo de pruebas); si no, estaría vacía. */
+const hayRevisionFinal = () => cap.paginas.length > 0 && !pruebas();
+/** El paso desde el que se publica directamente: el último del recorrido cuando no hay pantalla final. */
+const publicaDesde = (n) => !hayRevisionFinal() && (n === 'datos' || (n === 'revisar' && cap.preelegido?.id === 'nuevo_sitio'));
 function actualizarBarra() {
   const n = cap.paso;
+  const directo = publicaDesde(n);
   $('#atras').hidden = n === 'foto';
-  $('#siguiente').hidden = n === 'publicar' || (n === 'foto' && (!cap.paginas.length || !!camara));
-  $('#publicar').hidden = n !== 'publicar';
+  $('#siguiente').hidden = directo || n === 'publicar' || (n === 'foto' && (!cap.paginas.length || !!camara));
+  $('#publicar').hidden = !(n === 'publicar' || directo);
 }
 
 async function avanzar() {
@@ -170,6 +175,10 @@ async function avanzar() {
       if (err.length) return fallo('Faltan datos: ' + err[0]);
       break;
     }
+  }
+  if (publicaDesde(cap.paso)) { // sin pantalla final: se publica desde aquí
+    if (cap.paso === 'revisar') { await elegirTipo({ id: cap.preelegido.modulo }); datosEtiqueta(); const campoTipo = cap.altaTipo ? $('#datos').querySelector('[data-campo="tipo"]') : null; if (campoTipo) campoTipo.value = cap.altaTipo; $('#sitio').value = cap.nombreLugar || ''; }
+    return publicarEvidencia();
   }
   let sig = PASOS[PASOS.indexOf(cap.paso) + 1];
   if (sig === 'tipo' && cap.preelegido) { // la categoría ya dice el tipo: no se pregunta
@@ -300,7 +309,7 @@ async function iniciarCaptura() {
     cap.tipoHerramienta = b.dataset.herr;
     for (const o of document.querySelectorAll('[data-herr]')) o.setAttribute('aria-pressed', String(o === b));
   });
-  $('#publicar').addEventListener('click', publicarEvidencia);
+  $('#publicar').addEventListener('click', () => (cap.paso === 'publicar' ? publicarEvidencia() : avanzar()));
   $('#siguiente').addEventListener('click', avanzar);
   $('#atras').addEventListener('click', retroceder);
   new ResizeObserver(ajustarLienzo).observe($('#editor'));
@@ -644,7 +653,7 @@ function fijarFecha() {
 /** Posición actual del GPS (obligatoria: la ubicación no se escribe a mano). */
 /** GPS: el primer dato suele ser malo (antena/wifi), así que se vigila la posición y se queda con la MEJOR. Se da por buena a ≤ 20 m o a los 8 s
  * (lo que haya), y se sigue afinando hasta 40 s mientras no se publique: la ubicación se actualiza sola si mejora. */
-let gpsVigia = null, gpsMejor = Infinity;
+let gpsVigia = null, gpsMejor = Infinity, ultimaPos = null; // ultimaPos: la última posición válida y cuándo se tomó
 function ubicar() {
   return new Promise((ok, ko) => {
     if (!navigator.geolocation) return ko(new Error('este navegador no ofrece geolocalización'));
@@ -661,6 +670,7 @@ function ubicar() {
         const prec = p.coords.accuracy;
         if (prec >= gpsMejor) return;
         gpsMejor = prec;
+        ultimaPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now() };
         $('#lat').value = p.coords.latitude.toFixed(6);
         $('#lon').value = p.coords.longitude.toFixed(6);
         $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(prec)} m` + (prec > 20 ? ' (afinando…)' : '');
@@ -757,8 +767,38 @@ async function iniciarManual() {
   ubicar().catch((e) => decir(`Necesito tu ubicación (${e.message}). Actívala y pulsa «Actualizar ubicación».`, 'alerta'));
   irPaso('donde');
 }
+/** ¿Qué tipo de sitio es un punto de la lista? Sale de sus tareas (con precios = supermercado; con carta o ticket = restaurante; el resto, negocio). */
+const sectorDePunto = (p) => (p.tareas || []).includes('precio') ? 'supermercado' : (p.tareas || []).some((t) => t === 'carta' || t === 'ticket') ? 'restaurantes' : 'negocios';
+const ETIQUETA_SECTOR = { supermercado: 'un supermercado', restaurantes: 'un bar o restaurante', negocios: 'un negocio' };
+/** Comprueba que estás en un sitio conocido del tipo de la categoría (lista de puntos del nodo, a ≤75 m). Devuelve {poi} (al elegirlo ya sabes cuál es),
+ * {error} (aquí no hay uno así) o {} si no se puede comprobar (sin lista o sin conexión: no se bloquea). Urbanismo no se comprueba: vale en cualquier sitio. */
+const RADIO_COMPROBAR_M = 60, VENTAJA_M = 20; // el sitio compatible debe ser el más cercano (o estar a ≤20 m de él): en un centro comercial, el de al lado no vale
+async function comprobarSitio(c) {
+  const sector = sectorPorId(c.sector);
+  if (!sector?.tareas?.length || cap.nombreLugar || pruebas()) return {};
+  try {
+    const pos = ultimaPos && Date.now() - ultimaPos.t < 180000 ? ultimaPos : await posicionActual(); // la última posición válida (si es reciente) o una nueva
+    const base = (nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
+    if (!pos || !base) return {};
+    const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_COMPROBAR_M, 6).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    if (!r.ok) return {};
+    const cerca = (await r.json()).puntos.map((p) => ({ ...p, d: distanciaM(pos, p) })).filter((p) => p.d <= RADIO_COMPROBAR_M).sort((a, b) => a.d - b.d);
+    const vale = (p) => c.sector === 'negocios' || sectorDePunto(p) === c.sector; // un horario o un contacto valen para cualquier negocio
+    const buenos = cerca.filter((p) => vale(p) && p.d - cerca[0].d <= VENTAJA_M);
+    if (buenos.length) return { candidatos: buenos };
+    if (cerca.length) return { error: `Aquí está «${cerca[0].nombre}», ${ETIQUETA_SECTOR[sectorDePunto(cerca[0])]}: no encaja con «${sector.etiqueta}». Elige la categoría que corresponde.` };
+    return { error: `No conozco ${ETIQUETA_SECTOR[c.sector] ?? 'un sitio'} a menos de ${RADIO_COMPROBAR_M} m. Si estás en uno nuevo, añádelo primero con «Añadir un sitio».` };
+  } catch { return {}; }
+}
 let rapidaCat = null;
 async function elegirCategoria(c) {
+  const lugar = await comprobarSitio(c);
+  if (lugar.error) { decir(lugar.error, 'alerta'); return aviso(lugar.error, 'error'); }
+  if (lugar.candidatos) { // se pregunta SIEMPRE: «¿estás en X?» (los más cercanos primero); si no es ninguno, hay que añadir el sitio
+    const si = lugar.candidatos.find((p) => confirm(`¿Estás en «${p.nombre}» (a ${Math.round(p.d)} m de tu última posición)?`));
+    if (!si) { const t = 'Entonces no es un sitio que conozca aquí. Si estás en uno nuevo, añádelo primero con «Añadir un sitio».'; decir(t, 'alerta'); return aviso(t, 'error'); }
+    cap.nombreLugar = si.nombre; $('#sitio').value = si.nombre; decir(`Perfecto: «${si.nombre}».`, 'feliz');
+  }
   registrarUso(c.id);
   if (c.solo_manual) { nav.categoria = c.id; return iniciarManual(); } // datos que no se leen de una foto (contacto): directo al formulario
   if (c.aporte !== 'toque') { nav.categoria = c.id; return pintarNivel(); } // con datos: preguntar cómo (a mano o con foto)
@@ -853,7 +893,7 @@ async function publicarEvidencia() {
   if (cap.ocupado) return;
   const out = $('#resultado');
   vaciar(out);
-  const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); };
+  const fallo = (t) => { out.append(el('p', { class: 'error' }, t)); decir(t, 'alerta'); aviso(t, 'error'); }; // la pantalla final puede no existir: el aviso se ve siempre
   const m = cap.modulo;
   if (!m) return fallo('Elige qué has fotografiado.');
   if (detectandoAlguna()) return fallo('Espera: aún se está buscando caras en la foto.');

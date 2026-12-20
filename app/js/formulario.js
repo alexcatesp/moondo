@@ -28,8 +28,8 @@ function campo(nombre, esquema, requerido) {
     entrada = el('input', { id, type: 'number', inputmode: 'decimal', step: esquema.type === 'integer' ? '1' : 'any', min: esquema.minimum, max: esquema.maximum, 'data-campo': nombre });
   } else {
     const largo = (esquema.maxLength || 0) > 120;
-    entrada = el(largo ? 'textarea' : 'input', { id, type: largo ? null : 'text', maxlength: esquema.maxLength, rows: largo ? 3 : null, 'data-campo': nombre, ...(esquema.pattern === HORA ? { inputmode: 'numeric', placeholder: '09:00', autocomplete: 'off' } : {}) });
-    if (esquema.pattern === HORA) entrada.addEventListener('blur', () => { entrada.value = normalizarHora(entrada.value); }); // 9:00 → 09:00 sin molestar
+    entrada = el(largo ? 'textarea' : 'input', { id, type: largo ? null : 'text', maxlength: esquema.maxLength, rows: largo ? 3 : null, 'data-campo': nombre, ...(esquema.pattern === HORA ? { autocomplete: 'off' } : {}) });
+    if (esquema.pattern === HORA) entrada.type = 'time'; // selector nativo de hora: en el móvil trae sus propios números y los «:», y da siempre HH:MM
   }
   return { nodo: el('div', { class: 'campo' + (esquema.type === 'boolean' ? ' check' : '') }, lab, entrada, ayuda), entrada, esquema };
 }
@@ -72,7 +72,7 @@ export function formularioDatos(esquema) {
       carril.addEventListener('scroll', pintarInfo, { passive: true });
       const irA = (i) => requestAnimationFrame(() => { carril.scrollTo({ left: i * ((nodos[0]?.offsetWidth || 0) + 10), behavior: 'smooth' }); pintarInfo(); });
       const anadir = (valores, enfocar = true) => {
-        const fila = el('div', { class: 'fila' });
+        const fila = el('div', { class: 'fila' + (unidad === 'franja' ? ' fila-franja' : '') });
         const campos = Object.entries(sub.items.properties).map(([n, s]) => ({ n, ...campo(n, s, (sub.items.required || []).includes(n)) }));
         const cab = el('div', { class: 'fila-cab' }, el('b', {}, unidad[0].toUpperCase() + unidad.slice(1)),
           el('button', { type: 'button', class: 'secundario', 'aria-label': `Quitar ${unidad === 'franja' ? 'esta' : 'este'} ${unidad}`, onclick: () => { const k = nodos.indexOf(fila); fila.remove(); nodos.splice(k, 1); lecturas.splice(k, 1); if (!nodos.length) anadir(undefined, false); pintarInfo(); } }, 'Quitar'));
@@ -90,8 +90,10 @@ export function formularioDatos(esquema) {
         if (enfocar) irA(nodos.length - 1);
       };
       anadir(undefined, false);
-      cont.append(el('fieldset', {}, el('legend', {}, (sub.title || etiqueta(nombre)) + (req.has(nombre) ? ' *' : '')), carril,
-        el('div', { class: 'pager' }, info, el('button', { type: 'button', class: 'secundario', onclick: () => anadir() }, '+ Añadir'))));
+      // El «+» va a la derecha de las tarjetas (y no abajo con el texto «Añadir», que se confundía con «añadir este horario al negocio»).
+      const mas = el('button', { type: 'button', class: 'redondo mas', 'aria-label': `Añadir otra ${unidad === 'franja' ? 'franja' : unidad}`, title: `Añadir otra ${unidad}`, onclick: () => anadir() }, '+');
+      cont.append(el('fieldset', {}, el('legend', {}, (sub.title || etiqueta(nombre)) + (req.has(nombre) ? ' *' : '')),
+        el('div', { class: 'carril-caja' }, carril, mas), info));
       lectores.push([nombre, () => lecturas.map((f) => f()).filter((o) => Object.keys(o).length)]);
       rellenadores[nombre] = (lista) => { carril.replaceChildren(); lecturas.length = 0; nodos.length = 0; (lista.length ? lista : [undefined]).forEach((v) => anadir(v, false)); carril.scrollLeft = 0; pintarInfo(); };
       hayFilasRellenas[nombre] = () => lecturas.some((f) => Object.keys(f()).length);
