@@ -1777,10 +1777,12 @@ function pintarTarjeta(t, cfg) {
     el('div', { class: 'cabecera-tarjeta' }, el('h3', {}, t.modulo?.titulo || r.tipo), el('div', { class: 'segmentos mini' }, bFoto, bDatos)),
     caraFoto, caraDatos, chips,
     el('div', { class: 'pie-tarjeta' }, el('span', { class: 'verifs' }, `${t.confirman} ✓ · ${t.contradicen} ✗`), acciones));
-  if (imagenes.length) verImagen();
-  else { // evidencia sin foto (issue #6): se muestra la categoría
-    const c = porId(r.datos?.categoria) || CATEGORIAS.find((x) => x.modulo === r.tipo);
-    marco.append(el('div', { class: 'sin-foto' }, c ? tileCategoria(c) : null, el('b', {}, c?.etiqueta ?? t.modulo?.titulo ?? 'Evidencia'), r.datos?.nota ? el('span', { class: 'meta' }, r.datos.nota) : null, el('span', { class: 'meta' }, 'Sin foto: lo confirman otras personas desde el lugar.')));
+  // Sin foto que ver (nunca la hubo o se descartó tras leerla): nada de pantalla de imagen; la tarjeta es solo sus datos, compacta.
+  if (imagenes.length && !imagenes.every((im) => im.descartada)) verImagen();
+  else {
+    carta.classList.add('compacta');
+    caraFoto.hidden = true; caraDatos.hidden = false;
+    bFoto.parentElement.hidden = true;
     prevImg.hidden = nextImg.hidden = true;
   }
   return carta;

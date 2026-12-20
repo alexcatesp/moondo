@@ -295,7 +295,6 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .rapida h3 { margin: 0; } .rapida .cat-ico { width: 84px; height: 84px; border-radius: 26px; } .rapida .cat-ico svg { width: 46px; height: 46px; }
 .rapida .grandes { width: 100%; }
 .marco .cat-ico { width: 96px; height: 96px; border-radius: 30px; } .marco .cat-ico svg { width: 54px; height: 54px; }
-.sin-foto { display: flex; flex-direction: column; align-items: center; gap: .5rem; text-align: center; }
 @media (max-height: 700px) { #inicio-captura .meta { display: none; } }
 
 .fam-naranja { --a: #ff8a1f; --b: #ffb24a; --d: #c85f00; } .fam-verde { --a: #19b96a; --b: #52dc90; --d: #0c8a4a; }
@@ -401,3 +400,4 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 #lista { flex-direction: column; } #lista .tarjeta { flex: 1; min-height: 0; }
 .fila-ev { color: var(--tinta); background: var(--superficie); } .fe-txt .meta { color: var(--tenue); font-weight: 500; }
 .fila-ev.secundario, .fila-ev.secundario b { color: var(--tinta); } .fila-ev.secundario .meta { color: var(--tenue); }
+#lista .tarjeta.compacta, .tarjeta.compacta { flex: none; min-height: 0; } .tarjeta.compacta .cara-datos { min-height: 0; }
