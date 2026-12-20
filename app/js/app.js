@@ -632,7 +632,7 @@ function reiniciarCaptura() {
   cap.nombreLugar = null;
   cap.corroborar = null;
   cap.validando = null;
-  cap.altaTipo = null;
+  cap.altaTipo = null; cap.altaSubtipo = null; ns.activo = false;
   $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
@@ -730,23 +730,40 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
 /** «Añadir un sitio»: sin foto (la prueba es que nadie lo denuncie); el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
-// Alta de un sitio por gestos, sin botones: una sola pantalla con el nombre. Arrastrar hacia la izquierda confirma (un tick que crece y se pone
-// verde) y solo si hay nombre y el GPS es bueno (<10 m); hacia la derecha cancela (una X). El GPS se afina en segundo plano.
+// Alta de un sitio, sin foto: (turismo y servicio público: primero la subcategoría), el nombre y el GPS afinándose en segundo plano.
+// Dos botones abajo: ✕ cancela y ✓ confirma (solo activo con nombre y GPS <10 m).
 const ns = { gpsListo: false, t0: 0, activo: false };
 const PRECISION_ALTA_M = 10;
-function iniciarAlta(tipo) {
+function iniciarAlta(tipo, subtipo = null) {
   tipo ||= tipoSitioPorId('comercio'); // (la ficha de un sitio sin tipo conocido)
   cap.preelegido = ALTA;
   cap.sinFoto = false;
   cap.altaTipo = tipo.id;
-  Object.assign(ns, { gpsListo: false, t0: Date.now(), activo: true });
+  cap.altaSubtipo = subtipo?.id ?? null;
+  const primera = !ns.activo;
+  Object.assign(ns, { activo: true });
   $('#inicio-captura').hidden = true;
-  const raiz = $('#nuevo-sitio');
-  raiz.hidden = false;
-  $('#ns-ico').replaceWith(Object.assign(tileCategoria(tipo), { id: 'ns-ico' }));
-  $('#nuevo-nombre').value = cap.nombreLugar || '';
-  $('#ns-gps').textContent = 'Buscando GPS…'; $('#ns-gps').classList.remove('bien');
+  $('#nuevo-sitio').hidden = false;
+  if (tipo.subtipos && !subtipo) { // pantalla de subcategorías antes del nombre
+    $('#ns-b').hidden = true; $('#ns-sub').hidden = false;
+    const rej = $('#ns-sub-rejilla'); vaciar(rej);
+    for (const x of tipo.subtipos) rej.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => iniciarAlta(tipo, x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
+    $('#ns-ok').hidden = true;
+    decir(`${tipo.corta || tipo.etiqueta}: ¿de qué tipo?`, 'feliz');
+    arrancarGpsAlta();
+    return;
+  }
+  $('#ns-sub').hidden = true; $('#ns-b').hidden = false; $('#ns-ok').hidden = false;
+  $('#ns-ico').replaceWith(Object.assign(tileCategoria(subtipo || tipo), { id: 'ns-ico' }));
+  if (primera || !cap.nombreLugar) $('#nuevo-nombre').value = cap.nombreLugar || $('#nuevo-nombre').value;
   decir('¿Cómo se llama?', 'feliz');
+  arrancarGpsAlta();
+  actualizarAlta();
+}
+function arrancarGpsAlta() {
+  if (alPosicion) { actualizarAlta(); return; } // ya está en marcha
+  ns.gpsListo = false; ns.t0 = Date.now();
+  $('#ns-gps').textContent = 'Buscando GPS…'; $('#ns-gps').classList.remove('bien');
   alPosicion = (p) => {
     ns.gpsListo = p.precision < PRECISION_ALTA_M || (Date.now() - ns.t0 > 30000 && p.precision <= 20); // si no baja de 10 m en 30 s, se admite ≤20 m
     $('#ns-gps').textContent = `GPS ±${Math.round(p.precision)} m`;
@@ -755,13 +772,10 @@ function iniciarAlta(tipo) {
   };
   if (ultimaPos && Date.now() - ultimaPos.t < 20000 && ultimaPos.precision) alPosicion(ultimaPos);
   ubicar().catch((e) => { $('#ns-gps').textContent = `Sin GPS (${e.message})`; });
-  actualizarAlta();
-  raiz.focus({ preventScroll: true });
 }
 const nombreAlta = () => $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
 const puedeConfirmarAlta = () => ns.gpsListo && nombreAlta().length >= 2 && !!cap.ubicacion;
-/** El tick (a la derecha) solo se insinúa en reposo cuando se puede confirmar. */
-function actualizarAlta() { $('#ns-ind-der').classList.toggle('lista', puedeConfirmarAlta()); }
+function actualizarAlta() { $('#ns-ok').disabled = !puedeConfirmarAlta(); }
 function cancelarAlta() {
   ns.activo = false; alPosicion = null;
   nav.sector = null; reiniciarCaptura();
@@ -779,41 +793,10 @@ async function confirmarAlta() {
   if (err && !$('#nuevo-sitio').hidden) aviso(err, 'error');
   else ns.activo = false;
 }
-/** Deslizamiento elástico (confirmar = arrastrar el dedo hacia la izquierda, hacia donde apunta el tick; cancelar = hacia la derecha): el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
 function gestosAlta() {
-  const raiz = $('#nuevo-sitio'), cont = $('#ns-contenido'), der = $('#ns-ind-der'), izq = $('#ns-ind-izq');
-  const UMBRAL = 90;
-  let x0 = null, dx = 0, id = null;
-  const reposo = () => { cont.classList.add('suelta'); cont.style.transform = ''; for (const i of [der, izq]) { i.style.transform = ''; i.style.opacity = ''; i.classList.remove('listo', 'crece'); } };
-  const mover = (d) => { // d > 0: confirmar; d < 0: cancelar
-    const el = Math.sign(d) * Math.min(Math.abs(d) * 0.5, 80);
-    cont.classList.remove('suelta'); cont.style.transform = `translateX(${-el}px)`;
-    const prog = Math.min(1, Math.abs(d) / UMBRAL);
-    if (d > 0) {
-      der.classList.add('crece');
-      const ok = puedeConfirmarAlta();
-      der.style.opacity = String(ok ? 0.45 + 0.55 * prog : 0.3); der.style.transform = `translateY(-50%) scale(${0.8 + (ok ? 0.7 : 0.1) * prog})`;
-      der.classList.toggle('listo', ok && prog >= 1);
-    } else {
-      izq.classList.add('crece');
-      izq.style.opacity = String(0.45 + 0.55 * prog); izq.style.transform = `translateY(-50%) scale(${0.8 + 0.7 * prog})`;
-      izq.classList.toggle('listo', prog >= 1);
-    }
-  };
-  const accion = (d) => {
-    if (d >= UMBRAL) {
-      if (puedeConfirmarAlta()) return confirmarAlta();
-      if (nombreAlta().length < 2) { $('#nuevo-nombre').classList.add('sacude'); setTimeout(() => $('#nuevo-nombre').classList.remove('sacude'), 400); $('#nuevo-nombre').focus(); }
-      else { $('#ns-gps').classList.add('sacude'); setTimeout(() => $('#ns-gps').classList.remove('sacude'), 400); }
-      return;
-    }
-    if (d <= -UMBRAL) return cancelarAlta();
-  };
-  raiz.addEventListener('pointerdown', (e) => { if (e.target.closest('input')) return; x0 = e.clientX; dx = 0; id = e.pointerId; });
-  raiz.addEventListener('pointermove', (e) => { if (x0 == null || e.pointerId !== id) return; dx = x0 - e.clientX; if (Math.abs(dx) > 8) { try { raiz.setPointerCapture(id); } catch { /* sin captura */ } mover(dx); } });
-  const soltar = (e) => { if (x0 == null || (e && e.pointerId !== id)) return; const d = dx; x0 = null; dx = 0; reposo(); accion(d); };
-  raiz.addEventListener('pointerup', soltar); raiz.addEventListener('pointercancel', soltar);
-  raiz.addEventListener('keydown', (e) => { if (e.target.closest('input') && e.key !== 'Enter') return; if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); accion(UMBRAL); } else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); accion(-UMBRAL); } });
+  $('#ns-cancelar').addEventListener('click', cancelarAlta);
+  $('#ns-ok').addEventListener('click', () => { if (puedeConfirmarAlta()) confirmarAlta(); });
+  $('#nuevo-nombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#nuevo-nombre').blur(); } });
   $('#nuevo-nombre').addEventListener('input', actualizarAlta);
   const sinSalto = () => { for (const t of [50, 250, 600]) setTimeout(() => window.scrollTo(0, 0), t); }; // iOS desplaza la página al abrir el teclado: el nombre está arriba y se vuelve al origen
   $('#nuevo-nombre').addEventListener('focus', sinSalto);
@@ -955,7 +938,7 @@ async function publicarRapida() {
       ubicacion: { ...cap.ubicacion, ...($('#rapida-sitio').value.trim() ? { nombre: $('#rapida-sitio').value.trim().slice(0, 80) } : {}) },
       privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
       licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
-      datos: rapidaCat.esAlta ? { tipo: cap.altaTipo } : { categoria: rapidaCat.opciones ? $('#rapida-tipo').value : rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: [m.id],
+      datos: rapidaCat.esAlta ? { tipo: cap.altaTipo, ...(cap.altaSubtipo ? { subtipo: cap.altaSubtipo } : {}) } : { categoria: rapidaCat.opciones ? $('#rapida-tipo').value : rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: [m.id],
     };
     const errDatos = validar(m.esquema_datos, registro.datos);
     if (errDatos.length) throw new Error('Datos no válidos: ' + errDatos.join('; '));
@@ -1733,6 +1716,48 @@ function tituloAviso(r, c) {
   return c.etiqueta;
 }
 /** Lista de Explorar: una fila por sitio o aviso, ordenada por distancia a tu última posición (como los marcadores del mapa). */
+/** SOLO modo de pruebas: borra de verdad (kind 7779, el nodo debe arrancar con --modo-pruebas) las evidencias de un sitio o aviso y sus propuestas de punto. */
+async function eliminarDeVerdad(e) {
+  const cfg = ajustes();
+  const quita = (l) => l.filter((t) => !e.items.includes(t));
+  vis.todas = quita(vis.todas || []); vis.lista = quita(vis.lista || []); // la fila desaparece al instante, sin mensajes
+  vis.extra = (vis.extra || []).filter((x) => !e.items.some((t) => t.id === x.id));
+  mostrarFilas(); marcarMapa();
+  const ids = new Set(e.items.map((t) => t.evento?.id).filter(Boolean));
+  if (e.nombre && e.pos) { // las propuestas de punto (kind 7776) de ese sitio: mismo nombre y a ≤250 m
+    const celdas = celdasParaRadio(e.pos.lat, e.pos.lon, 300, 6);
+    const r = await consultar(cfg.relays, { kinds: [KIND.punto], '#g': celdas, limit: 300 }).catch(() => ({ eventos: [] }));
+    for (const ev of r.eventos) { try { const p = JSON.parse(ev.content); if (normalizarNombre(p.nombre) === normalizarNombre(e.nombre) && distanciaM(p, e.pos) <= 250) ids.add(ev.id); } catch { /* ajeno */ } }
+  }
+  if (!ids.size) return;
+  const { sk } = nuevaClave(); // cualquiera sirve: el nodo en modo de pruebas no mira quién firma
+  const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.borradoPruebas, content: 'borrado de pruebas', tags: [...ids].map((i) => ['e', i]), skHex: sk });
+  const ok = res.filter((x) => x.ok).length;
+  if (!ok) { aviso('El nodo no admite borrados de prueba (arráncalo con --modo-pruebas).', 'error'); cargarExplorar(); } // solo si falla: la fila vuelve
+}
+/** Fila que se desliza a la izquierda para eliminar (solo pruebas): detrás aparece una franja roja con una papelera. */
+function filaBorrable(fila, e) {
+  const caja = el('div', { class: 'fila-sw' }, el('div', { class: 'fila-borrar', 'aria-hidden': 'true' }, 'Eliminar'), fila);
+  const UMBRAL = 110;
+  let x0 = null, dx = 0, id = null, movida = false;
+  fila.addEventListener('pointerdown', (ev) => { x0 = ev.clientX; dx = 0; id = ev.pointerId; movida = false; });
+  fila.addEventListener('pointermove', (ev) => {
+    if (x0 == null || ev.pointerId !== id) return;
+    dx = Math.min(0, ev.clientX - x0);
+    if (dx < -8) { movida = true; try { fila.setPointerCapture(id); } catch { /* sin captura */ } }
+    if (movida) { fila.classList.remove('suelta'); fila.style.transform = `translateX(${dx}px)`; caja.classList.toggle('listo', dx <= -UMBRAL); }
+  });
+  const soltar = (ev) => {
+    if (x0 == null || (ev && ev.pointerId !== id)) return;
+    const d = dx; x0 = null;
+    fila.classList.add('suelta');
+    if (movida && d <= -UMBRAL) { fila.style.transform = 'translateX(-110%)'; setTimeout(() => eliminarDeVerdad(e), 180); } else fila.style.transform = '';
+    caja.classList.remove('listo');
+  };
+  fila.addEventListener('pointerup', soltar); fila.addEventListener('pointercancel', soltar);
+  fila.addEventListener('click', (ev) => { if (movida) { ev.stopImmediatePropagation(); ev.preventDefault(); movida = false; } }, true); // un arrastre no abre la ficha
+  return caja;
+}
 function mostrarFilas() {
   const cont = $('#lista');
   vaciar(cont);
@@ -1748,10 +1773,11 @@ function mostrarFilas() {
     const sec = sectorPorId(e.sector) || SECTORES[0];
     const c = e.nombre ? sec : porId(categoriaDeEvidencia(e.items[0].registro)) || sec;
     const abrir = () => { if (e.poi) return verFichaPoi(e.poi); vis.detalle = true; vis.i = vis.lista.indexOf(e.items[0]); mostrarTarjeta(); };
-    return el('button', { type: 'button', class: 'fila-ev secundario e-' + e.estado, onclick: abrir },
+    const fila = el('button', { type: 'button', class: 'fila-ev secundario e-' + e.estado, onclick: abrir },
       tileCategoria(c),
       el('span', { class: 'fe-txt' }, el('b', {}, e.nombre || tituloAviso(e.items[0].registro, c)), el('span', { class: 'meta' }, `${e.nombre ? sec.etiqueta + ' · ' : ''}${e.items.length > 1 ? (e.nombre ? `${e.items.length} datos` : `${e.items.length} avisos juntos`) : '1 dato'} · ${haceDias(e.fecha)}`)),
       el('span', { class: 'fe-dist' }, km(d)));
+    return pruebas() ? filaBorrable(fila, e) : fila; // en modo de pruebas, deslizar a la izquierda elimina el sitio o aviso sin denunciar
   }, filas.length ? `${filas.length} ${filas.length === 1 ? 'sitio o aviso' : 'sitios y avisos'} · ${pos ? 'por distancia' : 'recientes primero'}` : 'Nada por aquí'));
 }
 const haceDias = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };

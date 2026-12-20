@@ -735,3 +735,32 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 #ns-b { justify-content: center; padding-top: 0; padding-bottom: 14dvh; }
 .ns-izq { opacity: .4; } .ns-izq svg { stroke-width: 2.2; }
 #nuevo-sitio .ns-ind { top: calc(50% - 7dvh); }
+
+/* Modo de pruebas: fila que se desliza a la izquierda para eliminar */
+.fila-sw { position: relative; border-radius: var(--r-l, 20px); overflow: hidden; touch-action: pan-y; }
+.fila-borrar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 1.2rem; background: #d64545; color: #fff; font-weight: 700; letter-spacing: .02em; }
+.fila-sw.listo .fila-borrar { background: #b52420; }
+.fila-sw .fila-ev { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; } .fila-sw .fila-ev.suelta { transition: transform .22s ease; }
+
+/* Alta: dos botones redondos abajo (✕ a la izquierda, ✓ a la derecha, activo solo con nombre y GPS) */
+.ns-botones { position: absolute; left: 0; right: 0; bottom: 5.4rem; display: flex; justify-content: space-between; padding: 0 1.6rem; pointer-events: none; }
+.ns-redondo { pointer-events: auto; width: 60px; height: 60px; min-height: 60px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--superficie); border: 2.5px solid currentColor; box-shadow: var(--sombra-s); }
+.ns-redondo svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.ns-x { color: var(--cad-t, #c23a3a); } .ns-tick { color: #2e9e5b; }
+.ns-tick:not(:disabled) { background: #2e9e5b; color: #fff; border-color: #2e9e5b; }
+.ns-tick:disabled { opacity: .4; }
+#ns-sub { justify-content: center; padding-bottom: 4rem; }
+#ns-sub .rejilla-cat { grid-template-columns: repeat(3, 1fr); gap: .8rem .3rem; }
+.ns-ok-oculto[hidden] { display: none !important; }
+
+/* Filas de la lista: relieve 3D con sombra ligera en vez del reborde de color; el estado va en un punto junto a la distancia */
+.fila-ev { border: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); background: linear-gradient(180deg, color-mix(in srgb, #fff 55%, var(--superficie)), var(--superficie));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -2px 0 rgba(30,30,80,.06), 0 1px 2px rgba(30,30,80,.14), 0 4px 10px rgba(30,30,80,.10); }
+.fila-ev:active { box-shadow: inset 0 2px 4px rgba(30,30,80,.14), 0 1px 1px rgba(30,30,80,.10); transform: translateY(1px); }
+.fila-ev .fe-dist::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: .4rem; border-radius: 50%; background: var(--st); vertical-align: 1px; }
+@media (prefers-color-scheme: dark) {
+  .fila-ev { background: linear-gradient(180deg, color-mix(in srgb, #fff 7%, var(--superficie)), var(--superficie));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 -2px 0 rgba(0,0,0,.25), 0 1px 2px rgba(0,0,0,.5), 0 5px 12px rgba(0,0,0,.35); }
+  .fila-ev:active { box-shadow: inset 0 2px 5px rgba(0,0,0,.5); }
+}
+.fila-ev.e-ok, .fila-ev.e-pend, .fila-ev.e-cad { border-color: color-mix(in srgb, var(--linea) 70%, transparent); border-width: 1px; }

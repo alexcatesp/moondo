@@ -21,6 +21,12 @@
           "servicio"
         ],
         "title": "Tipo de sitio"
+      },
+      "subtipo": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,30}$",
+        "title": "Subtipo (opcional)",
+        "description": "Para turismo y servicio público: museo, farmacia, etc. Los ids viven en app/js/categorias.js."
       }
     }
   },

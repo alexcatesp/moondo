@@ -27,6 +27,36 @@ def evento(r, i, pubkey=None):
     return {"id": f"{i:064x}", "pubkey": pubkey or r["autor"], "kind": 7776, "created_at": i, "tags": [["g", "ezksu"]], "content": json.dumps(r), "sig": ""}
 
 
+class BorradoDePruebas(unittest.TestCase):
+    """Kind 7779: solo un nodo con --modo-pruebas deja que cualquiera borre eventos (limpiar datos de prueba)."""
+
+    def setUp(self):
+        self.antes = (list(ds.EVENTOS), set(ds.IDS), dict(nodo.E.tumbas), nodo.E.modo_pruebas)
+        ds.EVENTOS[:] = [evento(punto("autor-carta"), 1)]
+        ds.IDS.clear(); ds.IDS.add(ds.EVENTOS[0]["id"])
+
+    def tearDown(self):
+        ds.EVENTOS[:] = self.antes[0]; ds.IDS.clear(); ds.IDS.update(self.antes[1])
+        nodo.E.tumbas.clear(); nodo.E.tumbas.update(self.antes[2]); nodo.E.modo_pruebas = self.antes[3]
+        nodo._CACHE_PUNTOS["n"] = -1
+
+    def borrado(self, i):
+        return {"id": f"{900 + i:064x}", "pubkey": "cd" * 32, "kind": nodo.KIND_BORRADO_PRUEBAS, "created_at": 9, "tags": [["e", f"{1:064x}"]], "content": "", "sig": ""}
+
+    def test_sin_modo_de_pruebas_se_rechaza(self):
+        nodo.E.modo_pruebas = False
+        self.assertIn("desactivado", nodo.rechazar(self.borrado(1)))
+        self.assertEqual(nodo.aplicar(self.borrado(1)), 0)
+        self.assertEqual(len(ds.EVENTOS), 1)
+
+    def test_con_modo_de_pruebas_borra_de_cualquiera_y_no_vuelve(self):
+        nodo.E.modo_pruebas = True
+        self.assertIsNone(nodo.rechazar(self.borrado(2)))
+        self.assertEqual(nodo.aplicar(self.borrado(2)), 1)
+        self.assertEqual(ds.EVENTOS, [])
+        self.assertIsNotNone(nodo.rechazar(evento(punto("autor-carta"), 1)), "el evento borrado no se readmite")
+
+
 class Puntos(unittest.TestCase):
     def setUp(self):
         self.antes = list(ds.EVENTOS)

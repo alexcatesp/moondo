@@ -109,15 +109,18 @@
               <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
             </div>
           </div>
-          <div id="nuevo-sitio" class="rapida gesto" hidden tabindex="0" aria-label="Añadir un sitio. Escribe el nombre y arrastra a la izquierda para confirmar o a la derecha para cancelar.">
-            <div id="ns-ind-izq" class="ns-ind ns-izq" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><path d="M16 16l16 16M32 16L16 32"/></svg></div>
-            <div id="ns-ind-der" class="ns-ind ns-der" aria-hidden="true"><svg class="ns-flecha" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><svg class="ns-tick" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><path d="M14 25l7 7 13-15"/></svg></div>
+          <div id="nuevo-sitio" class="rapida gesto" hidden aria-label="Añadir un sitio">
             <div id="ns-contenido" class="ns-contenido">
-              <div id="ns-b" class="ns-pantalla">
+              <div id="ns-sub" class="ns-pantalla" hidden><div id="ns-sub-rejilla" class="rejilla-cat tipos-sitio" role="group" aria-label="Subcategoría"></div></div>
+              <div id="ns-b" class="ns-pantalla" hidden>
                 <div id="ns-ico" class="cat-ico"></div>
                 <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio" aria-label="Nombre del sitio" autocomplete="off" enterkeyhint="done">
                 <p id="ns-gps" class="ns-gps" role="status"></p>
               </div>
+            </div>
+            <div class="ns-botones">
+              <button type="button" id="ns-cancelar" class="ns-redondo ns-x" aria-label="Cancelar"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 15l18 18M33 15L15 33"/></svg></button>
+              <button type="button" id="ns-ok" class="ns-redondo ns-tick" aria-label="Confirmar" disabled><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M13 25l8 8 14-17"/></svg></button>
             </div>
           </div>
           <div id="rapida" class="rapida" hidden>

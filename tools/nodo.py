@@ -86,6 +86,7 @@ class Estado:
     zonas = []            # prefijos de geohash que cubre ESTE nodo; [] = todo (nodo fijo grande)
     tipo = "fijo"         # «fijo» (siempre encendido) o «movil» (intermitente)
     replicas_min = 3      # réplicas deseadas por zona
+    modo_pruebas = False  # --modo-pruebas: admite borrados de prueba (kind 7779) de cualquiera
     sin_sync = False      # solo pruebas: anuncia zonas pero no replica (para probar la auditoría)
     caducar = False       # descarta (y no acepta) evidencias caducadas (`valido_hasta`)
     faltan_antes = []
@@ -170,7 +171,7 @@ def _destino_e(ev):
 def relevante(ev, zonas, ids_zona):
     """Qué se le da a un vecino que cubre `zonas`: las evidencias y fusiones de sus zonas, lo que cuelga de ellas
     (verificaciones y accesos) y SIEMPRE los borrados y retiradas (pequeños; así una réplica parcial nunca resucita lo retirado)."""
-    if not zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+    if not zonas or ev["kind"] in TIPOS_RETIRADA:
         return True
     if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO):
         return en_zona(ev, zonas)
@@ -264,6 +265,8 @@ def guardar_blob(h, cuerpo, mime):
 KIND_BORRADO = 5      # NIP-09: la autora o el autor retira SUS eventos
 KIND_RETIRADA = 7773  # registro `retirada` del núcleo (moderadores reconocidos por este nodo); provisional
 KIND_EVIDENCIA = 7771
+KIND_BORRADO_PRUEBAS = 7779  # SOLO con --modo-pruebas: cualquiera borra eventos por id (limpiar datos de prueba); provisional
+TIPOS_RETIRADA = (KIND_BORRADO, KIND_RETIRADA, KIND_BORRADO_PRUEBAS)
 
 
 def id_registro_de(ev):
@@ -275,7 +278,9 @@ def id_registro_de(ev):
 
 def rechazar(ev):
     """Motivo por el que este nodo no admite el evento (retirado antes o con una imagen bloqueada), o None."""
-    if E.tumbas.get(ev["id"]) == ev["pubkey"]:
+    if ev["kind"] == KIND_BORRADO_PRUEBAS and not E.modo_pruebas:
+        return "borrado de pruebas desactivado en este nodo"
+    if E.tumbas.get(ev["id"]) in ("*", ev["pubkey"]):
         return "evento borrado por su autor"
     if ev["kind"] == KIND_EVIDENCIA:
         if E.tumbas_registro and id_registro_de(ev) in E.tumbas_registro:
@@ -312,7 +317,7 @@ def purgar_caducadas():
 def admitir_sync(ev, ids_lote):
     """Un nodo parcial solo guarda lo que le toca, aunque el vecino se lo mande: evidencias y fusiones de sus zonas, lo que
     cuelga de lo que ya tiene (o llega en el mismo lote) y los borrados y retiradas."""
-    if not E.zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+    if not E.zonas or ev["kind"] in TIPOS_RETIRADA:
         return True
     if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO):
         return en_zona(ev, E.zonas)
@@ -416,6 +421,13 @@ def aplicar(ev):
         for i in ids:
             E.tumbas.setdefault(i, ev["pubkey"])  # aunque el original aún no haya llegado
         return borrar_eventos({e["id"] for e in ds.EVENTOS if e["id"] in ids and e["pubkey"] == ev["pubkey"]})
+    if ev["kind"] == KIND_BORRADO_PRUEBAS:
+        if not E.modo_pruebas:
+            return 0
+        ids = {t[1] for t in ev["tags"] if len(t) > 1 and t[0] == "e" and HEX64.match(t[1])}
+        for i in ids:
+            E.tumbas[i] = "*"  # nadie vuelve a admitirlo
+        return borrar_eventos(ids)
     if ev["kind"] == KIND_RETIRADA:
         r = retirada_valida(ev)
         if not r:
@@ -434,7 +446,7 @@ def aceptar(ev):
         return False
     ds.EVENTOS.append(ev)
     ds.IDS.add(ev["id"])
-    if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
+    if ev["kind"] in TIPOS_RETIRADA:
         aplicar(ev)
     return True
 
@@ -445,7 +457,7 @@ def reconstruir_retiradas():
         for h in (ds.DATOS / "bloqueados.txt").read_text().split():
             if HEX64.match(h):
                 retirar_imagen(h)
-    for ev in [e for e in ds.EVENTOS if e["kind"] in (KIND_BORRADO, KIND_RETIRADA)]:
+    for ev in [e for e in ds.EVENTOS if e["kind"] in TIPOS_RETIRADA]:
         aplicar(ev)
     ds.guardar_eventos()
 
@@ -955,8 +967,9 @@ async def principal(args):
         if not operadores.certificado_valido(E.certificado, E.pub):
             sys.exit("El certificado no es válido para la clave de este nodo (¿otra carpeta --datos, caducado o mal firmado?).")
     E.moderadores = {m.lower() for m in args.moderador if HEX64.match(m.lower())}
+    E.modo_pruebas = args.modo_pruebas
     ds.GANCHOS["rechazar"] = rechazar
-    ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in (KIND_BORRADO, KIND_RETIRADA) else None
+    ds.GANCHOS["despues"] = lambda ev: aplicar(ev) if ev["kind"] in TIPOS_RETIRADA else None
     reconstruir_retiradas()
     E.zonas = sorted({z.strip().lower() for z in args.zona if PREFIJO_G.match(z.strip().lower())})[:MAX_ZONAS]
     if len(E.zonas) != len(args.zona):
@@ -1013,6 +1026,7 @@ if __name__ == "__main__":
     ap.add_argument("--zona", action="append", default=[], help="prefijo de geohash (1-8 caracteres) que cubre este nodo; repetible. Sin --zona cubre todo (nodo fijo grande)")
     ap.add_argument("--tipo", choices=TIPOS_NODO, default="fijo", help="«movil» = intermitente (el resto de nodos no cuenta con él para consultas)")
     ap.add_argument("--replicas-min", type=int, default=3, help="copias deseadas de cada zona; por debajo se avisa y /nodo/replicas lo lista")
+    ap.add_argument("--modo-pruebas", action="store_true", help="SOLO DESARROLLO: admite borrados de prueba (kind 7779) firmados por cualquiera, para limpiar datos de prueba desde la app")
     ap.add_argument("--caducar", action="store_true", help="descarta y no acepta evidencias pasado su `valido_hasta` (un día de margen)")
     ap.add_argument("--sin-sync", action="store_true", help=argparse.SUPPRESS)  # solo pruebas: anuncia zonas pero no replica
     ap.add_argument("--ollama", nargs="?", const="http://127.0.0.1:11434")
