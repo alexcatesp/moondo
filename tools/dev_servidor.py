@@ -566,8 +566,13 @@ class Unico(Estatico):
         dest.close()
 
 
+class _Servidor(ThreadingHTTPServer):
+    request_queue_size = 128  # por defecto 5: al abrir la app por un proxy (Tailscale, túnel) las ~25 peticiones de módulos JS llegan a la vez y se perdían (502)
+    daemon_threads = True
+
+
 def servir(clase, puerto, **kw):
-    srv = ThreadingHTTPServer(("127.0.0.1", puerto), partial(clase, **kw) if kw else clase)
+    srv = _Servidor(("127.0.0.1", puerto), partial(clase, **kw) if kw else clase)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
