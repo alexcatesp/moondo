@@ -1746,7 +1746,7 @@ function iniciarAjustes() {
 // ------------------------------------------------------------ arranque
 async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
-  $('#logo-mascota').append(crearMascota(38));
+  $('#logo-mascota').append(el('img', { src: 'icono.svg', width: 34, height: 34, alt: '', class: 'logo-tierra' })); // el logo es la Tierra (icono.svg) hasta tener otra propuesta; la mascota con cara solo guía en Capturar
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
   $('#filtro').addEventListener('change', () => { vis.i = 0; vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));

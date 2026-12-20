@@ -325,3 +325,4 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
   .mapa-lienzo { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.8); }
   .mapa-attr { background: color-mix(in srgb, var(--superficie) 85%, transparent); color: var(--tenue); }
 }
+.logo-tierra { border-radius: 50%; display: block; }
