@@ -440,3 +440,12 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .pin-centro { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -100%); background: #e0262c; border: 3px solid #fff; border-radius: 50% 50% 50% 0; rotate: -45deg; box-shadow: 0 2px 6px #0007; pointer-events: none; }
 .tarjeta.compacta .acciones { flex-wrap: wrap; gap: .4rem; } .tarjeta.compacta .acciones button { flex: 1 1 auto; }
 .tarjeta.compacta .acciones { display: flex; flex-wrap: wrap; } .tarjeta.compacta .acciones button { flex: 1 1 45%; } .tarjeta.compacta .acciones .llevarme { flex: 1 1 100%; order: 9; } .tarjeta.compacta .acciones .meta { flex: 1 1 100%; }
+
+/* Ficha: botones de datos con icono y borde de estado */
+.datos-btn { display: grid !important; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.dato-btn { display: flex; align-items: center; gap: .55rem; min-height: 60px; padding: .4rem .6rem; text-align: left; justify-content: flex-start; border-radius: 16px; background: var(--superficie); color: var(--tinta); border: 2.5px solid var(--linea); box-shadow: none; }
+.dato-btn.e-ok { border-color: #2e9e5b; } .dato-btn.e-pend { border-color: #e8890c; } .dato-btn.e-cad { border-color: #d64545; }
+.dato-btn:disabled { opacity: 1; color: var(--tinta); }
+.dato-btn .cat-ico { width: 36px; height: 36px; border-radius: 12px; flex: none; } .dato-btn .cat-ico svg { width: 22px; height: 22px; }
+.dt-txt { display: flex; flex-direction: column; min-width: 0; } .dt-txt b { font-size: .92rem; } .dt-txt .meta { font-size: .72rem; line-height: 1.15; }
+#explorar.con-ficha .lugar-huecos .hueco { display: none; }

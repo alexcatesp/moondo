@@ -1200,12 +1200,20 @@ function pintarLugar() {
   const sectores = [...new Set(ds.map((x) => sectorDeTipo(x.registro.tipo, x.registro.datos?.categoria)).filter(Boolean))];
   const tareas = poi?.tareas ?? [...new Set(sectores.flatMap((s) => sectorPorId(s)?.tareas ?? []))];
   const DIAS = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };
-  for (const h of fichaLugar(tareas, ds)) {
-    const txt = { ok: `${h.confirman} de ${h.minimo} confirmaciones · vigente`, pend: `${h.confirman} de ${h.minimo} confirmaciones`, cad: 'caducado', falta: 'sin datos' }[h.estado];
-    $('#lugar-huecos').append(el('div', { class: 'hueco e-' + h.estado },
-      el('i', { 'aria-hidden': 'true' }), el('b', {}, porId(h.tarea)?.etiqueta ?? h.tarea), el('span', { class: 'meta' }, txt + (h.fecha ? ` · ${DIAS(h.fecha)}` : '')),
-      h.estado === 'ok' ? null
-        : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea, h.estado === 'pend' ? h.tarjeta : null) }, h.estado === 'pend' ? 'Volver a capturar' : 'Aportar')));
+  const ficha = fichaLugar(tareas, ds);
+  const ub = poi ?? ds.find((x) => x.registro.ubicacion)?.registro.ubicacion;
+  $('#lugar-mapa').hidden = !ub;
+  if (ub) { const peor = ficha.some((h) => h.estado === 'cad') ? 'cad' : ficha.some((h) => h.estado !== 'ok') ? 'pend' : 'ok'; setTimeout(() => miniMapaEn($('#lugar-mapa-lienzo'), ub, { estado: peor, sector: poi ? sectorDePunto(poi) : (sectores[0] || 'mixto') }), 0); }
+  // Un botón por dato del sitio (horario, contacto, carta…): icono y borde con el color de su estado (verde está, naranja por confirmar o falta, rojo caducado)
+  const cont = $('#lugar-huecos');
+  cont.classList.add('datos-btn');
+  for (const h of ficha) {
+    const txt = { ok: 'al día', pend: `por confirmar (${h.confirman} de ${h.minimo})`, cad: 'caducado', falta: 'sin datos' }[h.estado];
+    const nombre = poi?.nombre || $('#lugar-nombre').textContent;
+    const c = porId(h.tarea) || { etiqueta: h.tarea, familia: 'azul', icono: '' };
+    cont.append(el('button', { type: 'button', class: 'dato-btn e-' + (h.estado === 'falta' ? 'pend' : h.estado), disabled: h.estado === 'ok' ? 'disabled' : null, 'aria-label': `${c.etiqueta}: ${txt}`,
+      onclick: () => aportarDato(nombre, h.tarea, h.estado === 'pend' ? h.tarjeta : null) },
+      tileCategoria(c), el('span', { class: 'dt-txt' }, el('b', {}, c.etiqueta), el('span', { class: 'meta' }, txt + (h.fecha ? ` · ${DIAS(h.fecha)}` : '')))));
   }
   const cierre = cierreVigente(ds);
   $('#lugar-cierre').hidden = !cierre;
@@ -1787,6 +1795,15 @@ function reglasDeModulo(r, mod) {
   return e;
 }
 
+/** Mapa pequeño centrado en un lugar; el pin es un marcador del propio mapa, así que se mueve con él. */
+function miniMapaEn(lienzo, u, { estado = 'pend', sector = 'mixto', z = 17 } = {}) {
+  const clave = `${u.lat},${u.lon},${estado},${sector}`;
+  if (lienzo.dataset.clave === clave && vis.miniMapa) return;
+  lienzo.dataset.clave = clave;
+  vis.miniMapa?.destruir();
+  vis.miniMapa = crearMapa(lienzo, { urlTesela, centro: { lat: u.lat, lon: u.lon }, z });
+  vis.miniMapa.marcar([{ lat: u.lat, lon: u.lon, estado, sector, t: null }]);
+}
 /** Abre la navegación hacia un punto en la app de mapas del móvil (solo el destino, al pulsar). */
 function llevarme(u) {
   const ll = `${u.lat},${u.lon}`;
@@ -1901,10 +1918,10 @@ function pintarTarjeta(t, cfg) {
       const cat = porId(categoriaDeEvidencia(r));
       const titulo = (r.tipo === 'contenedor' ? tituloAviso(r, cat || { etiqueta: 'Contenedor' }) : cat?.etiqueta ?? t.modulo?.titulo ?? 'Aviso') + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '');
       const mini = el('div', { class: 'mapa mapa-mini mini-aviso', role: 'img', 'aria-label': 'Mapa centrado en el lugar del aviso' });
-      carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini, el('div', { class: 'pin-centro', 'aria-hidden': 'true' })), acciones);
+      carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini), acciones);
       if (r.ubicacion) {
         acciones.append(el('button', { type: 'button', class: 'secundario llevarme', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
-        setTimeout(() => { vis.miniMapa?.destruir(); vis.miniMapa = crearMapa(mini, { urlTesela, centro: { lat: r.ubicacion.lat, lon: r.ubicacion.lon }, z: 17 }); }, 0);
+        setTimeout(() => miniMapaEn(mini, r.ubicacion, { estado: estadoCompletud(t), sector: sectorDeEvidencia(r) }), 0);
       }
       return carta;
     }
