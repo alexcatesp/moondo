@@ -228,6 +228,7 @@ async function abrirCamara(extra) {
   irPaso('foto');
   try {
     camara = await abrirCam($('#video'), alAnalizar);
+    $('#disparar').disabled = false; // el disparador no espera al análisis en directo: la anonimización final se hace sobre la foto
     actualizarBarra();
   } catch (e) {
     cerrarCamara();
@@ -237,7 +238,7 @@ async function abrirCamara(extra) {
 
 function alAnalizar(s) {
   if (!camara) return;
-  if (s.error) { $('#disparar').disabled = true; return decir('El análisis en directo ha fallado (' + s.error + '). Cierra la cámara y vuelve a abrirla.', 'alerta'); }
+  if (s.error) return decir('El análisis en directo no está disponible (' + s.error + '). Puedes hacer la foto igualmente: las caras se tapan después.', 'alerta');
   ultimoAnalisis = s;
   $('#disparar').disabled = false; // nunca se bloquea: las caras se difuminan
   decir(s.mensaje, s.estado);
@@ -271,8 +272,8 @@ function difuminar(g, video, caras) {
 }
 
 async function disparar() {
-  if (!camara || !ultimoAnalisis) return;
-  const pista = camaraExtra ? null : ultimoAnalisis.pista;
+  if (!camara) return;
+  const pista = camaraExtra ? null : ultimoAnalisis?.pista;
   try {
     const archivo = await camara.foto();
     try { await ubicar(); } catch (e) { return decir(`Se me ha perdido la ubicación (${e.message}). Inténtalo de nuevo.`, 'alerta'); }
