@@ -80,6 +80,8 @@ La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (fo
 
 **Trabajitos por cercanía:** si lo activas en Ajustes, la app propone actualizar datos de sitios cercanos (carta, horario, precios) calculando la cercanía en tu móvil; ver `docs/TRABAJOS.md`.
 
+**Sin conexión:** la app guarda en tu móvil lo último que viste de tu zona y lo muestra (verificado de nuevo) si ningún nodo responde. Todavía no es un nodo que sirva a otros.
+
 **Corroborar sin clics, y retos:** un dato pendiente de más confirmaciones se corrobora volviendo a capturarlo; la app compara las dos lecturas (platos y precios, horario, contacto) y firma la verificación según coincidan o no. En la ficha de un sitio puedes aceptar un «reto de 1 hora» (completar lo que falta) y ganar insignias simbólicas, solo en tu móvil.
 
 **MCP:** los nodos fijos exponen `POST /mcp` (solo lectura) para que cualquier asistente de IA (Claude, ChatGPT, Gemini…) responda con datos de Moondo; ver `docs/MCP.md`. Ya no hay chat de IA integrado.

@@ -13,6 +13,7 @@ import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, des
 import { crearMapa, zoomPara } from './mapa.js';
 import { estadoCompletud, fichaLugar } from './completud.js';
 import { compararDatos } from './comparar.js';
+import { guardarEnCache, leerDeCache } from './cache.js';
 import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
@@ -887,10 +888,19 @@ async function cargarExplorar(reintento = false) {
   if (!reintento && ev.errores.length >= cfg.relays.length && ajustesGuardados().auto !== false && await buscarNodo()) {
     return cargarExplorar(true); // el nodo asignado no responde: se elige otro
   }
+  // Sin ningún nodo (sin conexión o caídos): lo último que vio este móvil, que se vuelve a comprobar entero al mostrarse.
+  let sinConexion = false;
+  if (!ev.eventos.length && ev.errores.length >= cfg.relays.length) {
+    const guardados = await leerDeCache([KIND.evidencia, KIND.verificacion]);
+    if (guardados.length) { sinConexion = true; ev = { ...ev, eventos: guardados.filter((e) => e.kind === KIND.evidencia) }; }
+  }
   // Las verificaciones se piden solo de las evidencias mostradas (etiqueta #e), para que el spam no las expulse.
-  const ve = ev.eventos.length
-    ? await consultar(cfg.relays, { kinds: [KIND.verificacion], '#e': ev.eventos.map((e) => e.id), limit: 2000 })
-    : { eventos: [] };
+  const ve = sinConexion
+    ? { eventos: (await leerDeCache([KIND.verificacion])), errores: [] }
+    : ev.eventos.length
+      ? await consultar(cfg.relays, { kinds: [KIND.verificacion], '#e': ev.eventos.map((e) => e.id), limit: 2000 })
+      : { eventos: [] };
+  if (!sinConexion && ev.eventos.length) guardarEnCache([...ev.eventos, ...ve.eventos]); // sin esperar: la caché no retrasa la pantalla
   if (miCarga !== cargaActual) return; // llegó una consulta más reciente
   const tarjetas = [];
   const vistos = new Set(); // un mismo registro republicado no se muestra dos veces
@@ -909,6 +919,7 @@ async function cargarExplorar(reintento = false) {
   vis.descartadas = descartadas;
   vis.cfg = cfg;
   vis.sinRespuesta = ev.errores.map((x) => x.relay);
+  vis.sinConexion = sinConexion;
   const k = vis.lista.findIndex((t) => t.id && t.id === idActual);
   vis.i = k >= 0 ? k : 0;
   $('#vacio').hidden = visibles.length > 0 || vis.modo === 'mapa';
@@ -1215,7 +1226,7 @@ function mostrarTarjeta() {
   vis.i = Math.min(Math.max(0, vis.i), Math.max(0, n - 1));
   $('#ant').disabled = vis.i <= 0;
   $('#sig').disabled = vis.i >= n - 1;
-  const nota = vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
+  const nota = vis.sinConexion ? ' · sin conexión (guardado en este móvil)' : vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
   $('#estado-lista').textContent = n ? `${vis.i + 1} de ${n}${nota}` : `Sin evidencias${nota}`;
   if (!n) return;
   const t = vis.lista[vis.i];
