@@ -57,3 +57,8 @@ Mismos datos de OpenStreetMap que Overpass, sin depender de ese servidor: se des
 
 
 Desde esta versión el importador de OpenStreetMap (`osm` y `pbf`) incluye también **turismo** (museos, galerías, atracciones, oficinas de turismo, miradores, alojamientos, obras de arte) y servicios (ayuntamiento, teatro, cine, centro cívico, mercado) con las tareas horario, abierto y contacto. Para un pueblo con poco comercio etiquetado es lo que más se espera encontrar.
+
+
+## Añadir un sitio desde la app
+
+En Captura, «Añadir un sitio»: avisa de que hay que estar en el lugar, toma tu ubicación, pide el tipo (bar/restaurante, alojamiento, tienda, supermercado, turismo, servicio público) y el nombre tal como sale en el rótulo, y propone el punto a la red. Es la vía para pueblos que OpenStreetMap apenas cubre (p. ej. Tudela de Duero): al proponerlo dos personas distintas con el mismo nombre y a ≤150 m, el sitio entra en la lista y genera «trabajitos». Pendiente: leer el nombre de una foto del rótulo (cámara en directo + extracción).

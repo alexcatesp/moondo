@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CATEGORIAS, SECTORES, COLORES, FIJAS, ordenar, leerUso, registrarUso, sectorPorId } from '../js/categorias.js';
+import { CATEGORIAS, SECTORES, COLORES, FIJAS, ordenar, leerUso, registrarUso, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from '../js/categorias.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 
@@ -52,4 +52,17 @@ test('uso: se cuenta solo en el almacén local y tolera datos rotos', () => {
   a.setItem('moondo.uso-categorias', '[1,2]'); assert.deepEqual(leerUso(a), {});
   a.setItem('moondo.uso-categorias', 'no json'); assert.deepEqual(leerUso(a), {});
   assert.doesNotThrow(() => registrarUso('x', { getItem: () => null, setItem: () => { throw new Error('lleno'); } }));
+});
+
+test('«Añadir un sitio»: tipos con tareas válidas para el registro punto y que la app sabe pedir', () => {
+  assert.ok(TIPOS_SITIO.length >= 5);
+  const conocidas = new Set(['carta', 'ticket', 'precio', 'oferta', 'horario', 'abierto', 'contacto']);
+  for (const t of TIPOS_SITIO) {
+    assert.match(t.id, /^[a-z_]+$/);
+    assert.ok(t.tareas.length >= 1 && t.tareas.length <= 6, t.id);
+    assert.equal(new Set(t.tareas).size, t.tareas.length);
+    for (const x of t.tareas) assert.ok(conocidas.has(x), `${t.id}: tarea ${x}`);
+  }
+  assert.equal(tipoSitioPorId('turismo').tareas[0], 'horario');
+  assert.equal(tipoSitioPorId('nada'), undefined);
 });

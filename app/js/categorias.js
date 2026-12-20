@@ -41,6 +41,17 @@ export const SECTORES = [
   ] },
 ];
 
+// «Añadir un sitio»: tipos de sitio que se pueden dar de alta con la ubicación actual y un nombre; cada uno dice qué datos se podrán pedir allí.
+export const TIPOS_SITIO = [
+  { id: 'comida', etiqueta: 'Bar, restaurante o cafetería', tareas: ['carta', 'ticket', 'horario', 'abierto', 'contacto'] },
+  { id: 'alojamiento', etiqueta: 'Hotel, casa rural o alojamiento', tareas: ['horario', 'abierto', 'contacto'] },
+  { id: 'comercio', etiqueta: 'Tienda o negocio', tareas: ['horario', 'abierto', 'contacto'] },
+  { id: 'supermercado', etiqueta: 'Supermercado o alimentación', tareas: ['precio', 'oferta', 'horario', 'abierto', 'contacto'] },
+  { id: 'turismo', etiqueta: 'Museo, monumento o lugar turístico', tareas: ['horario', 'abierto', 'contacto'] },
+  { id: 'servicio', etiqueta: 'Servicio público (ayuntamiento, farmacia…)', tareas: ['horario', 'abierto', 'contacto'] },
+];
+export const tipoSitioPorId = (id) => TIPOS_SITIO.find((t) => t.id === id);
+
 for (const s of SECTORES) for (const c of s.categorias) c.sector = s.id; // cada categoría sabe de qué sector es
 
 /** Todas las categorías, en el orden de los sectores. */

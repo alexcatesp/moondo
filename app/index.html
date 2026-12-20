@@ -82,6 +82,16 @@
               <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
             </div>
           </div>
+          <div id="nuevo-sitio" class="rapida" hidden>
+            <h3>Añadir un sitio</h3>
+            <p class="meta"><b>Tienes que estar en el lugar:</b> se usa tu ubicación actual como la del sitio.</p>
+            <p id="nuevo-gps" class="meta" role="status"></p>
+            <select id="nuevo-tipo" aria-label="Tipo de sitio"></select>
+            <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
+            <p class="meta">No pongas nombres de personas ni domicilios. Otra persona tendrá que proponerlo también para que entre en la lista de la red.</p>
+            <div class="grandes"><button type="button" id="nuevo-publicar" disabled>Proponer sitio</button><button type="button" id="nuevo-cancelar" class="secundario">Cancelar</button></div>
+            <div id="nuevo-resultado" aria-live="polite"></div>
+          </div>
           <div id="rapida" class="rapida" hidden>
             <div id="rapida-ico" class="cat-ico"></div>
             <h3 id="rapida-etiqueta"></h3>

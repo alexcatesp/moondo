@@ -18,7 +18,7 @@ import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLog
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { RADIO_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
-import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
+import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
 
@@ -281,6 +281,9 @@ async function iniciarCaptura() {
   $('#mascota-grande').append(mascotaGrande);
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
+  $('#nuevo-cancelar').addEventListener('click', () => { nav.sector = null; reiniciarCaptura(); });
+  $('#nuevo-publicar').addEventListener('click', proponerSitio);
+  $('#nuevo-nombre').addEventListener('input', () => { $('#nuevo-publicar').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); });
   $('#nivel-atras').addEventListener('click', atrasNivel);
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
@@ -591,6 +594,7 @@ function reiniciarCaptura() {
   $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
+  $('#nuevo-sitio').hidden = true;
   $('#inicio-captura').hidden = !!camara;
   pintarNivel();
   $('#confirmo').checked = false;
@@ -645,7 +649,54 @@ function pintarNivel() {
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
+  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: abrirNuevoSitio }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
+}
+/** «Añadir un sitio»: con tu ubicación actual y un nombre, propones un punto de interés a la red (registro `punto`). */
+function abrirNuevoSitio() {
+  $('#inicio-captura').hidden = true;
+  $('#nuevo-sitio').hidden = false;
+  const sel = $('#nuevo-tipo');
+  vaciar(sel);
+  for (const t of TIPOS_SITIO) sel.append(el('option', { value: t.id }, t.etiqueta));
+  $('#nuevo-nombre').value = '';
+  vaciar($('#nuevo-resultado'));
+  $('#nuevo-publicar').disabled = true;
+  $('#nuevo-gps').textContent = 'Obteniendo posición…';
+  decir('Ponte en la puerta del sitio y escribe su nombre tal como sale en el rótulo.', 'feliz');
+  ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; $('#nuevo-publicar').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); })
+    .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
+}
+async function proponerSitio() {
+  const out = $('#nuevo-resultado');
+  const nombre = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
+  const tipo = tipoSitioPorId($('#nuevo-tipo').value);
+  if (cap.ocupado || !cap.ubicacion || !nombre || !tipo) return;
+  vaciar(out);
+  cap.ocupado = true; $('#nuevo-publicar').disabled = true;
+  try {
+    const cfg = ajustes();
+    const { sk, pub } = claveParaEvidencia(Date.now());
+    const pp = await paramsPunto({ lat: cap.ubicacion.lat, lon: cap.ubicacion.lon, nombre }, tipo.tareas, sk, pub);
+    if (!pp) throw new Error('No se pudo preparar el sitio (revisa el nombre).');
+    if (!pruebas()) {
+      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params: pp })) });
+      aviso('Propuesta programada: saldrá de forma anónima.');
+    } else {
+      const { resultados } = await publicarMinando(cfg.relays, pp);
+      if (!resultados.some((r) => r.ok)) throw new Error('No se pudo publicar en ningún relay.');
+      aviso('Sitio propuesto.');
+    }
+    registrarUso('anadir_sitio');
+    decir('¡Gracias! Cuando otra persona lo proponga también, entrará en la lista de la red.', 'contento');
+    nav.sector = null; reiniciarCaptura();
+  } catch (e) {
+    out.append(el('p', { class: 'mal' }, e.message));
+  } finally {
+    cap.ocupado = false;
+  }
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
 function atrasNivel() {
@@ -941,8 +992,8 @@ async function relaysDeZona(cfg, celdas) {
 
 // Un sitio con nombre en un sector con tareas (negocio, restaurante, supermercado) se propone para la lista de «trabajitos»:
 // registro `punto` firmado con la misma clave de sesión; la red lo acepta cuando lo proponen 2 personas distintas (docs/TRABAJOS.md).
-async function paramsPunto(ubic, sectorId, sk, pub) {
-  const tareas = sectorPorId(sectorId)?.tareas ?? [];
+async function paramsPunto(ubic, sectorOTareas, sk, pub) {
+  const tareas = Array.isArray(sectorOTareas) ? sectorOTareas : sectorPorId(sectorOTareas)?.tareas ?? []; // un sector (al publicar una aportación) o una lista de tareas («Añadir un sitio»)
   if (!tareas.length || !ubic?.nombre) return null;
   const r = { version_nucleo: VERSION_NUCLEO, nombre: ubic.nombre, lat: ubic.lat, lon: ubic.lon, tareas, autor: pub, fecha: new Date().toISOString() };
   r.firma = firmarRegistro(r, sk);
