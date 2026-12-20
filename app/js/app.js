@@ -10,7 +10,7 @@ import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
 import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible, cubre, nodosQueCubren } from './red.js';
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
-import { crearMapa, zoomPara } from './mapa.js';
+import { crearMapa, zoomPara, peorEstado } from './mapa.js';
 import { estadoCompletud, fichaLugar } from './completud.js';
 import { compararDatos } from './comparar.js';
 import { guardarEnCache, leerDeCache } from './cache.js';
@@ -1000,14 +1000,6 @@ const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (
 let cargaActual = 0;
 const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', modoElegido: false, ver: null, filtroLista: null, mapa: null, vista: null };
 
-/** El desplegable de Explorar filtra por sector («s:negocios») o por categoría («c:horario»). */
-function coincideFiltro(r, filtro) {
-  if (!filtro) return true;
-  const [k, id] = filtro.split(':');
-  const c = categoriaDeEvidencia(r);
-  if (k === 'c') return c === id;
-  return c === 'sitios' ? sectorDeEvidencia(r) === id : !!c && SECTORES.find((s) => s.id === id)?.categorias.some((x) => x.id === c);
-}
 async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
   const cfg = ajustes();
@@ -1049,9 +1041,8 @@ async function cargarExplorar(reintento = false) {
     tarjetas.push(t);
   }
   tarjetas.reverse();
-  const filtro = $('#filtro').value;
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
-  const visibles = tarjetas.filter((t) => esValida(t) && coincideFiltro(t.registro, filtro));
+  const visibles = tarjetas.filter((t) => esValida(t));
   const descartadas = tarjetas.filter((t) => !esValida(t));
   vis.todas = visibles;
   vis.canon = await cargarFusiones(visibles, cfg);
@@ -1539,28 +1530,50 @@ function irAMiSitio() {
   navigator.geolocation.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 15), (e) => aviso('No pude ubicarte: ' + e.message, 'error'), { timeout: 15000, maximumAge: 60000 });
 }
 
-/** Lista de Explorar: filas por distancia a tu última posición (sin foto, no hay nada que ver en una tarjeta hasta que se abre). */
+/** Lugares y avisos de Explorar: lo mismo que los marcadores del mapa, en lista. Los datos de un mismo sitio (nombre y lugar) forman UNA entrada; las evidencias sin nombre (desperfectos, obras…) van sueltas. */
+function entradasLista() {
+  const sitios = new Map(), out = [];
+  for (const t of vis.lista) {
+    const r = t.registro;
+    if (!r || t.descartadas) continue;
+    const nombre = r.ubicacion?.nombre;
+    if (!nombre) { out.push({ items: [t], nombre: null }); continue; }
+    const k = normalizarNombre(nombre); // mismo nombre y a ≤150 m = el mismo sitio (como los marcadores del mapa)
+    let e = (sitios.get(k) || []).find((x) => distanciaM(x.items[0].registro.ubicacion, r.ubicacion) <= 150);
+    if (!e) { e = { items: [], nombre }; sitios.set(k, [...(sitios.get(k) || []), e]); out.push(e); }
+    e.items.push(t);
+  }
+  for (const e of out) {
+    const rs = e.items.map((x) => x.registro);
+    e.pos = rs[0].ubicacion;
+    e.poi = e.nombre ? poiDeItems(e.items.map((t) => ({ t }))) : null;
+    e.sector = e.poi ? sectorDePunto(e.poi) : sectorDeEvidencia(rs[0]);
+    e.estado = peorEstado(e.items.map((t) => ({ estado: estadoCompletud(t) })));
+    e.fecha = rs.map((r) => r.fecha_observacion).sort().at(-1);
+  }
+  return out;
+}
+/** Lista de Explorar: una fila por sitio o aviso, ordenada por distancia a tu última posición (como los marcadores del mapa). */
 function mostrarFilas() {
   const cont = $('#lista');
   vaciar(cont);
   const pos = miPosicion();
-  const dist = (t) => (pos && t.registro?.ubicacion ? distanciaM(pos, t.registro.ubicacion) : Infinity);
-  const filas = vis.lista.filter((t) => !t.descartadas).map((t) => ({ t, d: dist(t) }));
+  const filtro = $('#filtro').value, [fk, fid] = filtro.split(':');
+  let filas = entradasLista().filter((e) => !filtro || (fk === 's' ? e.sector === fid : !e.nombre && categoriaDeEvidencia(e.items[0].registro) === fid));
+  filas = filas.map((e) => ({ e, d: pos && e.pos ? distanciaM(pos, e.pos) : Infinity }));
   if (pos) filas.sort((a, b) => a.d - b.d);
-  if (vis.lista.some((t) => t.descartadas)) filas.push({ t: vis.lista.find((t) => t.descartadas), d: Infinity });
   const nota = vis.sinConexion ? ' · sin conexión (guardado en este móvil)' : vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
-  $('#estado-lista').textContent = filas.length ? `${filas.length} evidencia(s) · ${pos ? 'por distancia' : 'recientes primero (sin tu posición)'}${nota}` : `Sin evidencias${nota}`;
+  $('#estado-lista').textContent = filas.length ? `${filas.length} · ${pos ? 'por distancia' : 'recientes primero (sin tu posición)'}${nota}` : `Nada por aquí${nota}`;
   const km = (d) => (d === Infinity ? '' : d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
   const porPagina = Math.max(3, Math.floor((($('#explorar').clientHeight || 600) - 250) / 62));
-  cont.append(paginador(filas, porPagina, ({ t, d }) => {
-    if (t.descartadas) return el('button', { type: 'button', class: 'fila-ev secundario', onclick: () => { vis.detalle = true; vis.i = vis.lista.indexOf(t); mostrarTarjeta(); } }, el('span', { class: 'fe-txt' }, el('b', {}, `Descartadas (${t.descartadas.length})`), el('span', { class: 'meta' }, 'Firma o esquema inválidos')));
-    const r = t.registro, c = porId(categoriaDeEvidencia(r)) || (r.tipo === 'sitio.alta' ? { etiqueta: 'Sitio nuevo', familia: 'verde', icono: ALTA_ICONO } : { etiqueta: r.tipo, familia: 'azul', icono: ALTA_ICONO });
-    const est = estadoCompletud(t);
-    const b = el('button', { type: 'button', class: 'fila-ev secundario e-' + est, onclick: () => { vis.detalle = true; vis.i = vis.lista.indexOf(t); mostrarTarjeta(); } },
+  cont.append(paginador(filas, porPagina, ({ e, d }) => {
+    const sec = sectorPorId(e.sector) || SECTORES[0];
+    const c = e.nombre ? sec : porId(categoriaDeEvidencia(e.items[0].registro)) || sec;
+    const abrir = () => { if (e.poi) return verFichaPoi(e.poi); vis.detalle = true; vis.i = vis.lista.indexOf(e.items[0]); mostrarTarjeta(); };
+    return el('button', { type: 'button', class: 'fila-ev secundario e-' + e.estado, onclick: abrir },
       tileCategoria(c),
-      el('span', { class: 'fe-txt' }, el('b', {}, c.etiqueta + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '')), el('span', { class: 'meta' }, `${haceDias(r.fecha_observacion)}${r.datos?.resumen ? ' · ' + r.datos.resumen : ''}`)),
+      el('span', { class: 'fe-txt' }, el('b', {}, e.nombre || c.etiqueta), el('span', { class: 'meta' }, `${e.nombre ? sec.etiqueta + ' · ' : ''}${e.items.length} dato(s) · ${haceDias(e.fecha)}`)),
       el('span', { class: 'fe-dist' }, km(d)));
-    return b;
   }));
 }
 const haceDias = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };
@@ -1994,7 +2007,7 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(el('img', { src: 'icono.svg', width: 34, height: 34, alt: '', class: 'logo-tierra' })); // el logo es la Tierra (icono.svg) hasta tener otra propuesta; la mascota con cara solo guía en Capturar
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; cargarExplorar(); });
+  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; vis.detalle = false; if (vis.modo !== 'mapa') mostrarTarjeta(); else cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
@@ -2029,9 +2042,12 @@ async function arrancar() {
   setInterval(() => buscarTrabajitos(), 5 * 60000);
   $('#mi-sitio').addEventListener('click', irAMiSitio);
   const filtro = $('#filtro');
-  filtro.options[0].textContent = 'Todas las categorías';
-  for (const s of SECTORES) filtro.append(el('optgroup', { label: s.etiqueta }, el('option', { value: 's:' + s.id }, `Todo en ${s.etiqueta}`), ...s.categorias.map((c) => el('option', { value: 'c:' + c.id }, c.etiqueta))));
-  filtro.append(el('option', { value: 'c:sitios' }, 'Sitios nuevos'));
+  filtro.options[0].textContent = 'Todo (sitios y avisos)';
+  const opSector = (x) => el('option', { value: 's:' + x.id }, x.id === 'urbanismo' ? 'Urbanismo (todo)' : x.etiqueta);
+  for (const x of SECTORES) {
+    if (x.id === 'urbanismo') filtro.append(el('optgroup', { label: 'Urbanismo' }, opSector(x), ...x.categorias.filter((c) => c.modulo === 'incidencia' || c.id === 'contenedores').map((c) => el('option', { value: 'c:' + c.id }, c.etiqueta))));
+    else filtro.append(opSector(x));
+  }
   iniciarAjustes();
   iniciarEnvio();
   const eligiendo = ajustesGuardados().auto !== false ? buscarNodo() : null; // en paralelo con el resto del arranque

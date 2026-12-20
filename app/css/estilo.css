@@ -400,3 +400,4 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .volver-lista { align-self: flex-start; min-height: 34px; padding: .2rem .8rem; margin-bottom: .3rem; }
 #lista { flex-direction: column; } #lista .tarjeta { flex: 1; min-height: 0; }
 .fila-ev { color: var(--tinta); background: var(--superficie); } .fe-txt .meta { color: var(--tenue); font-weight: 500; }
+.fila-ev.secundario, .fila-ev.secundario b { color: var(--tinta); } .fila-ev.secundario .meta { color: var(--tenue); }
