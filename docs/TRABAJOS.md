@@ -18,6 +18,15 @@ Objetivo: que quien usa la app cerca de un sitio (restaurante, comercio…) pued
 - **Listas curadas** (`schemas/listapuntos.schema.json`): una clave curadora (persona, asociación, ayuntamiento…) firma una lista de sitios con su atribución (ODbL si viene de OSM). Cada nodo se suscribe a los curadores que quiera: `python tools/nodo.py --lista-puntos lista.json --curadores <clave pública,…>`; sin suscripción no se carga (como las listas de reconocimiento). Prioridad al servir `/puntos`: **curada > archivo `--puntos` > propuestas de la red**; mismo nombre normalizado y ≤150 m = el mismo sitio, y un punto `cerrado: true` retira ese sitio de todas las fuentes. Flujo: `semilla_puntos.py` (Overpass → puntos) → revisar/curar a mano → `firmar_lista_puntos.py`. La curación es humana: la herramienta solo convierte y firma.
 - Pruebas: `tools/test_puntos.py`, `tools/test_uso.py`.
 
+## Sembrar la red con datos abiertos (para no depender de la iniciativa de nadie)
+`tools/importar_puntos.py` trae sitios de fuentes libres y gratuitas y produce la lista que cargan los nodos (`--puntos`) o que firma un curador:
+- **`osm`**: OpenStreetMap vía Overpass, por caja geográfica (≤0,2° de lado, una petición, tiempo y tamaño acotados, `User-Agent` genérico y nada tuyo en la petición). Licencia **ODbL: atribución obligatoria**.
+- **`geojson`** y **`csv`**: portales de datos abiertos de ayuntamientos o de datos.gob.es, de archivo o URL; la licencia la fija el portal y hay que citarla.
+- Para zonas grandes: descarga un extracto (Geofabrik) y conviértelo con `tools/semilla_puntos.py` en vez de saturar Overpass.
+- Con la lista cargada, **cualquier sitio sin datos genera trabajitos** y aparece en el puzzle y en su ficha (todo en rojo), aunque nadie lo haya tocado: la app pide los datos que faltan por zona.
+- Flujo: importar → (opcional) revisar a mano → `firmar_lista_puntos.py` (curador) → `nodo.py --lista-puntos … --curadores …`; o directamente `nodo.py --puntos puntos.json`.
+- Otras fuentes candidatas, sin implementar: Wikidata (SPARQL), Overture Maps (extractos grandes), Foursquare OS Places. Pruebas sin red: `tools/test_importar.py`.
+
 ## Puzzle de la zona y mapa de compleción (hecho)
 - **Puzzle:** con los trabajitos activados, el aviso muestra «Tu zona: 3 de 7 datos al día en 4 sitios» con una barra (`progresoZona`, radio 500 m). Cuenta **datos vigentes**, no aportes: repetir lo mismo no sube el progreso, así que no hay incentivo a inflar. Al completarlo, la mascota lo celebra (una vez al día). Todo se calcula y se guarda **solo en el móvil**; ningún nodo sabe tu progreso.
 - **Mapa de Explorar:** cada marcador es **rojo** (dato caducado), **naranja** (vigente pero con menos confirmaciones independientes de las que pide su módulo, o con más contradicciones) o **verde** (completo); un grupo muestra lo más urgente (`estadoCompletud` en `app/js/completud.js`, `peorEstado` en `mapa.js`). Hay una leyenda en el mapa.
