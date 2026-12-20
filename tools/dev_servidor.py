@@ -271,7 +271,7 @@ class Blossom(SimpleHTTPRequestHandler):
 
 
 # ------------------------------------------------------------------ puntos de interés (trabajitos por cercanía)
-PUNTOS = {"lista": []}  # [{nombre, lat, lon, tareas: [ids de categoría]}]; la app decide qué hace falta actualizar
+PUNTOS = {"lista": [], "extra": None}  # "extra": función sin argumentos que da más puntos (tools/nodo.py: los propuestos por la red)  # [{nombre, lat, lon, tareas: [ids de categoría]}]; la app decide qué hace falta actualizar
 _G32 = "0123456789bcdefghjkmnpqrstuvwxyz"
 
 
@@ -312,7 +312,8 @@ def cargar_puntos(ruta):
 def puntos_de(prefijos, maximo=300):
     """Puntos cuyo geohash empieza por alguno de los prefijos (1-6 caracteres: una zona gruesa, nunca una posición exacta)."""
     ps = [p for p in prefijos if re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{3,6}", p)][:6]
-    return [{k: v for k, v in x.items() if k != "g"} for x in PUNTOS["lista"] if any(x["g"].startswith(p) for p in ps)][:maximo]
+    todos = PUNTOS["lista"] + (PUNTOS["extra"]() if PUNTOS["extra"] else [])
+    return [{k: v for k, v in x.items() if k != "g"} for x in todos if any(x["g"].startswith(p) for p in ps)][:maximo]
 
 
 # ------------------------------------------------------------------ teselas del mapa (caché de la fuente)

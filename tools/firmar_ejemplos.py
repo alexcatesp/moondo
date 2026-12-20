@@ -63,6 +63,12 @@ def main():
         guardar(f"fusion-desperfecto-{i}.json", d)
         firmar(f"fusion-desperfecto-{i}.json", rol, "autor")
 
+    # Punto de interés: dos autores distintos proponen el mismo sitio (a menos de 150 m) y la red lo acepta
+    for i, (rol, lat, lon) in enumerate((("autor-carta", 41.65210, -4.72430), ("autor-ruido", 41.65216, -4.72426)), 1):
+        guardar(f"punto-heladeria-{i}.json", {"version_nucleo": "0.2", "nombre": "Heladería Ejemplo", "lat": lat, "lon": lon,
+                                              "tareas": ["carta", "ticket"] if i == 1 else ["carta", "horario"], "fecha": f"2026-12-19T1{i}:00:00Z"})
+        firmar(f"punto-heladeria-{i}.json", rol, "autor")
+
     # Lista de reconocimiento (raíz de confianza de los ejemplos)
     rec = cargar("reconocimiento-ayuntamiento.json")
     rec["entradas"] = [

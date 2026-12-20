@@ -1,0 +1,13 @@
+{
+  "version_nucleo": "0.2",
+  "nombre": "Heladería Ejemplo",
+  "lat": 41.6521,
+  "lon": -4.7243,
+  "tareas": [
+    "carta",
+    "ticket"
+  ],
+  "fecha": "2026-12-19T11:00:00Z",
+  "autor": "b86a6e61e481de60b005f3f4b00d207d6abcb392bd5fdd825b9f46b261f9d5d5",
+  "firma": "72bd34bea97539bc3d01c6455b9e8341e5aeb040e1f51a9a96306d2dd585871519c354cae96698310c6d9444821e86e96d9fc2e87215cfdbf49193dadba79902"
+}

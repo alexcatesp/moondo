@@ -39,6 +39,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import bip340  # noqa: E402
 import confianza
+import lugar
 import operadores  # noqa: E402
 import dev_servidor as ds  # noqa: E402
 import nucleo  # noqa: E402
@@ -55,7 +56,7 @@ HEX64 = ds.HEX64
 PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$")  # prefijo de geohash (1 a 8 caracteres)
 MAX_ZONAS = 16
 TIPOS_NODO = ("fijo", "movil")
-KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO = 7772, 7775, 7774
+KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO = 7772, 7775, 7774, 7776
 GRACIA_AUDITORIA = 600   # s: un evento más reciente que esto aún puede no haber llegado a un vecino
 MIN_AUDITORIA = 3        # muestras mínimas para juzgar a un vecino
 UMBRAL_AUDITORIA = 0.8   # fracción de la muestra que un vecino debe tener para contar como réplica
@@ -170,7 +171,7 @@ def relevante(ev, zonas, ids_zona):
     (verificaciones y accesos) y SIEMPRE los borrados y retiradas (pequeños; así una réplica parcial nunca resucita lo retirado)."""
     if not zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO):
         return en_zona(ev, zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ids_zona for i in _destino_e(ev))
@@ -312,7 +313,7 @@ def admitir_sync(ev, ids_lote):
     cuelga de lo que ya tiene (o llega en el mismo lote) y los borrados y retiradas."""
     if not E.zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO):
         return en_zona(ev, E.zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ds.IDS or i in ids_lote for i in _destino_e(ev))
@@ -634,7 +635,75 @@ def retransmitir(destino, cuerpo):
 
 
 # ------------------------------------------------------------------ HTTP: la app + /nodo*
+# ------------------------------------------------------------------ puntos de interés propuestos por la red (kind 7776)
+RADIO_PUNTO_M = 150
+_CACHE_PUNTOS = {"n": -1, "lista": []}
+
+
+def puntos_red(minimo_autores=2):
+    """Puntos de interés que la red ha propuesto: registros `punto` con firma válida cuyo autor es el del evento, agrupados por
+    nombre normalizado y cercanía (≤150 m); un grupo vale con ≥2 autores distintos (una sola persona no crea puntos en solitario).
+    Posición = media del grupo; tareas = unión (máx. 6). Cacheado mientras no cambie el número de eventos."""
+    if _CACHE_PUNTOS["n"] == len(ds.EVENTOS):
+        return _CACHE_PUNTOS["lista"]
+    grupos = []
+    props = []
+    for ev in ds.EVENTOS:
+        if ev["kind"] != KIND_PUNTO:
+            continue
+        try:
+            r = json.loads(ev["content"])
+            if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
+                    or not (-90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180)
+                    or not isinstance(r["tareas"], list) or not all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t) for t in r["tareas"])):
+                continue
+        except (ValueError, KeyError, TypeError):
+            continue
+        props.append(r)
+    for r in sorted(props, key=lambda r: r["fecha"]):
+        clave = lugar.normalizar_nombre(r["nombre"])
+        if not clave:
+            continue
+        for g in grupos:
+            if g["clave"] == clave and confianza.distancia_m(g["props"][0], r) <= RADIO_PUNTO_M:
+                g["props"].append(r)
+                break
+        else:
+            grupos.append({"clave": clave, "props": [r]})
+    lista = []
+    for g in grupos:
+        ps = g["props"]
+        if len({p["autor"] for p in ps}) < minimo_autores:
+            continue
+        lat, lon = sum(p["lat"] for p in ps) / len(ps), sum(p["lon"] for p in ps) / len(ps)
+        tareas = list(dict.fromkeys(t for p in ps for t in p["tareas"]))[:6]
+        lista.append({"nombre": ps[0]["nombre"][:100], "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": ds._gh(lat, lon, 8)})
+    _CACHE_PUNTOS["n"], _CACHE_PUNTOS["lista"] = len(ds.EVENTOS), lista
+    return lista
+
+
 LIMITE_MCP = mcp.Limite()
+PREFIJO_USO = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{3,6}$")
+
+
+def uso_de(prefijo, maximo=5000):
+    """Contador AGREGADO de lo que se aporta en una zona (sin ids, autores ni posiciones): por categoría de incidencia o, si no
+    es una incidencia, por tipo de módulo. Sirve para ordenar las categorías de la captura según lo que se usa en esa zona."""
+    cuentas = {}
+    for ev in reversed(ds.EVENTOS):
+        if ev["kind"] != KIND_EVIDENCIA or not any(t[0] == "g" and len(t) > 1 and t[1] == prefijo for t in ev["tags"]):
+            continue
+        try:
+            r = json.loads(ev["content"])
+            clave = r["datos"]["categoria"] if r["tipo"] == "incidencia" else r["tipo"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        if isinstance(clave, str) and re.fullmatch(r"[a-z_.]{1,40}", clave):
+            cuentas[clave] = cuentas.get(clave, 0) + 1
+        maximo -= 1
+        if maximo <= 0:
+            break
+    return cuentas
 
 
 class Nodo(ds.Unico):
@@ -673,6 +742,11 @@ class Nodo(ds.Unico):
         if ruta.path == "/nodo/tiene":
             ids = [i for i in urllib.parse.parse_qs(ruta.query).get("ids", [""])[0].split(",") if HEX64.match(i)][:50]
             return self._json({"presentes": [i for i in ids if i in ds.IDS]})
+        if ruta.path == "/uso":
+            g = (urllib.parse.parse_qs(ruta.query).get("g") or [""])[0]
+            if not PREFIJO_USO.match(g):
+                return self._enviar(400, b'{"error":"g debe ser un geohash de 3 a 6 caracteres"}')
+            return self._json({"zona": g, "por_categoria": uso_de(g)})
         if ruta.path == "/nodo/replicas":
             return self._json(replicas())
         if ruta.path == "/mcp":  # el transporte solo usa POST (sin flujo SSE del servidor)
@@ -782,6 +856,7 @@ async def principal(args):
     ds.MIME_OK.add("application/octet-stream")  # trozos cifrados del modo privado (opacos; se sirven con nosniff y sandbox)
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
+    ds.PUNTOS["extra"] = puntos_red
     if args.puntos:
         print(f"{ds.cargar_puntos(args.puntos)} puntos de interés cargados", flush=True)
     if args.sin_teselas:

@@ -25,6 +25,12 @@
       "archivo": "otro.v1.json"
     },
     {
+      "id": "restaurante.ticket",
+      "version": 1,
+      "titulo": "Ticket o cuenta de un restaurante",
+      "archivo": "restaurante.ticket.v1.json"
+    },
+    {
       "id": "supermercado.precios",
       "version": 1,
       "titulo": "Precios y ofertas de un supermercado",

@@ -7,10 +7,10 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 
 test('dos niveles: 4 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
   assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'negocios', 'restaurantes', 'supermercado']);
-  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo']);
-  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['abierto', 'cerrado', 'cerrado_def', 'horario']);
-  assert.deepEqual(sectorPorId('restaurantes').categorias.map((c) => c.id), ['carta']);
-  assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta']);
+  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo']);
+  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['abierto', 'cerrado', 'cerrado_def', 'horario', 'cola']);
+  assert.deepEqual(sectorPorId('restaurantes').categorias.map((c) => c.id), ['carta', 'ticket']);
+  assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta', 'agotado']);
   assert.equal(new Set(CATEGORIAS.map((c) => c.id)).size, CATEGORIAS.length);
   for (const s of SECTORES) { assert.ok(COLORES[s.familia]); assert.match(s.icono, /^<svg /); assert.ok(s.etiqueta.length <= 14); assert.ok(s.categorias.length <= FIJAS); }
   for (const c of CATEGORIAS) {

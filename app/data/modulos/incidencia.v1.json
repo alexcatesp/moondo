@@ -2,7 +2,7 @@
   "id": "incidencia",
   "version": 1,
   "titulo": "Incidencia de un toque (sin foto)",
-  "descripcion": "Lo que no necesita foto: obras, desperfectos, mala iluminación, peligros, obstáculos en la vía (urbanismo) y si un negocio está abierto, cerrado, cerrado definitivamente o su horario (negocios). Una pulsación sobre una categoría; la ubicación sale del GPS. Sin imagen no hay prueba física propia: la confianza descansa en la corroboración independiente de otras personas (claves de sesión distintas) y en la ubicación. Envejece rápido: caducidad corta y cualquiera que pase puede decir «sigue igual» o «ya no está».",
+  "descripcion": "Lo que no necesita foto: obras, desperfectos, mala iluminación, peligros, obstáculos en la vía, contenedores desbordados y semáforos averiados (urbanismo) y si un negocio está abierto, cerrado, cerrado definitivamente su horario o si hay cola (negocios), y productos agotados (supermercado). Una pulsación sobre una categoría; la ubicación sale del GPS. Sin imagen no hay prueba física propia: la confianza descansa en la corroboración independiente de otras personas (claves de sesión distintas) y en la ubicación. Envejece rápido: caducidad corta y cualquiera que pase puede decir «sigue igual» o «ya no está».",
   "esquema_datos": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -21,7 +21,11 @@
           "abierto",
           "cerrado",
           "cerrado_def",
-          "horario"
+          "horario",
+          "contenedor",
+          "semaforo",
+          "cola",
+          "agotado"
         ],
         "title": "Categoría",
         "description": "Identificador estable: el icono y la etiqueta pertenecen a la categoría (app/js/categorias.js) y pueden cambiar sin tocar registros firmados."

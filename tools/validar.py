@@ -345,7 +345,7 @@ def main():
         return lista
 
     nonlocal_ok = []
-    campo_firmante = {"perfil": "clave", "extraccion": "extractor", "denuncia": "denunciante", "revision": "revisor", "fusion": "autor"}
+    campo_firmante = {"perfil": "clave", "extraccion": "extractor", "denuncia": "denunciante", "revision": "revisor", "fusion": "autor", "punto": "autor"}
     registros = {}
     for prefijo in campo_firmante:
         registros[prefijo] = cargar_tipo(prefijo, prefijo)
@@ -353,7 +353,7 @@ def main():
             if not nucleo.firma_valida(r, r[campo_firmante[prefijo]], r["firma"]):
                 falla(f"{ruta.name}: firma BIP-340 inválida")
             ref = r.get("evidencia_sha256") or r.get("objetivo_sha256")
-            if prefijo not in ("perfil", "fusion") and ref not in evidencias:
+            if prefijo not in ("perfil", "fusion", "punto") and ref not in evidencias:
                 falla(f"{ruta.name}: referencia a una evidencia que no está en examples/")
     ok &= all(nonlocal_ok)
 

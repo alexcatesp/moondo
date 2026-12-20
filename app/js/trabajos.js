@@ -12,6 +12,7 @@ export const SNOOZE_MS = 24 * 3600 * 1000;
 // Qué tarea cubre qué evidencia y cuánto tarda un dato en quedar viejo (días).
 export const TAREAS = {
   carta: { vigencia: 90, cubre: (r) => r.tipo === 'carta.restaurante' },
+  ticket: { vigencia: 60, cubre: (r) => r.tipo === 'restaurante.ticket' },
   precio: { vigencia: 30, cubre: (r) => r.tipo === 'supermercado.precios' },
   oferta: { vigencia: 14, cubre: (r) => r.tipo === 'supermercado.precios' && ((r.etiquetas || []).includes('oferta') || (r.datos?.items || []).some((i) => i.oferta)) },
   horario: { vigencia: 90, cubre: (r) => r.tipo === 'incidencia' && r.datos?.categoria === 'horario' },
@@ -80,6 +81,7 @@ export function posponer(clave, almacen = globalThis.localStorage, ahora = Date.
 export const TEXTO_TAREA = {
   carta: (n) => `¿Puedes fotografiar o escribir la carta de «${n}»?`,
   precio: (n) => `¿Puedes actualizar los precios de «${n}»?`,
+  ticket: (n) => `¿Has comido en «${n}»? Un ticket ayuda a conocer los precios reales.`,
   oferta: (n) => `¿Hay ofertas hoy en «${n}»?`,
   horario: (n) => `¿Puedes confirmar el horario de «${n}»?`,
   abierto: (n) => `¿Está abierto «${n}» ahora?`,

@@ -11,7 +11,7 @@ import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosR
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara } from './mapa.js';
-import { etiquetasG, celdasQueCubren, prefijoComun } from './geohash.js';
+import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { RADIO_M, MARGEN_PUNTO_M, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
@@ -278,6 +278,7 @@ async function iniciarCaptura() {
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
   $('#nivel-atras').addEventListener('click', atrasNivel);
+  $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
   $('#como-mano').addEventListener('click', iniciarManual);
   pintarCategorias();
@@ -353,7 +354,7 @@ async function elegirTipo(o) {
 async function elegirModulo() {
   const m = cap.modulo;
   cap.form = formularioDatos(m.esquema_datos);
-  $('#extraer').hidden = cap.sinFoto || !['carta.restaurante', 'supermercado.precios'].includes(m.id); // extractor de productos y precios, solo con foto
+  $('#extraer').hidden = cap.sinFoto || !['carta.restaurante', 'supermercado.precios', 'restaurante.ticket'].includes(m.id); // extractor de productos y precios, solo con foto
   $('#estado-extraer').textContent = '';
   $('#datos').replaceChildren(cap.form.nodo);
   const prec = m.perfil_privacidad.precision_ubicacion_m ?? 100;
@@ -550,7 +551,11 @@ async function extraerDatos() {
       for (const it of r.items) if (!todos.some((x) => x.nombre.toLowerCase() === it.nombre.toLowerCase() && x.precio === it.precio)) todos.push(it);
     }
     if (!todos.length) return (estado.textContent = 'No se pudo leer ningún producto con precio. Hazla más de cerca y recta, o escribe los datos a mano.');
-    cap.form.rellenar({ moneda: moneda || 'EUR', items: todos });
+    // El extractor lee «carta»; cada módulo admite solo sus campos (supermercado y ticket no tienen categoría ni descripción).
+    const props = cap.modulo?.esquema_datos?.properties ?? {};
+    const permitidos = Object.keys(props.items?.items?.properties ?? { nombre: 1, precio: 1 });
+    const lineas = todos.map((it) => Object.fromEntries(Object.entries(it).filter(([k]) => permitidos.includes(k))));
+    cap.form.rellenar({ moneda: moneda || 'EUR', items: lineas, ...('total' in props ? { total: Math.round(todos.reduce((t, i) => t + i.precio, 0) * 100) / 100 } : {}) });
     cap.extractor = motor || 'extractor desconocido'; // se anota en metodo_obtencion.version_extractor
     decir(`Listo: he leído ${todos.length} producto(s). Revísalos antes de publicar.`, 'contento');
     estado.textContent = `${todos.length} producto(s) leídos de ${lienzos.length} imagen(es) con ${motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
@@ -578,6 +583,7 @@ function reiniciarCaptura() {
   cap.sinFoto = false;
   cap.preelegido = null;
   cap.nombreLugar = null;
+  $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
   $('#inicio-captura').hidden = !!camara;
@@ -630,12 +636,13 @@ function pintarNivel() {
   if (sector) $('#nivel-titulo').textContent = c ? c.etiqueta : sector.etiqueta;
   if (c) return decir(`${c.etiqueta}: ¿escribes los datos o los lees de una foto?`, 'feliz');
   if (sector) {
-    for (const x of ordenar(sector.categorias, leerUso())) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
+    for (const x of ordenar(sector.categorias, sumarUso(leerUso(), usoZona))) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
 }
+const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
 function atrasNivel() {
   if (nav.categoria) nav.categoria = null; else nav.sector = null;
   pintarNivel();
@@ -672,6 +679,7 @@ async function elegirCategoria(c) {
   vaciar($('#rapida-ico')); $('#rapida-ico').replaceWith(Object.assign(tileCategoria(c), { id: 'rapida-ico' }));
   $('#rapida-etiqueta').textContent = c.etiqueta;
   $('#rapida-nota').value = '';
+  $('#rapida-sitio').value = '';
   vaciar($('#rapida-resultado'));
   $('#rapida-publicar').disabled = true;
   decir(`${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
@@ -700,7 +708,7 @@ async function publicarRapida() {
       version_nucleo: VERSION_NUCLEO, tipo: m.id, esquema_ref: `${m.id}/v${m.version}`, autor: pub,
       creado: ahora.toISOString(), fecha_observacion: ahora.toISOString(),
       valido_hasta: new Date(ahora.getTime() + m.caducidad_dias * 86400000).toISOString(),
-      ubicacion: cap.ubicacion,
+      ubicacion: { ...cap.ubicacion, ...($('#rapida-sitio').value.trim() ? { nombre: $('#rapida-sitio').value.trim().slice(0, 80) } : {}) },
       privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
       licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
       datos: { categoria: rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: ['incidencia'],
@@ -714,12 +722,15 @@ async function publicarRapida() {
     if (!pruebas()) {
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
-      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params })) });
+      const pp = await paramsPunto(registro.ubicacion, rapidaCat.sector, sk, pub);
+      await programarEnvio({ eventos: destinos.flatMap((n) => [params, ...(pp ? [pp] : [])].map((p) => ({ destino: { url: n.url, clave: n.clave }, params: p }))) });
       aviso('Programada: saldrá de forma anónima.');
     } else {
       const { resultados: res } = await publicarMinando(cfg.relays, params);
       const ok = res.filter((r) => r.ok).length;
       if (!ok) throw new Error('No se pudo publicar en ningún relay.');
+      const pp = await paramsPunto(registro.ubicacion, rapidaCat.sector, sk, pub);
+      if (pp) publicarMinando(cfg.relays, pp).catch(() => {});
       aviso(`Publicada en ${ok} de ${res.length} relay(s).`);
     }
     decir('¡Gracias! Otras personas la confirmarán o dirán que ya no está.', 'contento');
@@ -736,7 +747,8 @@ function ubicacionManual() {
   const lat = num($('#lat').value), lon = num($('#lon').value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { cap.ubicacion = null; return; }
   const prec = cap.modulo?.perfil_privacidad.precision_ubicacion_m ?? 100;
-  cap.ubicacion = { ...redondearUbicacion(lat, lon, prec), ...(cap.nombreLugar ? { nombre: cap.nombreLugar } : {}) };
+  const sitio = ($('#sitio').value.trim() || cap.nombreLugar || '').slice(0, 80);
+  cap.ubicacion = { ...redondearUbicacion(lat, lon, prec), ...(sitio ? { nombre: sitio } : {}) };
   $('#publicada').textContent = `Posición publicada: ${cap.ubicacion.lat}, ${cap.ubicacion.lon} (±${prec} m)`;
 }
 
@@ -815,13 +827,16 @@ async function publicarEvidencia() {
     if (!pruebas()) { // producción: se encola y sale por el relé cifrado, a una hora aleatoria
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
-      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params: paramsEv })) });
+      const pp = await paramsPunto(registro.ubicacion, cap.preelegido?.sector, sk, pub);
+      await programarEnvio({ eventos: destinos.flatMap((n) => [paramsEv, ...(pp ? [pp] : [])].map((p) => ({ destino: { url: n.url, clave: n.clave }, params: p }))) });
       vaciar(out);
       out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
       nav.sector = null; reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
       return;
     }
     const { resultados: res } = await publicarMinando(cfg.relays, paramsEv);
+    const pp = await paramsPunto(registro.ubicacion, cap.preelegido?.sector, sk, pub);
+    if (pp) publicarMinando(cfg.relays, pp).catch(() => {});
     vaciar(out);
     const ok = res.filter((r) => r.ok);
     out.append(
@@ -905,8 +920,28 @@ async function relaysDeZona(cfg, celdas) {
   } catch { return cfg.relays; }
 }
 
+// Un sitio con nombre en un sector con tareas (negocio, restaurante, supermercado) se propone para la lista de «trabajitos»:
+// registro `punto` firmado con la misma clave de sesión; la red lo acepta cuando lo proponen 2 personas distintas (docs/TRABAJOS.md).
+async function paramsPunto(ubic, sectorId, sk, pub) {
+  const tareas = sectorPorId(sectorId)?.tareas ?? [];
+  if (!tareas.length || !ubic?.nombre) return null;
+  const r = { version_nucleo: VERSION_NUCLEO, nombre: ubic.nombre, lat: ubic.lat, lon: ubic.lon, tareas, autor: pub, fecha: new Date().toISOString() };
+  r.firma = firmarRegistro(r, sk);
+  if (validar(await esquema('punto'), r).length) return null;
+  return { kind: KIND.punto, content: JSON.stringify(r), tags: [['t', 'punto'], ...etiquetasG(r.lat, r.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+}
+
 // ------------------------------------------------------------ «trabajitos» por cercanía (fase 1, local; docs/TRABAJOS.md)
-let trabajito = null, ultimaBusqueda = 0;
+let trabajito = null, ultimaBusqueda = 0, usoZona = {};
+// Contador agregado por zona (sin identidad): cuánto se aporta de cada categoría cerca; ordena las categorías que no son fijas.
+async function cargarUsoZona(base, pos) {
+  try {
+    const r = await fetch(`${base}/uso?g=${codificar(pos.lat, pos.lon, 5)}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    const j = r.ok ? await r.json() : { por_categoria: {} };
+    usoZona = {};
+    for (const c of CATEGORIAS) usoZona[c.id] = j.por_categoria?.[c.modulo === 'incidencia' ? c.id : c.modulo] ?? 0;
+  } catch { /* sin contador: solo el uso local */ }
+}
 function posicionActual() {
   return new Promise((ok) => {
     if (!navigator.geolocation) return ok(null);
@@ -930,6 +965,7 @@ async function buscarTrabajitos(forzar = false) {
     const pos = await posicionActual();
     const base = (nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
     if (!pos || !base) return mostrarTrabajito(null);
+    cargarUsoZona(base, pos);
     const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_M, 5).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     const puntos = r.ok ? (await r.json()).puntos : [];
     const cerca = tareasCercanas(puntos, pos, [], { max: 50 }).map((x) => x.poi); // primero: ¿hay algo cerca?
@@ -949,6 +985,7 @@ function empezarTrabajito() {
   ir('capturar');
   reiniciarCaptura();
   cap.nombreLugar = t.poi.nombre; // la evidencia lleva el nombre del sitio: así queda ligada a ese punto
+  $('#sitio').value = t.poi.nombre;
   const c = porId(t.tarea);
   nav.sector = c.sector;
   pintarNivel();
