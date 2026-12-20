@@ -731,3 +731,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 .ns-gps.sacude { animation: ns-sacude .35s; }
 #ns-b { justify-content: flex-start; padding-top: 2rem; }
 .ns-der .ns-flecha { display: none !important; } .ns-der .ns-tick { display: block !important; }
+/* Alta: contenido centrado en vertical (algo por encima del centro para el teclado) y la X, siempre insinuada */
+#ns-b { justify-content: center; padding-top: 0; padding-bottom: 14dvh; }
+.ns-izq { opacity: .4; } .ns-izq svg { stroke-width: 2.2; }
+#nuevo-sitio .ns-ind { top: calc(50% - 7dvh); }
