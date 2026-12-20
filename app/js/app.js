@@ -1,5 +1,4 @@
 // Moondo MVP: captura anonimizada + lector de evidencias sobre Nostr y Blossom.
-import { UMBRAL_CARA } from './escena.js';
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
@@ -252,23 +251,7 @@ function alAnalizar(s) {
   g.lineWidth = Math.max(3, s.ancho / 250);
   const caja = (b, color, texto) => { g.strokeStyle = color; g.strokeRect(b.x, b.y, b.w, b.h); g.fillStyle = color; g.font = `${Math.round(s.ancho / 38)}px system-ui`; g.fillText(texto, b.x + 4, Math.max(14, b.y - 6)); };
   for (const o of s.objetos) if (o.categoria === 'person') caja(o, '#ffb020', 'persona'); else if (['car', 'truck', 'bus', 'motorcycle'].includes(o.categoria)) caja(o, '#ffe14d', 'vehículo');
-  difuminar(g, $('#video'), s.caras.filter((f) => f.score >= UMBRAL_CARA));
-}
-
-/** Vista previa del difuminado: pinta las caras pixeladas sobre el vídeo (la foto final las tapa con el detector de imagen). */
-const mini = document.createElement('canvas');
-function difuminar(g, video, caras) {
-  const mg = mini.getContext('2d');
-  for (const f of caras) {
-    const m = 0.4, x = Math.max(0, f.x - f.w * m), y = Math.max(0, f.y - f.h * m);
-    const w = Math.min(g.canvas.width - x, f.w * (1 + 2 * m)), h = Math.min(g.canvas.height - y, f.h * (1 + 2 * m));
-    if (w < 2 || h < 2) continue;
-    mini.width = 8; mini.height = Math.max(2, Math.round((8 * h) / w));
-    mg.drawImage(video, x, y, w, h, 0, 0, mini.width, mini.height);
-    g.imageSmoothingEnabled = false;
-    g.drawImage(mini, 0, 0, mini.width, mini.height, x, y, w, h);
-    g.strokeStyle = '#fff'; g.strokeRect(x, y, w, h);
-  }
+  // Sin pixelar en directo (molestaba): las caras se tapan al revisar la foto, antes de publicar.
 }
 
 async function disparar() {
@@ -1112,6 +1095,7 @@ function sectorDeTipo(tipo, categoria) { return CATEGORIAS.find((c) => (c.modulo
 function pintarLugar() {
   const l = vis.lugarActual, poi = vis.fichaPoi;
   $('#lugar-cab').hidden = !l;
+  $('#explorar').classList.toggle('con-ficha', !!l); // la ficha ocupa toda la pantalla: sin tarjetas ni mapa debajo
   if (!l) return;
   const ds = vis.todas.filter((x) => (poi ? esDelPunto(poi, x.registro) : mismoLugar(l, lugarDe(x.registro), vis.canon)));
   const testigos = new Set(ds.map((x) => x.registro.autor)).size;

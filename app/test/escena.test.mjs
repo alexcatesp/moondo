@@ -7,11 +7,11 @@ const cuadro = { ancho: 1000, alto: 1000 };
 test('una cara avisa de que se difumina, pero no bloquea el disparador', () => {
   const r = evaluarEscena({ ...cuadro, caras: [{ x: 10, y: 10, w: 20, h: 20, score: 0.8 }] });
   assert.equal(r.bloqueo, null);
-  assert.match(r.mensaje, /difumino/);
+  assert.match(r.mensaje, /tapada/);
 });
 
 test('una cara dudosa (confianza baja) no se anuncia', () => {
-  assert.doesNotMatch(evaluarEscena({ ...cuadro, caras: [{ x: 0, y: 0, w: 50, h: 50, score: 0.2 }] }).mensaje, /difumino/);
+  assert.doesNotMatch(evaluarEscena({ ...cuadro, caras: [{ x: 0, y: 0, w: 50, h: 50, score: 0.2 }] }).mensaje, /tapada/);
 });
 
 test('una persona nunca bloquea; avisa de que hay gente', () => {

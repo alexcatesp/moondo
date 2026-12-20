@@ -327,3 +327,11 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 }
 .logo-tierra { border-radius: 50%; display: block; }
 .lugar-reto { background: color-mix(in srgb, var(--acento) 12%, var(--superficie)); color: var(--tinta); }
+
+/* Ficha de un sitio: ocupa todo el alto disponible (nada debajo) */
+#explorar.con-ficha #lista, #explorar.con-ficha #mapa, #explorar.con-ficha .nav-tarjetas, #explorar.con-ficha #vacio, #explorar.con-ficha #trabajito { display: none; }
+#explorar.con-ficha .lugar-cab { flex: 1; min-height: 0; overflow-y: auto; gap: .6rem; padding: .8rem; }
+#explorar.con-ficha .lugar-tit b { font-size: 1.2rem; }
+#explorar.con-ficha .hueco { padding: .5rem 0; border-bottom: 1px solid var(--linea); } #explorar.con-ficha .hueco b { font-size: 1rem; } #explorar.con-ficha .hueco .meta { font-size: .85rem; }
+#explorar.con-ficha .hueco button { min-height: 38px; font-size: .88rem; }
+#explorar.con-ficha .hueco i { width: .9rem; height: .9rem; }

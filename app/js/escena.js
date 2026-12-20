@@ -17,7 +17,7 @@ export function evaluarEscena({ caras = [], objetos = [] }) {
   const personas = objetos.filter((o) => o.categoria === 'person' && o.score >= UMBRAL_PERSONA);
   const avisos = [];
   if (objetos.some((o) => VEHICULOS.has(o.categoria) && o.score >= 0.4)) avisos.push('Hay un vehículo: tapa la matrícula a mano después.');
-  if (cs.length) return { bloqueo: null, estado: 'mirando', mensaje: cs.length === 1 ? 'Veo una cara: la difumino y saldrá tapada en la foto.' : `Veo ${cs.length} caras: las difumino y saldrán tapadas en la foto.`, avisos };
+  if (cs.length) return { bloqueo: null, estado: 'mirando', mensaje: cs.length === 1 ? 'Veo una cara: saldrá tapada en la foto.' : `Veo ${cs.length} caras: saldrán tapadas en la foto.`, avisos };
   if (personas.length) avisos.unshift('Se ve gente al fondo: intenta encuadrar sin personas.');
   return { bloqueo: null, estado: avisos.length ? 'mirando' : 'feliz', mensaje: avisos[0] || 'Todo despejado. Cuando quieras, haz la foto.', avisos };
 }
