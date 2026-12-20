@@ -266,7 +266,7 @@ fieldset { min-width: 0; max-width: 100%; }
 .mapa-leyenda i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .2rem; vertical-align: -1px; }
 .mapa-leyenda .l-cad i { background: #d64545; } .mapa-leyenda .l-pend i { background: #e8890c; } .mapa-leyenda .l-ok i { background: #2e9e5b; }
 .mapa-ctl { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
-.mapa-ctl .redondo { width: 40px; height: 40px; font-size: 1.3rem; background: #fffd; color: #222; border: 1px solid #0003; }
+.mapa-ctl .redondo { width: 40px; height: 40px; min-height: 40px; flex: none; aspect-ratio: 1; font-size: 1.3rem; background: #fffd; color: #222; border: 1px solid #0003; }
 .mapa-attr { position: absolute; left: 0; bottom: 0; padding: .1rem .4rem; font-size: .7rem; background: #fffc; color: #222; border-top-right-radius: 8px; }
 
 button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-radius: 10px; }

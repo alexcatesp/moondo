@@ -1301,12 +1301,16 @@ function mostrarModo(modo) {
   if (m) {
     const u = vis.lista?.[vis.i]?.registro?.ubicacion;
     if (!vis.mapa) {
-      vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { vis.filtroLista = (t) => items.some((x) => x.t === t); vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
+      vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { const ids = new Set(items.map((x) => x.t.id)); vis.filtroLista = (t) => ids.has(t.id); /* por id: al recargar Explorar las tarjetas son otros objetos */ vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
       $('#mapa').append(el('div', { class: 'mapa-leyenda', 'aria-hidden': 'true' }, el('span', { class: 'l-cad' }, el('i'), 'caducado'), el('span', { class: 'l-pend' }, el('i'), 'falta confianza'), el('span', { class: 'l-ok' }, el('i'), 'completo')));
     }
     vis.filtroLista = null;
-    if (u) vis.mapa.centrar(u.lat, u.lon, 15);
-    else { vis.mapa.redibujar(); if (!vis.centradoEnMi) { vis.centradoEnMi = true; navigator.geolocation?.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 15), () => {}, { timeout: 10000, maximumAge: 300000 }); } } // sin evidencias que enseñar: centra en donde estás (si das permiso)
+    const aEvidencia = () => (u ? vis.mapa?.centrar(u.lat, u.lon, 15) : vis.mapa?.redibujar());
+    if (!vis.centradoEnMi && navigator.geolocation) { // la primera vez, el mapa se centra donde estás; si no hay permiso, en la evidencia que se miraba
+      vis.centradoEnMi = true;
+      vis.mapa.redibujar();
+      navigator.geolocation.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 16), aEvidencia, { timeout: 8000, maximumAge: 120000 });
+    } else aEvidencia();
     marcarMapa();
     mapaCambio(vis.mapa.vista());
   } else {

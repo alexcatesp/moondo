@@ -139,22 +139,36 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
     zoomAct = nz; c = desproyectar(q.x - (px - w / 2), q.y - (py - h / 2), nz); pintar(); avisar();
   }
 
-  cont.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; cont.setPointerCapture(e.pointerId); dedo.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+  // Gestos: un dedo arrastra; dos dedos hacen zoom (se compara la distancia con la del momento de apoyar el segundo dedo: cada vez que se
+  // duplica o se reduce a la mitad, un nivel; el punto entre los dedos se queda donde está); doble toque acerca un nivel.
+  let base = 0, ultimoToque = 0;
+  const distancia = () => { const [a, b2] = [...dedo.values()]; return Math.hypot(a.x - b2.x, a.y - b2.y); };
+  cont.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, a')) return;
+    cont.setPointerCapture(e.pointerId);
+    dedo.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedo.size === 2) base = Math.max(1, distancia());
+    else if (dedo.size === 1) {
+      const t = Date.now();
+      if (t - ultimoToque < 300) { const r = cont.getBoundingClientRect(); zoom(1, e.clientX - r.left, e.clientY - r.top); ultimoToque = 0; } else ultimoToque = t;
+    }
+  });
   cont.addEventListener('pointermove', (e) => {
     const a = dedo.get(e.pointerId);
     if (!a) return;
-    if (dedo.size === 2) { // pellizco: compara la distancia antes y después
-      const [i1, i2] = [...dedo.keys()], o1 = dedo.get(i1), o2 = dedo.get(i2);
-      const antes = Math.hypot(o1.x - o2.x, o1.y - o2.y);
+    if (dedo.size === 2) {
       dedo.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const n1 = dedo.get(i1), n2 = dedo.get(i2), ahora = Math.hypot(n1.x - n2.x, n1.y - n2.y);
-      if (Math.abs(ahora - antes) > 40) { const r = cont.getBoundingClientRect(); zoom(ahora > antes ? 1 : -1, (n1.x + n2.x) / 2 - r.left, (n1.y + n2.y) / 2 - r.top); dedo.set(i1, n1); dedo.set(i2, n2); }
+      const razon = distancia() / base;
+      if (razon >= 1.6 || razon <= 0.62) {
+        const [n1, n2] = [...dedo.values()], r = cont.getBoundingClientRect();
+        zoom(razon > 1 ? 1 : -1, (n1.x + n2.x) / 2 - r.left, (n1.y + n2.y) / 2 - r.top);
+        base = Math.max(1, distancia());
+      }
       return;
     }
-    mover(e.clientX - a.x, e.clientY - a.y);
-    dedo.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedo.size === 1) { mover(e.clientX - a.x, e.clientY - a.y); dedo.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
   });
-  for (const ev of ['pointerup', 'pointercancel']) cont.addEventListener(ev, (e) => dedo.delete(e.pointerId));
+  for (const ev of ['pointerup', 'pointercancel']) cont.addEventListener(ev, (e) => { dedo.delete(e.pointerId); if (dedo.size === 1) { const [k, v] = [...dedo.entries()][0]; dedo.set(k, v); } });
   cont.addEventListener('wheel', (e) => { e.preventDefault(); const r = cont.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1 : -1, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { pintar(); avisar(); }) : null;
   ro?.observe(cont);
