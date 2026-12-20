@@ -1903,7 +1903,7 @@ function pintarTarjeta(t, cfg) {
       const mini = el('div', { class: 'mapa mapa-mini mini-aviso', role: 'img', 'aria-label': 'Mapa centrado en el lugar del aviso' });
       carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini, el('div', { class: 'pin-centro', 'aria-hidden': 'true' })), acciones);
       if (r.ubicacion) {
-        acciones.prepend(el('button', { type: 'button', class: 'secundario', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
+        acciones.append(el('button', { type: 'button', class: 'secundario llevarme', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
         setTimeout(() => { vis.miniMapa?.destruir(); vis.miniMapa = crearMapa(mini, { urlTesela, centro: { lat: r.ubicacion.lat, lon: r.ubicacion.lon }, z: 17 }); }, 0);
       }
       return carta;
