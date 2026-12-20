@@ -1,0 +1,95 @@
+{
+  "id": "lugar.publico",
+  "version": 1,
+  "titulo": "Elemento o problema en un lugar público (sin foto)",
+  "descripcion": "Servicios públicos (fuente de agua, baño, desfibrilador, punto limpio, wifi libre), movilidad (cargador eléctrico, aparcabicis, parada de bus, plaza para movilidad reducida) y mobiliario urbano (banco, papelera, farola, parque infantil) y problemas de accesibilidad o naturaleza (rampa que falta, ascensor averiado, árbol caído…). Una pulsación; la ubicación sale del GPS y no lleva foto. Es un elemento estable de la calle: caduca al año y cualquiera que pase puede decir «sigue igual» o «ya no está».",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "categoria"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "categoria": {
+        "enum": [
+          "fuente",
+          "bano",
+          "desfibrilador",
+          "punto_limpio",
+          "wifi",
+          "cargador",
+          "aparcabicis",
+          "parada_bus",
+          "plaza_pmr",
+          "falta_rampa",
+          "ascensor",
+          "semaforo_sonoro",
+          "paso_bloqueado",
+          "arbol_caido",
+          "sendero",
+          "inundacion",
+          "banco",
+          "papelera",
+          "parque_infantil",
+          "farola"
+        ],
+        "title": "Tipo de elemento o problema",
+        "description": "Identificador estable; la etiqueta, el icono y el grupo viven en app/js/categorias.js."
+      },
+      "nota": {
+        "type": "string",
+        "maxLength": 200,
+        "title": "Nota (opcional)",
+        "description": "Un dato mínimo si hace falta, p. ej. «junto a la fuente grande». Sin datos personales."
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "categoria": "fuente"
+    },
+    {
+      "categoria": "cargador",
+      "nota": "2 plazas"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Elige el tipo",
+      "Espera a que el GPS te ubique"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "gps"
+    ],
+    "formato_original": "imagen_normal",
+    "imagen": "ausente"
+  },
+  "extraccion": {
+    "metodo_por_defecto": "manual",
+    "instrucciones": "No hay extracción: el tipo lo elige la persona con un toque."
+  },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [],
+    "precision_ubicacion_m": 20
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente"
+    ],
+    "corroboraciones_minimas": 2
+  },
+  "estados": [
+    "vigente",
+    "resuelto"
+  ],
+  "caducidad_dias": 365,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

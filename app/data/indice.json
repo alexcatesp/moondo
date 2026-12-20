@@ -31,6 +31,12 @@
       "archivo": "incidencia.v1.json"
     },
     {
+      "id": "lugar.publico",
+      "version": 1,
+      "titulo": "Elemento o problema en un lugar público (sin foto)",
+      "archivo": "lugar.publico.v1.json"
+    },
+    {
       "id": "negocio.contacto",
       "version": 1,
       "titulo": "Datos de contacto de un negocio",

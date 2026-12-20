@@ -706,7 +706,7 @@ function pintarNivel() {
     for (const x of ordenar(sector.categorias, sumarUso(leerUso(), usoZona))) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
-  for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
+  for (const x of SECTORES.filter((z) => !z.oculto)) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
   cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
 }
@@ -825,6 +825,14 @@ async function elegirCategoria(c) {
   ubicar().then(() => { $('#rapida-publicar').disabled = !cap.ubicacion; $('#rapida-gps').textContent = $('#estado-gps').textContent; })
     .catch((e) => { $('#rapida-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
   $('#rapida-gps').textContent = 'Obteniendo posición…';
+}
+/** Avería de un elemento ya creado (contenedor, banco, fuente, papelera, parque…): hay que estar junto a él; se publica como «Desperfecto» con una nota que lo nombra. */
+async function marcarAveria(r, titulo) {
+  const pos = miPosicion();
+  if (!pos || !r.ubicacion || distanciaM(pos, r.ubicacion) > 100) return aviso(`Tienes que estar junto a «${titulo}» (a menos de 100 m) para marcar una avería.`, 'error');
+  ir('capturar');
+  await elegirCategoria(porId('roto'));
+  $('#rapida-nota').value = `Avería: ${titulo}`.slice(0, 200);
 }
 function cerrarRapida(publicada) {
   rapidaCat = null;
@@ -1091,7 +1099,7 @@ async function cargarUsoZona(base, pos) {
     const r = await fetch(`${base}/uso?g=${codificar(pos.lat, pos.lon, 5)}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     const j = r.ok ? await r.json() : { por_categoria: {} };
     usoZona = {};
-    for (const c of CATEGORIAS) usoZona[c.id] = j.por_categoria?.[c.modulo === 'incidencia' ? c.id : c.modulo] ?? 0;
+    for (const c of CATEGORIAS) usoZona[c.id] = j.por_categoria?.[c.modulo === 'incidencia' ? c.id : c.modulo] ?? 0; // (lugar.publico cuenta como un solo módulo)
   } catch { /* sin contador: solo el uso local */ }
 }
 function posicionActual() {
@@ -1449,7 +1457,8 @@ function urlTesela(z, x, y) {
   return `${base.replace(/\/$/, '')}/tiles/${z}/${x}/${y}.png`;
 }
 const TODOS_SECTORES = ['urbanismo', 'negocios', 'restaurantes', 'supermercado'], TODOS_ESTADOS = ['cad', 'pend', 'ok'];
-const CATS_URBANISMO = () => SECTORES[0].categorias.filter((c) => c.modulo === 'incidencia' || c.id === 'contenedores').map((c) => c.id);
+const CATS_URBANISMO = () => CATEGORIAS.filter((c) => c.aporte === 'toque' && (c.sector === 'urbanismo' || sectorPorId(c.sector)?.agrupa === 'urbanismo')).map((c) => c.id);
+const esAviso = (r) => r.tipo === 'incidencia' || r.tipo === 'contenedor' || r.tipo === 'lugar.publico';
 function cargarVista() {
   const todas = { sectores: new Set(TODOS_SECTORES), estados: new Set(TODOS_ESTADOS), cats: new Set(CATS_URBANISMO()) };
   try {
@@ -1547,7 +1556,7 @@ function irAMiSitio() {
 
 /** Lugares y avisos de Explorar: lo mismo que los marcadores del mapa, en lista. Los datos de un mismo sitio (nombre y lugar) forman UNA entrada; las evidencias sin nombre (desperfectos, obras…) van sueltas. */
 /** Qué evidencias son «cosas» de Explorar (mapa y lista): los sitios (con nombre) y los avisos de un toque (desperfectos, contenedores…). Un horario o un contacto sin sitio no es nada por sí solo: son datos de un sitio. */
-const visibleEnExplorar = (r) => !!r.ubicacion?.nombre || r.tipo === 'incidencia' || r.tipo === 'contenedor';
+const visibleEnExplorar = (r) => !!r.ubicacion?.nombre || esAviso(r);
 function entradasLista() {
   const sitios = new Map(), out = [];
   for (const t of vis.lista) {
@@ -1593,9 +1602,9 @@ function construirFiltros() {
       el('button', { type: 'button', class: 'secundario', onclick: () => { grupos.forEach((g, i) => todos[i].forEach((x) => g.add(x))); aplicarVista(); pintar(); } }, 'Seleccionar todo'),
       el('button', { type: 'button', class: 'secundario', onclick: () => { grupos.forEach((g) => g.clear()); aplicarVista(); pintar(); } }, 'Deseleccionar todo')));
     panel.append(el('b', { class: 'cb-tit' }, 'Qué ver'));
-    for (const x of SECTORES) {
+    for (const x of SECTORES.filter((z) => !z.agrupa)) {
       panel.append(casilla(x.etiqueta, vis.ver.sectores, x.id, 'cb-sector s-' + x.id));
-      if (x.id === 'urbanismo') panel.append(el('div', { class: 'cb-subs' }, x.categorias.filter((c) => CATS_URBANISMO().includes(c.id)).map((c) => casilla(c.etiqueta, vis.ver.cats, c.id, 'cb-sub'))));
+      if (x.id === 'urbanismo') panel.append(el('div', { class: 'cb-subs' }, CATEGORIAS.filter((c) => CATS_URBANISMO().includes(c.id)).map((c) => casilla(c.etiqueta, vis.ver.cats, c.id, 'cb-sub'))));
     }
     panel.append(el('b', { class: 'cb-tit' }, 'Estado de los datos'));
     for (const [k, t] of [['cad', 'Caducados'], ['pend', 'Por confirmar'], ['ok', 'Completos']]) panel.append(casilla(t, vis.ver.estados, k, 'e-' + k));
@@ -1617,6 +1626,7 @@ const filasPorPagina = () => Math.max(3, Math.floor((($('#lista').clientHeight |
 /** Título de un aviso sin nombre: «Contenedor: vidrio» en vez de un genérico «Contenedores». */
 function tituloAviso(r, c) {
   if (r.tipo === 'contenedor') { const o = porId('contenedores')?.opciones?.find(([id]) => id === r.datos?.categoria); return o ? `Contenedor: ${o[1].toLowerCase()}` : c.etiqueta; }
+  if (r.tipo === 'lugar.publico') { const o = c.opciones?.find(([id]) => id === r.datos?.categoria); return o ? o[1] : c.etiqueta; }
   return c.etiqueta;
 }
 /** Lista de Explorar: una fila por sitio o aviso, ordenada por distancia a tu última posición (como los marcadores del mapa). */
@@ -1852,7 +1862,7 @@ function pintarTarjeta(t, cfg) {
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
-      ...(r.tipo === 'incidencia' || r.tipo === 'contenedor'
+      ...(esAviso(r)
         ? [el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Sigue igual'),
           el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'Ya no está')]
         // Los datos (carta, precios…) no se confirman con un clic: se vuelve a capturar y se comparan las dos lecturas.
@@ -1868,12 +1878,13 @@ function pintarTarjeta(t, cfg) {
     caraFoto.hidden = true; caraDatos.hidden = false;
     bFoto.parentElement.hidden = true;
     prevImg.hidden = nextImg.hidden = true;
-    if (r.tipo === 'incidencia' || r.tipo === 'contenedor') { // un aviso de un toque: solo título, mapa pequeño y acciones (decisión del usuario)
+    if (esAviso(r)) { // un aviso de un toque: solo título, mapa pequeño y acciones (decisión del usuario)
       const cat = porId(categoriaDeEvidencia(r));
-      const titulo = (r.tipo === 'contenedor' ? tituloAviso(r, cat || { etiqueta: 'Contenedor' }) : cat?.etiqueta ?? t.modulo?.titulo ?? 'Aviso') + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '');
+      const titulo = (r.tipo === 'contenedor' || r.tipo === 'lugar.publico' ? tituloAviso(r, cat || { etiqueta: 'Aviso' }) : cat?.etiqueta ?? t.modulo?.titulo ?? 'Aviso') + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '');
       const mini = el('div', { class: 'mapa mapa-mini mini-aviso', role: 'img', 'aria-label': 'Mapa centrado en el lugar del aviso' });
       carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini), acciones);
       if (r.ubicacion) {
+        if (r.tipo !== 'incidencia') acciones.append(el('button', { type: 'button', class: 'secundario', onclick: () => marcarAveria(r, titulo) }, 'Marcar avería'));
         acciones.append(el('button', { type: 'button', class: 'secundario llevarme', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
         setTimeout(() => miniMapaEn(mini, r.ubicacion, { estado: estadoCompletud(t), sector: sectorDeEvidencia(r) }), 0);
       }

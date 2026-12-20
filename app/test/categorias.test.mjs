@@ -5,14 +5,18 @@ import { CATEGORIAS, SECTORES, COLORES, FIJAS, ordenar, leerUso, registrarUso, s
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 
-test('dos niveles: 4 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
-  assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'negocios', 'restaurantes', 'supermercado']);
-  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'contenedores']);
-  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['cerrado', 'horario', 'contacto', 'cola']);
+test('dos niveles: 7 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
+  assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'mobiliario', 'servicios', 'movilidad', 'negocios', 'restaurantes', 'supermercado']);
+  assert.deepEqual(SECTORES.filter((s) => s.oculto).map((s) => s.id), ['negocios', 'restaurantes', 'supermercado']); // fuera de Capturar: se opera desde la ficha del sitio
+  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'accesibilidad', 'naturaleza']);
+  assert.deepEqual(sectorPorId('mobiliario').categorias.map((c) => c.id), ['banco', 'farola', 'papelera', 'contenedores', 'parque_infantil']);
+  assert.deepEqual(sectorPorId('servicios').categorias.map((c) => c.id), ['fuente', 'bano', 'desfibrilador', 'punto_limpio', 'wifi']);
+  assert.deepEqual(sectorPorId('movilidad').categorias.map((c) => c.id), ['cargador', 'aparcabicis', 'parada_bus', 'plaza_pmr']);
+  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['cerrado', 'horario', 'contacto']);
   assert.deepEqual(sectorPorId('restaurantes').categorias.map((c) => c.id), ['carta', 'ticket']);
-  assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta', 'agotado']);
+  assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta']);
   assert.equal(new Set(CATEGORIAS.map((c) => c.id)).size, CATEGORIAS.length);
-  for (const s of SECTORES) { assert.ok(COLORES[s.familia]); assert.match(s.icono, /^<svg /); assert.ok(s.etiqueta.length <= 14); assert.ok(s.categorias.length <= FIJAS); }
+  for (const s of SECTORES) { assert.ok(COLORES[s.familia]); assert.match(s.icono, /^<svg /); assert.ok(s.etiqueta.length <= 18); }
   for (const c of CATEGORIAS) {
     assert.match(c.id, /^[a-z_]+$/);
     assert.ok(c.etiqueta.length <= 24, c.etiqueta);
