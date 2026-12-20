@@ -2,7 +2,7 @@
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
-import { detectarVision, extraerConVision, extraerHorarioConVision, extraerConOcr, clasificarConVision } from './extraer.js';
+import { detectarVision, extraerConVision, extraerHorarioConOcr, extraerConOcr, clasificarConVision } from './extraer.js';
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
@@ -164,6 +164,7 @@ async function avanzar() {
       if (cap.preelegido?.id === 'nuevo_sitio' && !cap.ubicacion.nombre) return fallo('Escribe el nombre del sitio tal como sale en el rótulo.');
       break;
     case 'datos': {
+      if (cap.extractor && !pruebas() && !$('#revisado-ext').checked) return fallo('Marca que has comprobado los datos con la foto.');
       const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
       if (err.length) return fallo('Faltan datos: ' + err[0]);
       break;
@@ -557,6 +558,7 @@ async function extraerDatos() {
     const lineas = todos.map((it) => Object.fromEntries(Object.entries(it).filter(([k]) => permitidos.includes(k))));
     cap.form.rellenar({ moneda: moneda || 'EUR', items: lineas, ...('total' in props ? { total: Math.round(todos.reduce((t, i) => t + i.precio, 0) * 100) / 100 } : {}) });
     cap.extractor = motor || 'extractor desconocido'; // se anota en metodo_obtencion.version_extractor
+    $('#revision-extraccion').hidden = false; $('#revisado-ext').checked = false;
     decir(`Listo: he leído ${todos.length} producto(s). Revísalos antes de publicar.`, 'contento');
     estado.textContent = `${todos.length} producto(s) leídos de ${lienzos.length} imagen(es) con ${motor}. REVÍSALOS: la lectura automática se equivoca (precios, nombres, productos que faltan).`;
   } catch (e) {
@@ -570,7 +572,7 @@ async function extraerDatos() {
   }
 }
 
-/** Lee el horario de la foto del cartel con un modelo de visión (el del nodo, `--ollama`); sin modelo se escribe a mano. Siempre revisable. */
+/** Lee el horario de la foto del cartel EN EL MÓVIL (OCR + reglas); siempre se revisa y la persona lo confirma. */
 async function extraerHorario() {
   const real = $('#estado-extraer'), boton = $('#btn-extraer');
   const estado = { set textContent(t) { real.textContent = t; $('#leyendo-texto').textContent = t; }, get textContent() { return real.textContent; } };
@@ -579,23 +581,22 @@ async function extraerHorario() {
   if (!cap.paginas.length || cap.paginas.some((p) => !p.base)) return (estado.textContent = 'Primero haz la foto del cartel del horario.');
   if (detectandoAlguna()) return (estado.textContent = 'Espera a que termine la búsqueda de caras.');
   boton.disabled = true;
+  $('#revision-extraccion').hidden = true; $('#revisado-ext').checked = false;
   $('#datos').inert = true; $('#extraer').inert = true; document.querySelector('.barra-pasos').inert = true;
   $('#leyendo').hidden = false;
-  estado.textContent = 'Buscando un modelo de visión…';
-  decir('Leyendo el horario… esto puede tardar un poco.', 'pensando');
+  estado.textContent = 'Leyendo el horario en tu móvil (la primera vez descarga unos 10 MB)…';
+  decir('Leyendo el horario… la foto no sale de tu móvil.', 'pensando');
   try {
-    const vision = await detectarVision(ajustes().vision || {});
+    // Todo en el dispositivo (OCR + reglas): la imagen anonimizada no se envía a ningún servidor.
+    const lienzo = renderizar(cap.paginas[0].base, cap.paginas[0].regiones);
+    const r = await extraerHorarioConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo el horario en tu móvil… ${Math.round(m.progress * 100)} %`; });
     if (caducada()) return;
-    if (!vision) return (estado.textContent = 'No hay un modelo de visión disponible (arranca el nodo con --ollama). Escribe el horario a mano.');
-    if (!esLocal(vision.url) && !confirm(`La imagen anonimizada se enviará a ${vision.url} para leerla. ¿Continuar?`)) return;
-    estado.textContent = `Leyendo el horario con ${vision.modelo}… (puede tardar un minuto)`;
-    const r = await extraerHorarioConVision(vision, renderizar(cap.paginas[0].base, cap.paginas[0].regiones));
-    if (caducada()) return;
-    if (!r.franjas.length) return (estado.textContent = 'No pude leer ninguna franja. Hazla más de cerca y recta, o escribe el horario a mano.');
+    if (!r.franjas.length) return (estado.textContent = 'No pude entender el horario de la foto. Hazla más de cerca, recta y con buena luz, o escríbelo a mano.');
     cap.form.rellenar({ franjas: r.franjas, ...(r.nota ? { nota: r.nota } : {}) });
     cap.extractor = r.motor;
-    decir(`Listo: ${r.franjas.length} franja(s). Revísalas antes de publicar.`, 'contento');
-    estado.textContent = `${r.franjas.length} franja(s) leídas con ${r.motor}. REVÍSALAS: la lectura automática se equivoca (días, horas, tramos que faltan).`;
+    $('#revision-extraccion').hidden = false;
+    decir(`Listo: ${r.franjas.length} franja(s). Compruébalas con el cartel antes de seguir.`, 'contento');
+    estado.textContent = `${r.franjas.length} franja(s) leídas con ${r.motor}. COMPRUÉBALAS: la lectura automática se equivoca (días, horas, tramos que faltan).`;
   } catch (e) {
     estado.textContent = 'No se pudo leer el horario: ' + e.message;
   } finally {
@@ -611,6 +612,7 @@ function reiniciarCaptura() {
   $('#paginas').hidden = true;
   cap.mensajeTipo = '';
   cap.extractor = null;
+  $('#revision-extraccion').hidden = true; $('#revisado-ext').checked = false;
   cap.modulo = null;
   cap.form = null;
   cap.sinFoto = false;

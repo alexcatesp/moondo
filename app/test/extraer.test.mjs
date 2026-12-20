@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsearCarta, sanearExtraccion, sanearHorario } from '../js/extraer.js';
+import { parsearCarta, sanearExtraccion, sanearHorario, parsearHorario } from '../js/extraer.js';
 
 test('parsearCarta: precios con puntos de relleno, €, coma/punto y secciones', () => {
   const r = parsearCarta('BOCADILLOS\nBocadillo de lomo .......... 5,50 €\nCaña 1,80€\nPOSTRES:\nTarta de queso 4.50');
@@ -69,4 +69,17 @@ test('sanearHorario: días con alias, horas válidas, sin repetidos ni franjas v
 test('sanearHorario: tramo de días con hasta_dia', () => {
   assert.deepEqual(sanearHorario({ franjas: [{ dia: 'lunes', hasta_dia: 'Sábado', desde: '9:00', hasta: '21:30' }, { dia: 'dom', hasta_dia: 'dom', desde: '10', hasta: '14' }] }).franjas,
     [{ dia: 'lun', hasta_dia: 'sab', desde: '09:00', hasta: '21:30' }, { dia: 'dom', desde: '10:00', hasta: '14:00' }]);
+});
+
+test('parsearHorario: rangos de días, varios tramos, cerrado, teléfonos y notas', () => {
+  const f = (txt) => parsearHorario(txt).franjas;
+  assert.deepEqual(f('HORARIO\nLunes a Sábado: 9:00 - 21:30\nDomingos cerrado'), [{ dia: 'lun', hasta_dia: 'sab', desde: '09:00', hasta: '21:30' }]);
+  assert.deepEqual(f('L-V 9:00-14:00 y 17:00-20:30\nS 10-13'), [
+    { dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '14:00' }, { dia: 'lun', hasta_dia: 'vie', desde: '17:00', hasta: '20:30' }, { dia: 'sab', desde: '10:00', hasta: '13:00' }]);
+  assert.deepEqual(f('de lunes a viernes\nde 8h a 15h'), [{ dia: 'lun', hasta_dia: 'vie', desde: '08:00', hasta: '15:00' }]);
+  assert.deepEqual(f('Sábados y domingos 10.00 a 14.00'), [{ dia: 'sab', desde: '10:00', hasta: '14:00' }, { dia: 'dom', desde: '10:00', hasta: '14:00' }]);
+  assert.deepEqual(f('Todos los días 9-22'), [{ dia: 'lun', hasta_dia: 'dom', desde: '09:00', hasta: '22:00' }]);
+  assert.deepEqual(f('Tel. 983 123 456\nlunes 9-14'), [{ dia: 'lun', desde: '09:00', hasta: '14:00' }]);
+  assert.deepEqual(f('Cerrado\nSin horas'), []);
+  assert.equal(parsearHorario('L-V 9-14\nDomingos y festivos cerrado\nAgosto cerrado').nota, 'domingos y festivos cerrado · agosto cerrado');
 });

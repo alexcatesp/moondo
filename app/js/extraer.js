@@ -191,19 +191,50 @@ export function sanearHorario(crudo) {
   if (typeof crudo?.nota === 'string' && crudo.nota.trim()) r.nota = crudo.nota.trim().replace(/\s+/g, ' ').slice(0, 200);
   return r;
 }
-const PROMPT_HORARIO = 'Lee el horario de apertura del cartel de la foto. Devuelve JSON con "franjas": una por cada tramo, con "dia" (lun, mar, mie, jue, vie, sab o dom), "hasta_dia" solo si el cartel agrupa varios días (L-V = dia lun y hasta_dia vie), "desde" y "hasta" en HH:MM de 24 horas. Un tramo con descanso al mediodía lleva dos franjas; un día cerrado no lleva ninguna. En "nota" pon solo festivos, verano u otras salvedades escritas. No inventes nada ilegible. Ignora teléfonos y nombres de personas.';
-const ESQUEMA_HORARIO = { type: 'object', required: ['franjas'], properties: { franjas: { type: 'array', items: { type: 'object', required: ['dia', 'desde', 'hasta'], properties: { dia: { type: 'string' }, hasta_dia: { type: 'string' }, desde: { type: 'string' }, hasta: { type: 'string' } } } }, nota: { type: 'string' } } };
-export async function extraerHorarioConVision({ url, modelo }, canvas) {
-  const b64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
-  const r = await conTiempo(`${url}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: modelo, stream: false, think: false, format: ESQUEMA_HORARIO, options: { temperature: 0 },
-      messages: [{ role: 'user', content: PROMPT_HORARIO, images: [b64] }] }),
-  }, 180000);
-  if (!r.ok) throw new Error('el modelo respondió ' + r.status);
-  const cuerpo = await r.json();
-  return { ...sanearHorario(JSON.parse(cuerpo.message?.content || '{}')), motor: `modelo de visión (${modelo})` };
+// OCR + reglas, todo en el móvil: la foto no sale del dispositivo. El resultado se REVISA siempre en el formulario.
+const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const NOMBRE_DIA = 'lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|lun|mar|mie|jue|vie|sab|dom';
+const CLAVE_DIA = { lun: 'lun', mar: 'mar', mie: 'mie', jue: 'jue', vie: 'vie', sab: 'sab', dom: 'dom', l: 'lun', m: 'mar', x: 'mie', j: 'jue', v: 'vie', s: 'sab', d: 'dom' };
+const idDia = (w) => CLAVE_DIA[w.slice(0, 3)] ?? CLAVE_DIA[w];
+const horaTxt = (h, m) => { const hh = Number(h) === 24 ? 0 : Number(h), mm = Number(m ?? 0); return hh <= 23 && mm <= 59 ? `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}` : null; };
+const H = '(\\d{1,2})(?:[:.h](\\d{2}))?\\s*h?';
+/** Lee el texto de un cartel de horario («L-V 9:00-14:00 y 17:00-20:30», «Lunes a sábado de 9 a 21:30», «Domingos cerrado»…). Pura y probada. */
+export function parsearHorario(texto) {
+  const franjas = [], notas = [];
+  let pendiente = null; // los días de una línea cuyas horas van en la siguiente
+  const lineas = sinTildes(String(texto ?? '')).replace(/[–—−]/g, '-').split(/[\n;|]+/);
+  for (let l of lineas) {
+    l = l.replace(/\s+/g, ' ').trim();
+    if (!l || /\d{9,}|\d{3}[ .]\d{3}[ .]\d{3}/.test(l.replace(/\s/g, ' ')) && !/-/.test(l)) continue; // teléfonos
+    const cerrado = /cerrad|descanso|no abr/.test(l);
+    if (/festiv|agosto|verano|invierno|vacacion|navidad|semana santa/.test(l)) notas.push(l);
+    // días: rangos («lunes a sabado», «l-v», «lun-vie») y listas («sabados y domingos»)
+    const dias = [];
+    let resto = l.replace(new RegExp(`\\b(${NOMBRE_DIA}|[lmxjvsd])\\s*(?:-|a|al|hasta)\\s*(${NOMBRE_DIA}|[lmxjvsd])\\b`, 'g'), (m, x, y) => { dias.push([idDia(x), idDia(y)]); return ' '; });
+    resto = resto.replace(new RegExp(`\\b(?:${NOMBRE_DIA})\\b`, 'g'), (m) => { dias.push([idDia(m), null]); return ' '; });
+    const letra = !dias.length && /^([lmxjvsd])\s*[:.]?\s*\d/.exec(l); // «S 10-13»: una letra sola solo al principio de la línea y seguida de horas
+    if (letra) dias.push([idDia(letra[1]), null]);
+    if (/todos los dias|diari|toda la semana/.test(l)) dias.push(['lun', 'dom']);
+    if (/laborable/.test(l)) dias.push(['lun', 'vie']);
+    // horas: «9:00-14:00», «9 a 14», «de 9h a 21.30», varios tramos separados por «y», «/» o «,»
+    const horas = [];
+    resto.replace(new RegExp(`(?<![\\d:.])${H}\\s*(?:-|a|hasta)\\s*${H}(?![\\d:.]\\d)`, 'g'), (m, h1, m1, h2, m2) => { const d = horaTxt(h1, m1), a2 = horaTxt(h2, m2); if (d && a2 && d !== a2) horas.push([d, a2]); return ' '; });
+    if (cerrado && !horas.length) { pendiente = null; continue; }
+    const grupo = dias.length ? dias : pendiente;
+    if (horas.length && grupo) {
+      for (const [d, h2] of grupo) for (const [desde, hasta] of horas) franjas.push({ dia: d, ...(h2 && h2 !== d ? { hasta_dia: h2 } : {}), desde, hasta });
+      pendiente = dias.length ? dias : pendiente; // «L-V 9-14 y 17-20» o la línea siguiente con más tramos para esos días
+    } else if (dias.length && !horas.length) pendiente = dias;
+  }
+  const r = sanearHorario({ franjas });
+  if (notas.length) r.nota = [...new Set(notas)].join(' · ').slice(0, 200);
+  return r;
+}
+export async function extraerHorarioConOcr(canvas, progreso) {
+  const w = await cargarOcr(progreso);
+  await w.setParameters({ preserve_interword_spaces: '1' });
+  const { data } = await w.recognize(paraOcr(canvas));
+  return { ...parsearHorario(data.text), texto: data.text, motor: 'OCR en el móvil (Tesseract)' };
 }
 
 // ------------------------------------------------------------ ¿qué hay en la foto? (sugerir el tipo)
