@@ -434,3 +434,8 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .pg-info b { font-size: 1rem; } .pg-info small { color: var(--tenue); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 #explorar:has(#lista > .pg > .pie-pg) .nav-tarjetas { display: none; }
 .pg-info { font-weight: 700; font-size: 1rem; justify-content: center; }
+
+/* Aviso de un toque (incidencia, contenedor): título, mapa pequeño centrado y acciones */
+.mini-aviso-caja { height: 180px; flex: none; }
+.pin-centro { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -100%); background: #e0262c; border: 3px solid #fff; border-radius: 50% 50% 50% 0; rotate: -45deg; box-shadow: 0 2px 6px #0007; pointer-events: none; }
+.tarjeta.compacta .acciones { flex-wrap: wrap; gap: .4rem; } .tarjeta.compacta .acciones button { flex: 1 1 auto; }

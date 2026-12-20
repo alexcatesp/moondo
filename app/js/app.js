@@ -1785,6 +1785,15 @@ function reglasDeModulo(r, mod) {
   return e;
 }
 
+/** Abre la navegación hacia un punto en la app de mapas del móvil (solo el destino, al pulsar). */
+function llevarme(u) {
+  const ll = `${u.lat},${u.lon}`;
+  const ua = navigator.userAgent;
+  const url = /iPhone|iPad|iPod|Macintosh/.test(ua) && 'ontouchend' in document ? `https://maps.apple.com/?daddr=${ll}&dirflg=w`
+    : /Android/.test(ua) ? `geo:${ll}?q=${ll}`
+    : `https://www.openstreetmap.org/?mlat=${u.lat}&mlon=${u.lon}#map=18/${u.lat}/${u.lon}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
 function pintarTarjeta(t, cfg) {
   const r = t.registro;
   const carta = el('article', { class: 'tarjeta' });
@@ -1886,6 +1895,17 @@ function pintarTarjeta(t, cfg) {
     caraFoto.hidden = true; caraDatos.hidden = false;
     bFoto.parentElement.hidden = true;
     prevImg.hidden = nextImg.hidden = true;
+    if (r.tipo === 'incidencia' || r.tipo === 'contenedor') { // un aviso de un toque: solo título, mapa pequeño y acciones (decisión del usuario)
+      const cat = porId(categoriaDeEvidencia(r));
+      const titulo = (r.tipo === 'contenedor' ? tituloAviso(r, cat || { etiqueta: 'Contenedor' }) : cat?.etiqueta ?? t.modulo?.titulo ?? 'Aviso') + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '');
+      const mini = el('div', { class: 'mapa mapa-mini mini-aviso', role: 'img', 'aria-label': 'Mapa centrado en el lugar del aviso' });
+      carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini, el('div', { class: 'pin-centro', 'aria-hidden': 'true' })), acciones);
+      if (r.ubicacion) {
+        acciones.prepend(el('button', { type: 'button', class: 'secundario', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
+        setTimeout(() => { vis.miniMapa?.destruir(); vis.miniMapa = crearMapa(mini, { urlTesela, centro: { lat: r.ubicacion.lat, lon: r.ubicacion.lon }, z: 17 }); }, 0);
+      }
+      return carta;
+    }
   }
   return carta;
 }
