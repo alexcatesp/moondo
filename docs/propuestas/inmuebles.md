@@ -24,3 +24,10 @@ Conclusión prudente: **tratar el teléfono de un cartel como dato personal**, p
 - ¿Se admite el nombre comercial de la inmobiliaria? (Propongo sí; es persona jurídica. Si el cartel pone un nombre de persona, no se guarda.)
 - ¿Sector propio («Inmuebles») o dentro de «Negocios»? Propongo sector propio con 3 categorías: Piso/casa, Local, Solar/otros.
 - Consultar con la AEPD (canal de consultas) si basta con descartar la foto y no guardar el teléfono. Es el paso previo a publicar.
+
+## Decisión pendiente: el teléfono (anotado el 2026-12-20)
+Argumento del usuario: los carteles suelen mostrar solo «se vende/alquila» y un número, a veces el nombre de la inmobiliaria, sin nombre de persona, así que no se identifica a nadie.
+
+Valoración: es cierto para inmobiliarias (persona jurídica), pero el RGPD pide solo que la persona sea *identificable*, no que aparezca su nombre; un teléfono suelto permite contactar y rastrear al titular, y en Moondo iría ligado a unas coordenadas exactas. Los carteles de particulares son el caso dudoso.
+
+Opciones: (A) guardarlo solo si el cartel muestra nombre comercial de empresa (la persona marca «inmobiliaria»/«particular»); (B) no guardarlo nunca; (C) guardarlo siempre, tras consultar a la AEPD. Recomendación: A. **Sin decidir**; hasta entonces la categoría no se implementa y, si se hiciera, sería sin teléfono (B).
