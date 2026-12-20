@@ -208,7 +208,8 @@ function cerrarCamara() {
   ultimoAnalisis = null;
   $('#camara').hidden = true;
   $('#pista').hidden = true;
-  $('#inicio-captura').hidden = false;
+  // la rejilla vuelve solo si no hay otra pantalla de captura abierta (alta de sitio, toque rápido, asistente con fotos)
+  $('#inicio-captura').hidden = !$('#nuevo-sitio').hidden || !$('#rapida').hidden || cap.paginas.length > 0 || cap.sinFoto || cap.paso !== 'foto';
   actualizarBarra();
 }
 
