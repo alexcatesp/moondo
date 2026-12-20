@@ -131,6 +131,7 @@ function irPaso(nombre) {
   for (const p of PASOS) $('#p-' + p).hidden = p !== nombre;
   const i = PASOS.indexOf(nombre);
   $('#puntos').replaceChildren(...PASOS.map((_, k) => el('i', { class: k === i ? 'on' : k < i ? 'hecho' : '' })));
+  $('#puntos').hidden = nombre === 'foto' && $('#camara').hidden; // el indicador de pasos solo existe dentro del asistente (no en la rejilla de inicio)
   actualizarBarra();
   $('#confirmo').closest('.campo').hidden = !cap.paginas.length; // sin foto no hay imagen que revisar
   if (nombre === 'revisar') requestAnimationFrame(() => { ajustarLienzo(); pintar(); });
@@ -173,7 +174,13 @@ async function avanzar() {
   if (sig === 'tipo' && cap.preelegido) { // la categoría ya dice el tipo: no se pregunta
     await elegirTipo({ id: cap.preelegido.modulo });
     datosEtiqueta();
+    const campoTipo = cap.preelegido.id === 'nuevo_sitio' && cap.altaTipo ? $('#datos').querySelector('[data-campo="tipo"]') : null;
+    if (campoTipo) campoTipo.value = cap.altaTipo; // ya lo dijo en la pantalla previa
     sig = 'donde';
+  }
+  if (cap.paso === 'donde' && cap.preelegido?.id === 'nuevo_sitio') { // el alta ya tiene tipo y nombre: del GPS se pasa a publicar
+    const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
+    if (!err.length) sig = 'publicar';
   }
   irPaso(sig);
 }
@@ -282,6 +289,8 @@ async function iniciarCaptura() {
   $('#mascota-grande').append(mascotaGrande);
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
+  $('#nuevo-cancelar').addEventListener('click', () => { nav.sector = null; reiniciarCaptura(); });
+  $('#nuevo-foto').addEventListener('click', fotoDelRotulo);
   $('#nivel-atras').addEventListener('click', atrasNivel);
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
@@ -590,9 +599,11 @@ function reiniciarCaptura() {
   cap.nombreLugar = null;
   cap.corroborar = null;
   cap.validando = null;
+  cap.altaTipo = null;
   $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
+  $('#nuevo-sitio').hidden = true;
   $('#inicio-captura').hidden = !!camara;
   pintarNivel();
   $('#confirmo').checked = false;
@@ -663,10 +674,28 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
 /** «Añadir un sitio»: foto del rótulo con la cámara en directo (geolocalizada) como evidencia; el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
-async function iniciarAlta() {
+function iniciarAlta() {
   cap.preelegido = ALTA;
   cap.sinFoto = false;
-  decir('Ponte en la puerta del sitio y haz una foto donde se lea su nombre.', 'feliz');
+  $('#inicio-captura').hidden = true;
+  $('#nuevo-sitio').hidden = false;
+  const sel = $('#nuevo-tipo');
+  vaciar(sel);
+  for (const t of TIPOS_SITIO) sel.append(el('option', { value: t.id }, t.etiqueta));
+  $('#nuevo-nombre').value = cap.nombreLugar || '';
+  $('#nuevo-foto').disabled = true;
+  $('#nuevo-gps').textContent = 'Obteniendo posición…';
+  decir('Ponte en la puerta del sitio, dime cómo se llama y haz una foto donde se lea el nombre.', 'feliz');
+  const listo = () => { $('#nuevo-foto').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); };
+  ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; listo(); })
+    .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
+  $('#nuevo-nombre').oninput = listo;
+}
+async function fotoDelRotulo() {
+  cap.nombreLugar = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
+  cap.altaTipo = $('#nuevo-tipo').value;
+  $('#nuevo-sitio').hidden = true;
+  decir('Encuadra el rótulo para que se lea el nombre.', 'feliz');
   await abrirCamara(false);
 }
 /** Qué datos se podrán pedir en el sitio que propone esta aportación: según su sector, o según el tipo elegido en el alta. */
@@ -880,7 +909,7 @@ async function publicarEvidencia() {
 const urls = new Set();
 const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (no se vuelve a pedir al cambiar de tarjeta)
 let cargaActual = 0;
-const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', filtroLista: null, mapa: null, vista: null };
+const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', modoElegido: false, filtroLista: null, mapa: null, vista: null };
 
 async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
@@ -938,6 +967,7 @@ async function cargarExplorar(reintento = false) {
   $('#vacio').hidden = visibles.length > 0 || vis.modo === 'mapa';
   aplicarFiltroLista();
   marcarMapa();
+  if (!vis.modoElegido && !vis.lugarActual) { vis.modoElegido = true; mostrarModo('mapa'); } // Explorar abre el mapa; las tarjetas, con el botón ☰
   if (vis.lugarActual) pintarLugar(); // la ficha del sitio se rehace con los datos recién cargados
 }
 
@@ -1259,6 +1289,7 @@ function mapaCambio(v) {
 }
 function mostrarModo(modo) {
   vis.modo = modo;
+  vis.modoElegido = true;
   const m = modo === 'mapa';
   $('#mapa').hidden = !m;
   $('#lista').hidden = m;
@@ -1274,7 +1305,8 @@ function mostrarModo(modo) {
       $('#mapa').append(el('div', { class: 'mapa-leyenda', 'aria-hidden': 'true' }, el('span', { class: 'l-cad' }, el('i'), 'caducado'), el('span', { class: 'l-pend' }, el('i'), 'falta confianza'), el('span', { class: 'l-ok' }, el('i'), 'completo')));
     }
     vis.filtroLista = null;
-    if (u) vis.mapa.centrar(u.lat, u.lon, 15); else vis.mapa.redibujar();
+    if (u) vis.mapa.centrar(u.lat, u.lon, 15);
+    else { vis.mapa.redibujar(); if (!vis.centradoEnMi) { vis.centradoEnMi = true; navigator.geolocation?.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 15), () => {}, { timeout: 10000, maximumAge: 300000 }); } } // sin evidencias que enseñar: centra en donde estás (si das permiso)
     marcarMapa();
     mapaCambio(vis.mapa.vista());
   } else {

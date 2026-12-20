@@ -1,6 +1,6 @@
 /* Moondo: lenguaje visual cálido y conversacional (inspirado en apps con personaje, tipo mensajería):
    superficies suaves, esquinas muy redondeadas, una mascota que guía y una barra de pestañas abajo. */
-:root {
+:root { color-scheme: light dark;
   --fondo: #f5f3ff; --fondo2: #eaf4ff; --superficie: #ffffff; --tinta: #1b1740; --tenue: #6b6890; --linea: #e4e0fa;
   --acento: #6a5cff; --acento2: #3d8bff; --ok: #12a06a; --mal: #e5484d; --aviso: #ffb020;
   --grad: linear-gradient(135deg, var(--acento), var(--acento2));
@@ -171,10 +171,10 @@ fieldset { margin: .3rem 0; padding: .3rem .5rem; } legend { font-size: .85rem; 
 
 /* Ajustes con segmentos */
 .segmentos { display: flex; gap: .3rem; padding: .25rem; background: var(--superficie); border: 1.5px solid var(--linea); border-radius: 999px; }
-.segmentos button { flex: 1; min-height: 38px; padding: .2rem .6rem; font-size: .88rem; background: transparent; color: var(--tenue); }
+.segmentos button { flex: 1; min-height: 38px; padding: .2rem .3rem; font-size: .84rem; background: transparent; color: var(--tenue); }
 .segmentos button[aria-pressed="true"] { background: var(--grad); color: #fff; }
 .segmentos.mini { flex: none; padding: .15rem; } .segmentos.mini button { min-height: 32px; padding: .1rem .8rem; font-size: .8rem; }
-.panel { flex: 1; min-height: 0; }
+.panel { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: .4rem; } /* nunca se solapa con la barra de Guardar: si algo no cabe, el panel se desplaza por dentro */
 #barra-ajustes { margin-top: auto; }
 
 /* Explorar: una evidencia por pantalla */
@@ -294,7 +294,12 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .nivel-cab b { font-size: 1.1rem; }
 .como { display: flex; flex-direction: column; gap: .6rem; width: 100%; } .como[hidden] { display: none; }
 .como button { flex: none; min-height: 54px; width: 100%; } .como .meta { margin: .2rem 0 0; }
-#inicio-captura .rejilla-cat { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
+/* la rejilla de captura aprovecha el espacio: 2 columnas de baldosas grandes en móvil, más en pantallas anchas */
+#inicio-captura .rejilla-cat { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 1.6rem .8rem; align-content: center; flex: 1; }
+#inicio-captura .rejilla-cat button { font-size: .95rem; font-weight: 600; gap: .5rem; text-align: center; }
+#inicio-captura .rejilla-cat .cat-ico { width: 92px; height: 92px; border-radius: 28px; }
+#inicio-captura .rejilla-cat .cat-ico svg { width: 50px; height: 50px; }
+@media (max-height: 700px) { #inicio-captura .rejilla-cat { gap: 1rem .6rem; } #inicio-captura .rejilla-cat .cat-ico { width: 68px; height: 68px; border-radius: 22px; } #inicio-captura .rejilla-cat .cat-ico svg { width: 38px; height: 38px; } }
 
 .lugar-cab { flex: none; display: flex; flex-direction: column; gap: .3rem; padding: .5rem .75rem; border-radius: 16px; background: color-mix(in srgb, #4a90e2 14%, var(--superficie)); border: 1.5px solid #4a90e2; font-size: .9rem; }
 .lugar-cab[hidden] { display: none; } .lugar-cab p { margin: 0; } .lugar-tit { display: flex; align-items: center; justify-content: space-between; gap: .5rem; } .lugar-tit .redondo { width: 34px; min-height: 34px; padding: 0; flex: none; }
@@ -314,3 +319,9 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .trabajito { flex: none; display: flex; flex-direction: column; gap: .4rem; padding: .6rem .8rem; border-radius: 16px; background: color-mix(in srgb, #ffb24a 22%, var(--superficie)); border: 1.5px solid #ffb24a; font-size: .92rem; }
 .trabajito[hidden] { display: none; } .trabajito span { font-weight: 600; }
 .trabajito-bt { display: flex; gap: .5rem; } .trabajito-bt button { flex: 1; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }
+
+/* Modo oscuro del sistema: el mapa también (las teselas claras se invierten; los marcadores van en otra capa y no se tocan) */
+@media (prefers-color-scheme: dark) {
+  .mapa-lienzo { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.8); }
+  .mapa-attr { background: color-mix(in srgb, var(--superficie) 85%, transparent); color: var(--tenue); }
+}

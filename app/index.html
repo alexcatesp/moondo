@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f5f3ff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#14122b" media="(prefers-color-scheme: dark)">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src * blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
@@ -71,7 +72,7 @@
         <div id="mascota-grande"></div>
         <p id="burbuja" class="burbuja" role="status" aria-live="polite">¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.</p>
       </div>
-      <div id="puntos" class="puntos" aria-hidden="true"></div>
+      <div id="puntos" class="puntos" aria-hidden="true" hidden></div>
 
       <div class="pasos-vista">
         <div class="paso" id="p-foto">
@@ -93,6 +94,15 @@
               <button type="button" id="como-foto" class="secundario">📷 Con foto de la etiqueta o la carta</button>
               <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
             </div>
+          </div>
+          <div id="nuevo-sitio" class="rapida" hidden>
+            <h3>Añadir un sitio</h3>
+            <p class="meta"><b>Tienes que estar en el lugar:</b> se usa tu ubicación actual como la del sitio y después harás una foto del rótulo como prueba.</p>
+            <p id="nuevo-gps" class="meta" role="status"></p>
+            <select id="nuevo-tipo" aria-label="Tipo de sitio"></select>
+            <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
+            <p class="meta">Sin nombres de personas ni domicilios.</p>
+            <div class="grandes"><button type="button" id="nuevo-foto" disabled>📷 Hacer foto del rótulo</button><button type="button" id="nuevo-cancelar" class="secundario">Cancelar</button></div>
           </div>
           <div id="rapida" class="rapida" hidden>
             <div id="rapida-ico" class="cat-ico"></div>
@@ -176,14 +186,19 @@
 
     <section id="ajustes" class="vista" hidden>
       <div class="segmentos" role="tablist" aria-label="Ajustes">
-        <button type="button" role="tab" data-aj="servidores" aria-pressed="true">Servidores</button>
+        <button type="button" role="tab" data-aj="aportar" aria-pressed="true">Aportar</button>
+        <button type="button" role="tab" data-aj="servidores" aria-pressed="false">Red</button>
         <button type="button" role="tab" data-aj="vision" aria-pressed="false">Visión</button>
         <button type="button" role="tab" data-aj="identidad" aria-pressed="false">Identidad</button>
       </div>
-      <div class="panel" id="aj-servidores">
+      <div class="panel" id="aj-aportar">
         <div class="campo check"><input id="trabajitos" type="checkbox"><label for="trabajitos">Avisarme de «trabajitos» cerca: al abrir la app te pide la posición y propone actualizar datos de sitios cercanos (carta, horario…). Solo se pide al nodo una zona de ~1 km; la cercanía se calcula en tu móvil.</label></div>
-        <div class="campo check"><input id="pruebas" type="checkbox"><label for="pruebas">Modo de pruebas (INSEGURO): sellar sin exigir 7 nodos de operadores distintos. Solo para desarrollo.</label></div>
         <div class="campo"><label for="retraso">Subir con retraso aleatorio (oculta la hora real)</label><select id="retraso"><option value="ninguna">Sin retraso</option><option value="10 min">Hasta 10 min</option><option value="1 h">Hasta 1 h</option><option value="6 h">Hasta 6 h</option></select></div>
+        <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
+          <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
+        <div class="campo check"><input id="pruebas" type="checkbox"><label for="pruebas">Modo de pruebas (INSEGURO): sellar sin exigir 7 nodos de operadores distintos. Solo para desarrollo.</label></div>
+      </div>
+      <div class="panel" id="aj-servidores" hidden>
         <div class="campo check"><input id="auto-nodo" type="checkbox"><label for="auto-nodo">Elegir nodo automáticamente (según su carga)</label></div>
         <div id="nodo-auto">
           <p class="meta" id="nodo-info" role="status"></p>
@@ -193,8 +208,6 @@
           <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="2"></textarea></div>
           <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="2"></textarea></div>
         </div>
-        <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
-          <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
         <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
       </div>
       <div class="panel" id="aj-vision" hidden>
