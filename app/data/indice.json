@@ -37,6 +37,12 @@
       "archivo": "restaurante.ticket.v1.json"
     },
     {
+      "id": "sitio.alta",
+      "version": 1,
+      "titulo": "Alta de un sitio (foto del rótulo)",
+      "archivo": "sitio.alta.v1.json"
+    },
+    {
       "id": "supermercado.precios",
       "version": 1,
       "titulo": "Precios y ofertas de un supermercado",

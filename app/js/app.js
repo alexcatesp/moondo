@@ -17,10 +17,10 @@ import { guardarEnCache, leerDeCache } from './cache.js';
 import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
-import { RADIO_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
+import { RADIO_M, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
-import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
+import { claveParaEvidencia, miClave, claveVerificacion, claveDenuncia, secretoLocal } from './anonimato.js';
 
 const VERSION_APP = 'moondo-mvp-0.1.0';
 const VERSION_NUCLEO = '0.2';
@@ -161,6 +161,7 @@ async function avanzar() {
     case 'donde':
       ubicacionManual();
       if (!cap.ubicacion) return fallo('Necesito la ubicación del GPS: pulsa «Actualizar ubicación».');
+      if (cap.preelegido?.id === 'nuevo_sitio' && !cap.ubicacion.nombre) return fallo('Escribe el nombre del sitio tal como sale en el rótulo.');
       break;
     case 'datos': {
       const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
@@ -281,9 +282,6 @@ async function iniciarCaptura() {
   $('#mascota-grande').append(mascotaGrande);
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
-  $('#nuevo-cancelar').addEventListener('click', () => { nav.sector = null; reiniciarCaptura(); });
-  $('#nuevo-publicar').addEventListener('click', proponerSitio);
-  $('#nuevo-nombre').addEventListener('input', () => { $('#nuevo-publicar').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); });
   $('#nivel-atras').addEventListener('click', atrasNivel);
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
@@ -591,10 +589,10 @@ function reiniciarCaptura() {
   cap.preelegido = null;
   cap.nombreLugar = null;
   cap.corroborar = null;
+  cap.validando = null;
   $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
-  $('#nuevo-sitio').hidden = true;
   $('#inicio-captura').hidden = !!camara;
   pintarNivel();
   $('#confirmo').checked = false;
@@ -649,54 +647,8 @@ function pintarNivel() {
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
-  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: abrirNuevoSitio }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
+  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
-}
-/** «Añadir un sitio»: con tu ubicación actual y un nombre, propones un punto de interés a la red (registro `punto`). */
-function abrirNuevoSitio() {
-  $('#inicio-captura').hidden = true;
-  $('#nuevo-sitio').hidden = false;
-  const sel = $('#nuevo-tipo');
-  vaciar(sel);
-  for (const t of TIPOS_SITIO) sel.append(el('option', { value: t.id }, t.etiqueta));
-  $('#nuevo-nombre').value = '';
-  vaciar($('#nuevo-resultado'));
-  $('#nuevo-publicar').disabled = true;
-  $('#nuevo-gps').textContent = 'Obteniendo posición…';
-  decir('Ponte en la puerta del sitio y escribe su nombre tal como sale en el rótulo.', 'feliz');
-  ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; $('#nuevo-publicar').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); })
-    .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
-}
-async function proponerSitio() {
-  const out = $('#nuevo-resultado');
-  const nombre = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
-  const tipo = tipoSitioPorId($('#nuevo-tipo').value);
-  if (cap.ocupado || !cap.ubicacion || !nombre || !tipo) return;
-  vaciar(out);
-  cap.ocupado = true; $('#nuevo-publicar').disabled = true;
-  try {
-    const cfg = ajustes();
-    const { sk, pub } = claveParaEvidencia(Date.now());
-    const pp = await paramsPunto({ lat: cap.ubicacion.lat, lon: cap.ubicacion.lon, nombre }, tipo.tareas, sk, pub);
-    if (!pp) throw new Error('No se pudo preparar el sitio (revisa el nombre).');
-    if (!pruebas()) {
-      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
-      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
-      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params: pp })) });
-      aviso('Propuesta programada: saldrá de forma anónima.');
-    } else {
-      const { resultados } = await publicarMinando(cfg.relays, pp);
-      if (!resultados.some((r) => r.ok)) throw new Error('No se pudo publicar en ningún relay.');
-      aviso('Sitio propuesto.');
-    }
-    registrarUso('anadir_sitio');
-    decir('¡Gracias! Cuando otra persona lo proponga también, entrará en la lista de la red.', 'contento');
-    nav.sector = null; reiniciarCaptura();
-  } catch (e) {
-    out.append(el('p', { class: 'mal' }, e.message));
-  } finally {
-    cap.ocupado = false;
-  }
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
 function atrasNivel() {
@@ -709,6 +661,16 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 }
 // Con datos (carta, precios): la foto es una opción de tercer plano; escribirlos a mano es la otra.
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
+/** «Añadir un sitio»: foto del rótulo con la cámara en directo (geolocalizada) como evidencia; el nombre sale de la pantalla «dónde». */
+const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
+async function iniciarAlta() {
+  cap.preelegido = ALTA;
+  cap.sinFoto = false;
+  decir('Ponte en la puerta del sitio y haz una foto donde se lea su nombre.', 'feliz');
+  await abrirCamara(false);
+}
+/** Qué datos se podrán pedir en el sitio que propone esta aportación: según su sector, o según el tipo elegido en el alta. */
+const tareasDePunto = (registro) => registro.tipo === 'sitio.alta' ? (tipoSitioPorId(registro.datos?.tipo)?.tareas ?? []) : cap.preelegido?.sector;
 async function iniciarConFoto() {
   cap.preelegido = porId(nav.categoria);
   cap.sinFoto = false;
@@ -885,7 +847,7 @@ async function publicarEvidencia() {
     if (!pruebas()) { // producción: se encola y sale por el relé cifrado, a una hora aleatoria
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
-      const pp = await paramsPunto(registro.ubicacion, cap.preelegido?.sector, sk, pub);
+      const pp = await paramsPunto(registro.ubicacion, tareasDePunto(registro), sk, pub);
       await programarEnvio({ eventos: destinos.flatMap((n) => [paramsEv, ...(pp ? [pp] : [])].map((p) => ({ destino: { url: n.url, clave: n.clave }, params: p }))) });
       vaciar(out);
       out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
@@ -894,7 +856,7 @@ async function publicarEvidencia() {
       return;
     }
     const { resultados: res } = await publicarMinando(cfg.relays, paramsEv);
-    const pp = await paramsPunto(registro.ubicacion, cap.preelegido?.sector, sk, pub);
+    const pp = await paramsPunto(registro.ubicacion, tareasDePunto(registro), sk, pub);
     if (pp) publicarMinando(cfg.relays, pp).catch(() => {});
     vaciar(out);
     const ok = res.filter((r) => r.ok);
@@ -1129,6 +1091,8 @@ function pintarLugar() {
         : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea, h.estado === 'pend' ? h.tarjeta : null) }, h.estado === 'pend' ? 'Volver a capturar' : 'Aportar')));
   }
   $('#lugar-fusion').hidden = true;
+  $('#lugar-denuncia').hidden = true;
+  $('#lugar-validar').hidden = !(poi && poi.validado === false); // un sitio propuesto por una sola persona: otra puede validarlo con la foto del rótulo
   pintarReto(poi?.nombre || $('#lugar-nombre').textContent, poi ?? ds[0]?.registro.ubicacion, fichaLugar(tareas, ds));
 }
 /** Reto de sesión local: completar los datos que faltan de ESTE sitio antes de que acabe la hora. Solo simbólico; nada se canjea. */
@@ -1154,6 +1118,59 @@ function pintarReto(nombre, poi, ficha) {
     txt.textContent = `Reto de 1 hora: completar ${nuevo.tareas.map((t) => porId(t)?.etiqueta ?? t).join(' + ')}.`;
     btn.textContent = 'Aceptar';
     btn.onclick = () => { guardarReto(crearReto({ nombre, lat: nuevo.poi.lat, lon: nuevo.poi.lon }, ficha)); pintarReto(nombre, poi, ficha); };
+  }
+}
+/** El sitio que se está mirando (de la lista de la red o de las evidencias de ese lugar): nombre y posición. */
+function sitioActual() {
+  const poi = vis.fichaPoi;
+  if (poi) return { nombre: poi.nombre, lat: poi.lat, lon: poi.lon };
+  const u = vis.todas?.find((x) => vis.lugarActual && mismoLugar(vis.lugarActual, lugarDe(x.registro), vis.canon) && x.registro.ubicacion?.nombre)?.registro.ubicacion;
+  return u ? { nombre: u.nombre, lat: u.lat, lon: u.lon } : null;
+}
+function abrirDenuncia() {
+  const s = sitioActual();
+  $('#lugar-denuncia').hidden = false;
+  vaciar($('#denuncia-resultado'));
+  $('#denuncia-enviar').disabled = true;
+  if (!s) { $('#denuncia-gps').textContent = 'Este lugar no tiene nombre ni posición propios: no se puede denunciar.'; return; }
+  $('#denuncia-gps').textContent = 'Comprobando que estás en el lugar…';
+  ubicar().then(() => {
+    const d = Math.round(distanciaM(cap.ubicacion, s));
+    $('#denuncia-gps').textContent = d <= RADIO_DENUNCIA_M ? `Estás a ${d} m del sitio.` : `Estás a ${d} m: acércate a menos de ${RADIO_DENUNCIA_M} m para denunciar.`;
+    $('#denuncia-enviar').disabled = d > RADIO_DENUNCIA_M;
+  }).catch((e) => { $('#denuncia-gps').textContent = `Necesito tu ubicación (${e.message}).`; });
+}
+async function enviarDenuncia() {
+  const s = sitioActual();
+  const out = $('#denuncia-resultado');
+  if (cap.ocupado || !s || !cap.ubicacion || distanciaM(cap.ubicacion, s) > RADIO_DENUNCIA_M) return;
+  vaciar(out);
+  cap.ocupado = true; $('#denuncia-enviar').disabled = true;
+  try {
+    const cfg = ajustes();
+    const { sk, pub } = claveDenuncia(`${vis.lugarActual || ''}|${s.nombre}`); // una clave por sitio y móvil: rectificar sustituye, no suma
+    const r = { version_nucleo: VERSION_NUCLEO, nombre: String(s.nombre).slice(0, 100), lat: s.lat, lon: s.lon, motivo: $('#denuncia-motivo').value,
+      ubicacion_autor: { lat: Math.round(cap.ubicacion.lat * 1e4) / 1e4, lon: Math.round(cap.ubicacion.lon * 1e4) / 1e4 }, autor: pub, fecha: new Date().toISOString() };
+    r.firma = firmarRegistro(r, sk);
+    const err = validar(await esquema('denunciapunto'), r);
+    if (err.length) throw new Error(err.join('; '));
+    const params = { kind: KIND.denunciaPunto, content: JSON.stringify(r), tags: [['t', 'denuncia-punto'], ...etiquetasG(r.lat, r.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) {
+      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params })) });
+      aviso('Denuncia programada: saldrá de forma anónima.');
+    } else {
+      const { resultados } = await publicarMinando(cfg.relays, params);
+      if (!resultados.some((x) => x.ok)) throw new Error('No se pudo publicar en ningún relay.');
+      aviso('Denuncia publicada.');
+    }
+    $('#lugar-denuncia').hidden = true;
+    decir('Gracias por avisar. Con dos denuncias independientes, el sitio sale de la lista.', 'contento');
+  } catch (e) {
+    out.append(el('p', { class: 'mal' }, e.message));
+  } finally {
+    cap.ocupado = false;
   }
 }
 function salirDelLugar() { vis.fichaPoi = null; vis.lugarActual = null; vis.filtroLista = null; vis.celdasExtra = null; vis.i = 0; pintarLugar(); cargarExplorar(); }
@@ -1542,6 +1559,11 @@ async function retirar(t, cfg) {
  * `corroboracion_independiente` con el resultado (confirma / contradice). Nada de clics de «confirmar»: manda la comparación.
  */
 async function corroborarSiProcede(registro) {
+  if (cap.validando) { // alta hecha para validar un sitio nuevo: logro local (insignia), el nodo ya lo cuenta como segundo autor
+    cap.validando = null;
+    const nuevas = registrarLogro('validacion');
+    if (nuevas.length) aviso('Insignia: ' + nuevas.map((i) => i.titulo).join(', ') + '.');
+  }
   const obj = cap.corroborar;
   cap.corroborar = null;
   if (!obj?.registro || !obj.evento) return;
@@ -1707,6 +1729,10 @@ async function arrancar() {
   $('#ver-mapa').addEventListener('click', () => { mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
   $('#lugar-salir').addEventListener('click', salirDelLugar);
   $('#lugar-fusionar').addEventListener('click', ofrecerFusion);
+  $('#lugar-denunciar').addEventListener('click', abrirDenuncia);
+  $('#lugar-validar').addEventListener('click', () => { const poi = vis.fichaPoi; if (!poi) return; ir('capturar'); reiniciarCaptura(); cap.nombreLugar = poi.nombre; cap.validando = poi; iniciarAlta(); });
+  $('#denuncia-cancelar').addEventListener('click', () => { $('#lugar-denuncia').hidden = true; });
+  $('#denuncia-enviar').addEventListener('click', enviarDenuncia);
   $('#trabajito-si').addEventListener('click', empezarTrabajito);
   $('#trabajito-ficha').addEventListener('click', () => { if (trabajito) verFichaPoi(trabajito.poi); });
   $('#trabajito-no').addEventListener('click', () => { if (trabajito) posponer(claveTarea(trabajito.poi, trabajito.tarea)); mostrarTrabajito(null); });

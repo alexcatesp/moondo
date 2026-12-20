@@ -47,7 +47,7 @@ test('almacenamiento tolerante: datos rotos, reto vencido hace tiempo y sin alma
   const a = mem();
   a.setItem('moondo.insignias', 'no json'); assert.deepEqual(leerStats(a), statsVacias());
   a.setItem('moondo.insignias', JSON.stringify({ retos: -3, ganadas: ['inventada', 'primer_reto'], sitios: [1, 'x'] }));
-  assert.deepEqual(leerStats(a), { retos: 0, zonas: 0, sitios: ['x'], ganadas: ['primer_reto'] });
+  assert.deepEqual(leerStats(a), { retos: 0, zonas: 0, validaciones: 0, sitios: ['x'], ganadas: ['primer_reto'] });
   const r = crearReto(poi, f(['carta', 'falta']), AHORA);
   guardarReto(r, a);
   assert.equal(leerReto(a, AHORA + 1000).poi.nombre, 'Bar Sol');
@@ -55,4 +55,12 @@ test('almacenamiento tolerante: datos rotos, reto vencido hace tiempo y sin alma
   guardarReto(null, a); assert.equal(leerReto(a, AHORA), null);
   a.setItem('moondo.reto', '{"poi":{}}'); assert.equal(leerReto(a, AHORA), null);
   assert.doesNotThrow(() => registrar('reto', { getItem: () => null, setItem: () => { throw new Error('lleno'); } }));
+});
+
+test('validar un lugar nuevo da la insignia «Validador de nuevos lugares» y a la quinta, la de guardián', () => {
+  const a = mem();
+  assert.deepEqual(registrar('validacion', a).map((i) => i.id), ['validador']);
+  for (let i = 0; i < 3; i++) assert.deepEqual(registrar('validacion', a), []);
+  assert.deepEqual(registrar('validacion', a).map((i) => i.id), ['validador_5']);
+  assert.equal(leerStats(a).validaciones, 5);
 });

@@ -36,7 +36,19 @@
         <p id="lugar-resumen" class="meta"></p>
         <div id="lugar-huecos" class="lugar-huecos"></div>
         <div id="lugar-reto" class="lugar-reto" hidden><span id="lugar-reto-txt"></span><button type="button" id="lugar-reto-btn" class="secundario"></button></div>
-        <div class="lugar-bt"><button type="button" id="lugar-fusionar" class="secundario">Es el mismo sitio que…</button></div>
+        <div class="lugar-bt"><button type="button" id="lugar-fusionar" class="secundario">Es el mismo sitio que…</button> <button type="button" id="lugar-validar" class="secundario" hidden>Validar con foto del rótulo</button> <button type="button" id="lugar-denunciar" class="secundario">Denunciar este sitio</button></div>
+        <div id="lugar-denuncia" class="lugar-fusion" hidden>
+          <p class="meta"><b>Tienes que estar en el lugar</b> (a menos de 300 m). Se retira de la lista cuando lo denuncian dos personas distintas.</p>
+          <select id="denuncia-motivo" aria-label="Motivo de la denuncia">
+            <option value="no_esta_aqui">Este sitio no está aquí</option>
+            <option value="cerrado_definitivo">Está cerrado definitivamente</option>
+            <option value="nombre_incorrecto">El nombre es otro</option>
+            <option value="no_es_un_sitio">No es un sitio (ni negocio ni lugar de interés)</option>
+          </select>
+          <p id="denuncia-gps" class="meta" role="status"></p>
+          <div class="grandes"><button type="button" id="denuncia-enviar" disabled>Enviar denuncia</button><button type="button" id="denuncia-cancelar" class="secundario">Cancelar</button></div>
+          <div id="denuncia-resultado" aria-live="polite"></div>
+        </div>
         <div id="lugar-fusion" class="lugar-fusion" hidden></div>
       </div>
       <div id="trabajito" class="trabajito" hidden role="status">
@@ -81,16 +93,6 @@
               <button type="button" id="como-foto" class="secundario">📷 Con foto de la etiqueta o la carta</button>
               <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
             </div>
-          </div>
-          <div id="nuevo-sitio" class="rapida" hidden>
-            <h3>Añadir un sitio</h3>
-            <p class="meta"><b>Tienes que estar en el lugar:</b> se usa tu ubicación actual como la del sitio.</p>
-            <p id="nuevo-gps" class="meta" role="status"></p>
-            <select id="nuevo-tipo" aria-label="Tipo de sitio"></select>
-            <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
-            <p class="meta">No pongas nombres de personas ni domicilios. Otra persona tendrá que proponerlo también para que entre en la lista de la red.</p>
-            <div class="grandes"><button type="button" id="nuevo-publicar" disabled>Proponer sitio</button><button type="button" id="nuevo-cancelar" class="secundario">Cancelar</button></div>
-            <div id="nuevo-resultado" aria-live="polite"></div>
           </div>
           <div id="rapida" class="rapida" hidden>
             <div id="rapida-ico" class="cat-ico"></div>

@@ -1,0 +1,68 @@
+{
+  "id": "sitio.alta",
+  "version": 1,
+  "titulo": "Alta de un sitio (foto del rótulo)",
+  "descripcion": "Alguien que está en la puerta de un sitio (bar, tienda, museo, alojamiento…) lo propone para la lista de la red con una foto del rótulo como prueba de que existe allí. El nombre sale en la ubicación; aquí solo se dice de qué tipo es. La foto se anonimiza en el móvil, se usa para comprobar el rótulo y se descarta (queda su hash).",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "tipo"
+    ],
+    "properties": {
+      "tipo": {
+        "enum": [
+          "comida",
+          "alojamiento",
+          "comercio",
+          "supermercado",
+          "turismo",
+          "servicio"
+        ],
+        "title": "Tipo de sitio"
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "tipo": "comida"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Ponte en la puerta del sitio",
+      "Que se lea el nombre del rótulo",
+      "Evita que salgan personas en la foto"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "gps"
+    ],
+    "formato_original": "imagen_normal",
+    "max_imagenes": 1,
+    "imagen": "obligatoria"
+  },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [
+      "primer_plano_persona",
+      "menor"
+    ],
+    "precision_ubicacion_m": 50
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente",
+      "fuente_oficial"
+    ],
+    "corroboraciones_minimas": 1
+  },
+  "caducidad_dias": 365,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

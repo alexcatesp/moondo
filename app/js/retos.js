@@ -24,8 +24,10 @@ export const INSIGNIAS = [
   { id: 'cinco_retos', titulo: 'Cinco retos', cumple: (s) => s.retos >= 5 },
   { id: 'zona_completa', titulo: 'Zona completa', cumple: (s) => s.zonas >= 1 },
   { id: 'vecino_atento', titulo: 'Vecino atento', cumple: (s) => s.sitios.length >= 10 },
+  { id: 'validador', titulo: 'Validador de nuevos lugares', cumple: (s) => s.validaciones >= 1 },
+  { id: 'validador_5', titulo: 'Guardián del mapa (5 lugares validados)', cumple: (s) => s.validaciones >= 5 },
 ];
-export const statsVacias = () => ({ retos: 0, zonas: 0, sitios: [], ganadas: [] });
+export const statsVacias = () => ({ retos: 0, zonas: 0, validaciones: 0, sitios: [], ganadas: [] });
 
 /** Insignias que se acaban de ganar con estas estadísticas (las que ya estaban en `ganadas` no se repiten). */
 export function nuevasInsignias(stats) {
@@ -35,7 +37,7 @@ export function nuevasInsignias(stats) {
 export function leerStats(almacen = globalThis.localStorage) {
   try {
     const o = JSON.parse(almacen.getItem(CLAVE_STATS) || '{}');
-    return { retos: Math.max(0, Number(o.retos) | 0), zonas: Math.max(0, Number(o.zonas) | 0), sitios: Array.isArray(o.sitios) ? o.sitios.filter((x) => typeof x === 'string').slice(-200) : [], ganadas: Array.isArray(o.ganadas) ? o.ganadas.filter((x) => INSIGNIAS.some((i) => i.id === x)) : [] };
+    return { retos: Math.max(0, Number(o.retos) | 0), zonas: Math.max(0, Number(o.zonas) | 0), validaciones: Math.max(0, Number(o.validaciones) | 0), sitios: Array.isArray(o.sitios) ? o.sitios.filter((x) => typeof x === 'string').slice(-200) : [], ganadas: Array.isArray(o.ganadas) ? o.ganadas.filter((x) => INSIGNIAS.some((i) => i.id === x)) : [] };
   } catch { return statsVacias(); }
 }
 export function guardarStats(s, almacen = globalThis.localStorage) { try { almacen.setItem(CLAVE_STATS, JSON.stringify(s)); } catch { /* sin almacenamiento */ } }
@@ -45,6 +47,7 @@ export function registrar(que, almacen = globalThis.localStorage) {
   const s = leerStats(almacen);
   if (que === 'reto') s.retos++;
   else if (que === 'zona') s.zonas++;
+  else if (que === 'validacion') s.validaciones++;
   else if (que?.sitio && !s.sitios.includes(que.sitio)) s.sitios.push(que.sitio);
   const nuevas = nuevasInsignias(s);
   s.ganadas.push(...nuevas.map((i) => i.id));

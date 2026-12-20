@@ -33,6 +33,8 @@ export function claveDerivada(secretoHex, dominio, etiqueta) {
 /** Clave con la que se firma (y se retira) la evidencia cuya imagen principal tiene este hash. */
 export const claveEvidencia = (hashImagen) => claveDerivada(secretoLocal(), 'evidencia', hashImagen);
 /** Clave con la que este móvil verifica una evidencia: siempre la misma para ella, así rectificar sustituye (no suma). */
+/** Clave de este móvil para denunciar UN sitio (una por sitio: dos denuncias del mismo móvil sobre el mismo sitio son la misma persona). */
+export const claveDenuncia = (idLugar) => claveDerivada(secretoLocal(), 'denuncia-punto', idLugar);
 export const claveVerificacion = (idEvidencia) => claveDerivada(secretoLocal(), 'verificacion', idEvidencia);
 // ---- Clave de sesión (issue #3): varias fotos de una misma persona en un rato cuentan como UN testigo.
 // La sesión dura 1 hora contada desde la primera foto (la hora de captura, que ya es pública en la evidencia) y NO se

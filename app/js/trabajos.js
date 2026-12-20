@@ -4,6 +4,7 @@
 import { codificar } from './geohash.js';
 import { normalizarNombre } from './lugar.js';
 
+export const RADIO_DENUNCIA_M = 300; // para denunciar un sitio hay que estar a menos de esto (lo mismo que exige el nodo)
 export const RADIO_M = 150;          // a cuánto de un punto se propone el trabajito
 export const MARGEN_PUNTO_M = 250;   // un dato cuenta para un punto si está a menos de esto (la ubicación publicada va redondeada)
 export const LARGO_ZONA = 5;
