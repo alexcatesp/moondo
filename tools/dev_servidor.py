@@ -347,7 +347,7 @@ def cargar_puntos(ruta):
     return len(ok)
 
 
-def puntos_de(prefijos, maximo=300):
+def puntos_de(prefijos, maximo=800):
     """Puntos cuyo geohash empieza por alguno de los prefijos (1-6 caracteres: una zona gruesa, nunca una posición exacta)."""
     ps = [p for p in prefijos if re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{3,6}", p)][:6]
     todos = unir_puntos([PUNTOS["curada"], PUNTOS["lista"], PUNTOS["extra"]() if PUNTOS["extra"] else []])

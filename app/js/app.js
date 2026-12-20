@@ -962,7 +962,7 @@ function mostrarTrabajito(t, prog = null) {
     const hoy = new Date().toISOString().slice(0, 10);
     if (prog.completo && localStorage.getItem('moondo.zona-completa') !== hoy) { localStorage.setItem('moondo.zona-completa', hoy); decir('¡Zona completa! Todo lo de alrededor está al día. Gracias.', 'contento'); }
   }
-  if (!t) { if (hayPuzzle) $('#trabajito-txt').textContent = prog.completo ? '¡Zona completa!' : 'Nada urgente a tu lado.'; return; }
+  if (!t) { if (hayPuzzle) $('#trabajito-txt').textContent = prog.completo ? '¡Zona completa!' : `Ningún sitio a menos de ${RADIO_M} m: cuando pases cerca de uno, te propondré completar sus datos.`; return; }
   $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
     navigator.serviceWorker.ready.then((r) => r.showNotification('Moondo: un trabajito cerca', { body: TEXTO_TAREA[t.tarea](t.poi.nombre), tag: 'trabajito', icon: './icono.svg' })).catch(() => {});
@@ -977,8 +977,8 @@ async function buscarTrabajitos(forzar = false) {
     const base = (nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
     if (!pos || !base) return mostrarTrabajito(null);
     cargarUsoZona(base, pos);
-    const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_PUZZLE_M, 5).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
-    const cercanos = (r.ok ? (await r.json()).puntos : []).filter((p) => distanciaM(pos, p) <= RADIO_PUZZLE_M).slice(0, 40);
+    const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_PUZZLE_M, 6).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    const cercanos = (r.ok ? (await r.json()).puntos : []).filter((p) => distanciaM(pos, p) <= RADIO_PUZZLE_M).sort((a, b) => distanciaM(pos, a) - distanciaM(pos, b)).slice(0, 40); // los 40 más cercanos
     if (!cercanos.length) return mostrarTrabajito(null);
     const celdas = [...new Set(cercanos.flatMap((p) => celdasParaRadio(p.lat, p.lon, MARGEN_PUNTO_M, 6)))];
     const ev = await consultar(ajustes().relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });

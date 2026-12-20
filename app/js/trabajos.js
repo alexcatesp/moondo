@@ -1,6 +1,6 @@
 // «Trabajitos» por cercanía (fase 1, local): una lista de puntos de interés (negocios, comercios…) y, EN EL MÓVIL, qué sitios
 // cercanos necesitan que alguien actualice sus datos (carta, precios, si siguen abiertos…). Nada de esto envía tu posición
-// exacta: la app pide al nodo los puntos de una zona gruesa (geohash de 5 ≈ 5 km) y calcula la cercanía aquí. Ver docs/TRABAJOS.md.
+// exacta: la app pide al nodo los puntos de una zona gruesa (geohash de 6 ≈ 1 km) y calcula la cercanía aquí. Ver docs/TRABAJOS.md.
 import { codificar } from './geohash.js';
 import { normalizarNombre } from './lugar.js';
 
