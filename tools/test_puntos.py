@@ -87,10 +87,12 @@ class Curada(unittest.TestCase):
     def setUp(self):
         self.antes = (list(ds.EVENTOS), ds.PUNTOS["lista"], ds.PUNTOS["curada"], ds.PUNTOS["extra"])
         self.dir = tempfile.TemporaryDirectory()
+        ds.LISTAS.clear()
 
     def tearDown(self):
         ds.EVENTOS[:], ds.PUNTOS["lista"], ds.PUNTOS["curada"], ds.PUNTOS["extra"] = self.antes[0], self.antes[1], self.antes[2], self.antes[3]
         nodo._CACHE_PUNTOS["n"] = -1
+        ds.LISTAS.clear()
         self.dir.cleanup()
 
     def lista(self, puntos, sk=None):
