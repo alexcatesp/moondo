@@ -171,6 +171,39 @@ export async function extraerConVision({ url, modelo }, canvas) {
   return { ...sanearExtraccion(crudo), motor: `modelo de visión (${modelo})` };
 }
 
+// ------------------------------------------------------------ horario (cartel de la puerta)
+const DIAS = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
+const ALIAS_DIA = { lunes: 'lun', martes: 'mar', miercoles: 'mie', miércoles: 'mie', jueves: 'jue', viernes: 'vie', sabado: 'sab', sábado: 'sab', domingo: 'dom', mon: 'lun', tue: 'mar', wed: 'mie', thu: 'jue', fri: 'vie', sat: 'sab', sun: 'dom', mi: 'mie', mie: 'mie', sa: 'sab', do: 'dom', lu: 'lun', ma: 'mar', ju: 'jue', vi: 'vie' };
+const dia = (d) => { const k = String(d ?? '').trim().toLowerCase().replace(/\.$/, ''); return DIAS.includes(k) ? k : ALIAS_DIA[k] ?? null; };
+const hora = (h) => { const m = /^(\d{1,2})[:.hH](\d{2})$/.exec(String(h ?? '').trim()) || /^(\d{1,2})$/.exec(String(h ?? '').trim()); if (!m) return null; const hh = Number(m[1]), mm = Number(m[2] ?? 0); return hh <= 23 && mm <= 59 ? `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}` : null; };
+/** Limpia lo que devuelva un motor para que cumpla el módulo `horario`: días y horas válidos, sin repetidos; lo dudoso se descarta. */
+export function sanearHorario(crudo) {
+  const franjas = [];
+  for (const f of Array.isArray(crudo?.franjas) ? crudo.franjas : []) {
+    const d = dia(f?.dia), desde = hora(f?.desde), hasta = hora(f?.hasta);
+    if (!d || !desde || !hasta || desde === hasta || franjas.length >= 28) continue;
+    if (!franjas.some((x) => x.dia === d && x.desde === desde && x.hasta === hasta)) franjas.push({ dia: d, desde, hasta });
+  }
+  franjas.sort((a, b) => DIAS.indexOf(a.dia) - DIAS.indexOf(b.dia) || a.desde.localeCompare(b.desde));
+  const r = { franjas };
+  if (typeof crudo?.nota === 'string' && crudo.nota.trim()) r.nota = crudo.nota.trim().replace(/\s+/g, ' ').slice(0, 200);
+  return r;
+}
+const PROMPT_HORARIO = 'Lee el horario de apertura del cartel de la foto. Devuelve JSON con "franjas": una por cada tramo, con "dia" (lun, mar, mie, jue, vie, sab o dom), "desde" y "hasta" en HH:MM de 24 horas. Un día con descanso al mediodía lleva dos franjas; un día cerrado no lleva ninguna; si el cartel dice "L-V" repite la franja en cada día de lunes a viernes. En "nota" pon solo festivos, verano u otras salvedades escritas. No inventes nada ilegible. Ignora teléfonos y nombres de personas.';
+const ESQUEMA_HORARIO = { type: 'object', required: ['franjas'], properties: { franjas: { type: 'array', items: { type: 'object', required: ['dia', 'desde', 'hasta'], properties: { dia: { type: 'string' }, desde: { type: 'string' }, hasta: { type: 'string' } } } }, nota: { type: 'string' } } };
+export async function extraerHorarioConVision({ url, modelo }, canvas) {
+  const b64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+  const r = await conTiempo(`${url}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: modelo, stream: false, think: false, format: ESQUEMA_HORARIO, options: { temperature: 0 },
+      messages: [{ role: 'user', content: PROMPT_HORARIO, images: [b64] }] }),
+  }, 180000);
+  if (!r.ok) throw new Error('el modelo respondió ' + r.status);
+  const cuerpo = await r.json();
+  return { ...sanearHorario(JSON.parse(cuerpo.message?.content || '{}')), motor: `modelo de visión (${modelo})` };
+}
+
 // ------------------------------------------------------------ ¿qué hay en la foto? (sugerir el tipo)
 /** Limpia las sugerencias de un modelo: solo módulos conocidos, etiquetas cortas, sin repetidos. */
 export function sanearSugerencias(crudo, ids) {

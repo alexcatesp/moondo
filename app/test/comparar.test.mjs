@@ -28,3 +28,10 @@ test('contacto: teléfono por dígitos, web por dominio; un campo distinto contr
   assert.equal(compararDatos('negocio.contacto', { telefono: '983000000' }, { web: 'https://a.org' }).resultado, 'no_concluyente');
 });
 test('tipos sin comparador: no se decide nada', () => { assert.equal(compararDatos('urbano.desperfecto', {}, {}).resultado, 'no_concluyente'); });
+
+test('horario: mismas franjas confirman; muy distintas contradicen; vacío no concluye', () => {
+  const a = { franjas: [{ dia: 'lun', desde: '09:00', hasta: '14:00' }, { dia: 'mar', desde: '09:00', hasta: '14:00' }] };
+  assert.equal(compararDatos('horario', a, { franjas: [...a.franjas] }).resultado, 'confirma');
+  assert.equal(compararDatos('horario', a, { franjas: [{ dia: 'sab', desde: '10:00', hasta: '12:00' }] }).resultado, 'contradice');
+  assert.equal(compararDatos('horario', a, { franjas: [] }).resultado, 'no_concluyente');
+});

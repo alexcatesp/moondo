@@ -47,7 +47,16 @@ function compararContacto(a, b) {
   return iguales === comunes ? res('confirma', 1, `${iguales} campo(s) coinciden.`) : res('contradice', iguales / comunes, `${comunes - iguales} de ${comunes} campos son distintos.`);
 }
 
+function compararHorario(a, b) {
+  const k = (d) => new Set((d?.franjas || []).map((f) => `${f.dia} ${f.desde}-${f.hasta}`));
+  const x = k(a), y = k(b);
+  if (!x.size || !y.size) return res('no_concluyente', 0, 'Falta un horario.');
+  const comunes = [...x].filter((f) => y.has(f)).length, total = new Set([...x, ...y]).size, sim = comunes / total;
+  return sim >= 0.8 ? res('confirma', sim, `${comunes} de ${total} franjas coinciden.`) : sim <= 0.5 ? res('contradice', sim, `Solo ${comunes} de ${total} franjas coinciden.`) : res('no_concluyente', sim, 'Los horarios se parecen pero no coinciden.');
+}
+
 export function compararDatos(tipo, antiguos, nuevos) {
+  if (tipo === 'horario') return compararHorario(antiguos, nuevos);
   if (CON_LINEAS.has(tipo)) return compararLineas(antiguos, nuevos);
   if (tipo === 'incidencia') return compararIncidencia(antiguos, nuevos);
   if (tipo === 'negocio.contacto') return compararContacto(antiguos, nuevos);

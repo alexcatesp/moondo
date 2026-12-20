@@ -17,7 +17,7 @@ export const TAREAS = {
   ticket: { vigencia: 60, cubre: (r) => r.tipo === 'restaurante.ticket' },
   precio: { vigencia: 30, cubre: (r) => r.tipo === 'supermercado.precios' },
   oferta: { vigencia: 14, cubre: (r) => r.tipo === 'supermercado.precios' && ((r.etiquetas || []).includes('oferta') || (r.datos?.items || []).some((i) => i.oferta)) },
-  horario: { vigencia: 90, cubre: (r) => r.tipo === 'incidencia' && r.datos?.categoria === 'horario' },
+  horario: { vigencia: 90, cubre: (r) => r.tipo === 'horario' || (r.tipo === 'incidencia' && r.datos?.categoria === 'horario') }, // la nota libre antigua también vale
 };
 /** «Cerrado por un tiempo» (vacaciones, motivos personales): un aviso que dura una semana, no un dato del semáforo. «Abierto» no se pregunta: lo normal es estarlo. */
 export const CIERRE_DIAS = 7;

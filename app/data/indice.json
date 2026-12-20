@@ -19,6 +19,12 @@
       "archivo": "contenedor.v1.json"
     },
     {
+      "id": "horario",
+      "version": 1,
+      "titulo": "Horario de un sitio",
+      "archivo": "horario.v1.json"
+    },
+    {
       "id": "incidencia",
       "version": 1,
       "titulo": "Incidencia de un toque (sin foto)",

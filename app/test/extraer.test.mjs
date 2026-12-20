@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsearCarta, sanearExtraccion } from '../js/extraer.js';
+import { parsearCarta, sanearExtraccion, sanearHorario } from '../js/extraer.js';
 
 test('parsearCarta: precios con puntos de relleno, €, coma/punto y secciones', () => {
   const r = parsearCarta('BOCADILLOS\nBocadillo de lomo .......... 5,50 €\nCaña 1,80€\nPOSTRES:\nTarta de queso 4.50');
@@ -52,4 +52,16 @@ test('sanearSugerencias: solo módulos conocidos, «otro» con etiqueta, sin rep
   assert.equal(r.descripcion, 'Una carta');
   assert.deepEqual(r.sugerencias.map((s) => [s.modulo, s.etiqueta]), [['carta.restaurante', undefined], ['otro', 'Árbol de Navidad']]);
   assert.deepEqual(sanearSugerencias(undefined, ids), { descripcion: '', sugerencias: [] });
+});
+
+test('sanearHorario: días con alias, horas válidas, sin repetidos ni franjas vacías, ordenado', () => {
+  const r = sanearHorario({ franjas: [
+    { dia: 'Sábado', desde: '10', hasta: '14:00' }, { dia: 'lunes', desde: '17.00', hasta: '20:30' }, { dia: 'lun', desde: '9:00', hasta: '14:00' },
+    { dia: 'lun', desde: '09:00', hasta: '14:00' }, { dia: 'festivo', desde: '09:00', hasta: '10:00' }, { dia: 'mar', desde: '25:00', hasta: '10:00' }, { dia: 'mar', desde: '08:00', hasta: '08:00' },
+  ], nota: '  Agosto   cerrado ' });
+  assert.deepEqual(r.franjas, [
+    { dia: 'lun', desde: '09:00', hasta: '14:00' }, { dia: 'lun', desde: '17:00', hasta: '20:30' }, { dia: 'sab', desde: '10:00', hasta: '14:00' },
+  ]);
+  assert.equal(r.nota, 'Agosto cerrado');
+  assert.deepEqual(sanearHorario(null), { franjas: [] });
 });

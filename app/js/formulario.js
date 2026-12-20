@@ -50,20 +50,21 @@ export function formularioDatos(esquema) {
   const hayFilasRellenas = {};
   for (const [nombre, sub] of Object.entries(esquema.properties || {})) {
     if (sub.type === 'array' && sub.items?.type === 'object') {
-      // Lista de tarjetas con desplazamiento horizontal (la página no se desplaza): una tarjeta por producto.
+      // Lista de tarjetas con desplazamiento horizontal (la página no se desplaza): una tarjeta por producto (o franja, en los horarios).
+      const [unidad, unidades] = nombre === 'franjas' ? ['franja', 'franjas'] : ['producto', 'productos'];
       const carril = el('div', { class: 'carril', tabindex: '0', role: 'group', 'aria-label': (sub.title || etiqueta(nombre)) });
       const lecturas = [];
       const nodos = [];
       const info = el('span', { class: 'meta' });
       const actual = () => Math.min(nodos.length - 1, Math.max(0, Math.round(carril.scrollLeft / Math.max(1, nodos[0]?.offsetWidth + 10 || 1))));
-      const pintarInfo = () => { info.textContent = `${nodos.length} ${nodos.length === 1 ? 'producto' : 'productos'} · ${actual() + 1} de ${nodos.length} · desliza ↔`; };
+      const pintarInfo = () => { info.textContent = `${nodos.length} ${nodos.length === 1 ? unidad : unidades} · ${actual() + 1} de ${nodos.length} · desliza ↔`; };
       carril.addEventListener('scroll', pintarInfo, { passive: true });
       const irA = (i) => requestAnimationFrame(() => { carril.scrollTo({ left: i * ((nodos[0]?.offsetWidth || 0) + 10), behavior: 'smooth' }); pintarInfo(); });
       const anadir = (valores, enfocar = true) => {
         const fila = el('div', { class: 'fila' });
         const campos = Object.entries(sub.items.properties).map(([n, s]) => ({ n, ...campo(n, s, (sub.items.required || []).includes(n)) }));
-        const cab = el('div', { class: 'fila-cab' }, el('b', {}, 'Producto'),
-          el('button', { type: 'button', class: 'secundario', 'aria-label': 'Quitar este producto', onclick: () => { const k = nodos.indexOf(fila); fila.remove(); nodos.splice(k, 1); lecturas.splice(k, 1); if (!nodos.length) anadir(undefined, false); pintarInfo(); } }, 'Quitar'));
+        const cab = el('div', { class: 'fila-cab' }, el('b', {}, unidad[0].toUpperCase() + unidad.slice(1)),
+          el('button', { type: 'button', class: 'secundario', 'aria-label': `Quitar ${unidad === 'franja' ? 'esta' : 'este'} ${unidad}`, onclick: () => { const k = nodos.indexOf(fila); fila.remove(); nodos.splice(k, 1); lecturas.splice(k, 1); if (!nodos.length) anadir(undefined, false); pintarInfo(); } }, 'Quitar'));
         fila.append(cab);
         campos.forEach((c) => { fila.append(c.nodo); c.nodo.dataset.cp = c.n; if (valores?.[c.n] != null) c.entrada.value = String(valores[c.n]); });
         const obtener = () => {
