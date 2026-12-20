@@ -32,5 +32,6 @@ jobs:
       - run: python3 tools/test_mcp.py
       - run: python3 tools/test_uso.py
       - run: python3 tools/test_puntos.py
+      - run: python3 tools/test_listas.py
       - run: python3 tools/test_importar.py
       - run: node --test --test-concurrency=1 "app/test/*.test.mjs"

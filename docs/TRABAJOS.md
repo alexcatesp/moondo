@@ -44,3 +44,8 @@ Objetivo: que quien usa la app cerca de un sitio (restaurante, comercio…) pued
 ## Corroborar volviendo a capturar, y retos de sesión
 
 Un dato naranja (vigente pero con menos confirmaciones de las que pide su módulo) no se confirma con un clic —se podría «confirmar» sin haber mirado—: la ficha ofrece **Volver a capturar**. La captura nueva se compara con la existente (`app/js/comparar.js`): carta/precios/ticket por nombre de producto y precio (≥80 % de coincidencias confirma; >30 % de precios distintos contradice), incidencias por categoría (abierto frente a cerrado contradice), contacto por dígitos del teléfono y dominio de la web. Si el resultado es concluyente y la captura es de otra sesión, la app firma una verificación `corroboracion_independiente` que apunta a la captura nueva. Los **retos** (`app/js/retos.js`) son locales y simbólicos: completar hasta 3 datos del sitio en una hora; cuentan los datos vigentes, no la cantidad, y no hay nada canjeable.
+
+
+## Las listas curadas viajan entre nodos
+
+Un nodo con `--curadores CLAVE` copia, de los vecinos que descubre, las listas firmadas por esos curadores (`GET /nodo/listas`): solo si la firma vale, no está fechada en el futuro y es más reciente que la que ya tenía. Un nodo sin suscripción no adopta nada ni reenvía nada. Así una lista sembrada desde datos abiertos llega a todos los nodos que confían en ese curador sin que cada operador la cargue a mano; quien la firma es responsable de su contenido (revisa antes los nombres que identifiquen a una persona).
