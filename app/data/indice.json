@@ -13,6 +13,12 @@
       "archivo": "carta.restaurante.v1.json"
     },
     {
+      "id": "contenedor",
+      "version": 1,
+      "titulo": "Contenedor (punto de recogida o reciclaje)",
+      "archivo": "contenedor.v1.json"
+    },
+    {
       "id": "incidencia",
       "version": 1,
       "titulo": "Incidencia de un toque (sin foto)",

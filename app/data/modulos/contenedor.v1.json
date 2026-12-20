@@ -1,0 +1,83 @@
+{
+  "id": "contenedor",
+  "version": 1,
+  "titulo": "Contenedor (punto de recogida o reciclaje)",
+  "descripcion": "Dónde hay un contenedor y de qué tipo: vidrio, papel y cartón, envases, ropa, aceite usado, compostaje o residuos urbanos (resto). Una pulsación; la ubicación sale del GPS y no lleva foto. A diferencia de una incidencia, es un elemento estable de la calle: caduca al año y cualquiera que pase puede decir «sigue igual» o «ya no está».",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+      "categoria"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "categoria": {
+        "enum": [
+          "vidrio",
+          "papel",
+          "envases",
+          "ropa",
+          "aceite",
+          "compost",
+          "resto"
+        ],
+        "title": "Tipo de contenedor",
+        "description": "Identificador estable; la etiqueta y el icono viven en app/js/categorias.js."
+      },
+      "nota": {
+        "type": "string",
+        "maxLength": 200,
+        "title": "Nota (opcional)",
+        "description": "Un dato mínimo si hace falta, p. ej. el horario «L-V 9-14». Sin datos personales."
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "categoria": "vidrio"
+    },
+    {
+      "categoria": "ropa",
+      "nota": "junto al parque"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Elige «Contenedores»",
+      "Escoge el tipo",
+      "Espera a que el GPS te ubique"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "gps"
+    ],
+    "formato_original": "imagen_normal",
+    "imagen": "ausente"
+  },
+  "extraccion": {
+    "metodo_por_defecto": "manual",
+    "instrucciones": "No hay extracción: el tipo lo elige la persona con un toque."
+  },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [],
+    "precision_ubicacion_m": 20
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente"
+    ],
+    "corroboraciones_minimas": 2
+  },
+  "estados": [
+    "vigente",
+    "resuelto"
+  ],
+  "caducidad_dias": 365,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

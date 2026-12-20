@@ -723,12 +723,16 @@ async function elegirCategoria(c) {
   if (c.solo_manual) { nav.categoria = c.id; return iniciarManual(); } // datos que no se leen de una foto (contacto): directo al formulario
   if (c.aporte !== 'toque') { nav.categoria = c.id; return pintarNivel(); } // con datos: preguntar cómo (a mano o con foto)
   rapidaCat = c;
-  cap.modulo = await modulo('incidencia/v1'); // la precisión de la ubicación sale del módulo
+  cap.modulo = await modulo(`${c.modulo}/v1`); // la precisión de la ubicación sale del módulo
   $('#inicio-captura').hidden = true;
   $('#rapida').hidden = false;
   vaciar($('#rapida-ico')); $('#rapida-ico').replaceWith(Object.assign(tileCategoria(c), { id: 'rapida-ico' }));
   $('#rapida-etiqueta').textContent = c.etiqueta;
   $('#rapida-nota').value = '';
+  const selTipo = $('#rapida-tipo');
+  vaciar(selTipo);
+  selTipo.hidden = !c.opciones;
+  for (const [v, t] of c.opciones || []) selTipo.append(el('option', { value: v }, t));
   $('#rapida-sitio').value = cap.nombreLugar || ''; // desde la ficha de un sitio ya se sabe cuál es
   $('#rapida-sitio').hidden = !!cap.nombreLugar;
   $('#rapida-etiqueta').textContent = c.etiqueta + (cap.nombreLugar ? ` · ${cap.nombreLugar}` : '');
@@ -763,7 +767,7 @@ async function publicarRapida() {
       ubicacion: { ...cap.ubicacion, ...($('#rapida-sitio').value.trim() ? { nombre: $('#rapida-sitio').value.trim().slice(0, 80) } : {}) },
       privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
       licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
-      datos: { categoria: rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: ['incidencia'],
+      datos: { categoria: rapidaCat.opciones ? $('#rapida-tipo').value : rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: [m.id],
     };
     const errDatos = validar(m.esquema_datos, registro.datos);
     if (errDatos.length) throw new Error('Datos no válidos: ' + errDatos.join('; '));
@@ -1524,7 +1528,7 @@ function pintarTarjeta(t, cfg) {
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
-      ...(r.tipo === 'incidencia'
+      ...(r.tipo === 'incidencia' || r.tipo === 'contenedor'
         ? [el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Sigue igual'),
           el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'Ya no está')]
         // Los datos (carta, precios…) no se confirman con un clic: se vuelve a capturar y se comparan las dos lecturas.

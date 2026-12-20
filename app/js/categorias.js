@@ -21,6 +21,7 @@ export const SECTORES = [
     cat('obstaculo', 'Obstáculo', 'naranja', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
     cat('contenedor', 'Contenedor lleno', 'naranja', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>'),
     cat('semaforo', 'Semáforo roto', 'naranja', 'incidencia', 'toque', '<rect x="8" y="3" width="8" height="15" rx="2.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="12" cy="14" r="1.2"/><path d="M12 18v3"/>'),
+    cat('contenedores', 'Contenedores', 'verde', 'contenedor', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/><path d="M12 11.5v6"/>', { opciones: [['vidrio', 'Vidrio'], ['papel', 'Papel y cartón'], ['envases', 'Envases'], ['ropa', 'Ropa'], ['aceite', 'Aceite usado'], ['compost', 'Compostaje'], ['resto', 'Resto (basura general)']] }),
   ] },
   { id: 'negocios', etiqueta: 'Negocios', familia: 'verde', tareas: ['abierto', 'horario', 'contacto'], icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
     cat('abierto', 'Abierto', 'verde', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'),
