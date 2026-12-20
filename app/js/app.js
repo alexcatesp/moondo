@@ -286,8 +286,7 @@ async function iniciarCaptura() {
   $('#mascota-grande').append(mascotaGrande);
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
-  $('#nuevo-cancelar').addEventListener('click', () => { nav.sector = null; reiniciarCaptura(); });
-  $('#nuevo-foto').addEventListener('click', seguirAlta);
+  gestosAlta();
   $('#nivel-atras').addEventListener('click', atrasNivel);
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
@@ -731,35 +730,110 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
 /** «Añadir un sitio»: sin foto (la prueba es que nadie lo denuncie); el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
+// Alta de un sitio por gestos, sin botones: (1) mapa con tu posición; con GPS <10 m una flecha invita a deslizar a la derecha; (2) el nombre;
+// otro deslizamiento a la derecha confirma (un tick que crece y se pone verde); a la izquierda, desde la primera pantalla, una X cancela.
+const ns = { pantalla: 'a', gpsListo: false, t0: 0, activo: false };
+const PRECISION_ALTA_M = 10;
 function iniciarAlta(tipo) {
+  tipo ||= tipoSitioPorId('comercio'); // (la ficha de un sitio sin tipo conocido)
   cap.preelegido = ALTA;
   cap.sinFoto = false;
+  cap.altaTipo = tipo.id;
+  Object.assign(ns, { pantalla: 'a', gpsListo: false, t0: Date.now(), activo: true });
   $('#inicio-captura').hidden = true;
-  $('#nuevo-sitio').hidden = false;
-  const sel = $('#nuevo-tipo');
-  vaciar(sel);
-  cap.altaTipo = null;
-  $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = true;
-  $('#nuevo-tipo').hidden = $('#nuevo-tipo-tit').hidden = !!tipo; // el tipo ya viene elegido de la rejilla principal
-  $('#nuevo-titulo').textContent = tipo ? `Añadir: ${tipo.corta || tipo.etiqueta}` : 'Añadir un sitio';
-  const elegir = (t, b) => { cap.altaTipo = t.id; for (const x of sel.children) x.setAttribute('aria-pressed', String(x === b)); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; $('#nuevo-nombre').focus(); listo(); };
-  for (const t of TIPOS_SITIO) { const b = el('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': t.etiqueta }, tileCategoria(t), el('span', {}, t.etiqueta)); b.addEventListener('click', () => elegir(t, b)); sel.append(b); }
+  const raiz = $('#nuevo-sitio');
+  raiz.hidden = false; raiz.classList.remove('en-b');
+  for (const id of ['ns-ico', 'ns-ico-b']) { const x = Object.assign(tileCategoria(tipo), { id }); $('#' + id).replaceWith(x); }
+  $('#ns-a').hidden = false; $('#ns-b').hidden = true;
   $('#nuevo-nombre').value = cap.nombreLugar || '';
-  if (tipo) { const b = [...sel.children].find((x) => x.getAttribute('aria-label') === tipo.etiqueta); b ? b.click() : (cap.altaTipo = tipo.id); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; }
-  $('#nuevo-foto').disabled = true;
-  $('#nuevo-gps').textContent = 'Obteniendo posición…';
-  decir('Ponte en la puerta del sitio y dime cómo se llama: no hace falta foto.', 'feliz');
-  function listo() { $('#nuevo-foto').disabled = !(cap.ubicacion && cap.altaTipo && $('#nuevo-nombre').value.trim()); }
-  ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; listo(); })
-    .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
-  $('#nuevo-nombre').oninput = listo;
+  $('#ns-gps').textContent = 'Buscando tu posición…';
+  decir('Ponte en el sitio.', 'feliz');
+  vis.miniMapa?.destruir();
+  const mapa = crearMapa($('#ns-mapa-lienzo'), { urlTesela, centro: { lat: 41.41, lon: -4.59 }, z: 18 });
+  vis.miniMapa = mapa; let centrado = false;
+  alPosicion = (p) => {
+    if (!centrado || p.precision <= PRECISION_ALTA_M) { mapa.centrar(p.lat, p.lon, p.precision > 60 ? 17 : 19); centrado = true; }
+    mapa.ponerYo(p);
+    ns.gpsListo = p.precision < PRECISION_ALTA_M || (Date.now() - ns.t0 > 30000 && p.precision <= 20); // si no baja de 10 m en 30 s, se admite ≤20 m
+    $('#ns-gps').textContent = `±${Math.round(p.precision)} m`;
+    $('#ns-gps').classList.toggle('bien', ns.gpsListo);
+    actualizarAlta();
+  };
+  if (ultimaPos && Date.now() - ultimaPos.t < 20000 && ultimaPos.precision) alPosicion(ultimaPos);
+  ubicar().catch((e) => { $('#ns-gps').textContent = `Sin posición (${e.message})`; });
+  actualizarAlta();
+  raiz.focus({ preventScroll: true });
 }
-/** Alta de un sitio sin foto: tipo y nombre, y la misma pantalla de confirmación que un elemento (minimapa y GPS ≤20 m). La prueba es que nadie lo denuncie. */
-async function seguirAlta() {
-  cap.nombreLugar = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
+const nombreAlta = () => $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
+/** Qué indicadores se ven en reposo: la flecha (o el tick) solo cuando se puede avanzar. */
+function actualizarAlta() {
+  const puede = ns.pantalla === 'a' ? ns.gpsListo : nombreAlta().length >= 2;
+  const der = $('#ns-ind-der');
+  der.classList.toggle('lista', puede);
+  $('#nuevo-sitio').classList.toggle('en-b', ns.pantalla === 'b');
+}
+function pantallaAlta(cual) {
+  ns.pantalla = cual;
+  $('#ns-a').hidden = cual !== 'a'; $('#ns-b').hidden = cual !== 'b';
+  if (cual === 'a') $('#nuevo-nombre').blur();
+  actualizarAlta();
+  decir(cual === 'a' ? 'Ponte en el sitio.' : '¿Cómo se llama?', 'feliz');
+}
+function cancelarAlta() {
+  ns.activo = false; alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
+  nav.sector = null; reiniciarCaptura();
+}
+async function confirmarAlta() {
+  const nombre = nombreAlta();
   const t = tipoSitioPorId(cap.altaTipo);
-  $('#nuevo-sitio').hidden = true;
-  await abrirRapida({ id: 'nuevo_sitio', etiqueta: t.corta || t.etiqueta, modulo: 'sitio.alta', aporte: 'toque', familia: t.familia, icono: t.icono, sector: null, esAlta: true });
+  cap.nombreLugar = nombre;
+  rapidaCat = { id: 'nuevo_sitio', etiqueta: t.corta || t.etiqueta, modulo: 'sitio.alta', aporte: 'toque', familia: t.familia, icono: t.icono, sector: null, esAlta: true };
+  cap.modulo = await modulo('sitio.alta/v1');
+  $('#rapida-sitio').value = nombre; $('#rapida-nota').value = '';
+  vaciar($('#rapida-resultado'));
+  await publicarRapida(); // si sale bien, cierra y vuelve al principio; si no, el error queda en #rapida-resultado
+  const err = $('#rapida-resultado').textContent.trim();
+  if (err && !$('#nuevo-sitio').hidden) aviso(err, 'error');
+  else ns.activo = false;
+}
+/** Deslizamiento elástico: el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
+function gestosAlta() {
+  const raiz = $('#nuevo-sitio'), cont = $('#ns-contenido'), der = $('#ns-ind-der'), izq = $('#ns-ind-izq');
+  const UMBRAL = 90;
+  let x0 = null, dx = 0, id = null;
+  const puedeDer = () => (ns.pantalla === 'a' ? ns.gpsListo : nombreAlta().length >= 2);
+  const reposo = () => { cont.classList.add('suelta'); cont.style.transform = ''; for (const i of [der, izq]) { i.style.transform = ''; i.style.opacity = ''; i.classList.remove('listo', 'crece'); } };
+  const mover = (d) => {
+    const el = Math.sign(d) * Math.min(Math.abs(d) * 0.5, 80);
+    cont.classList.remove('suelta'); cont.style.transform = `translateX(${el}px)`;
+    const prog = Math.min(1, Math.abs(d) / UMBRAL);
+    if (d > 0) {
+      der.classList.add('crece');
+      const ok = puedeDer();
+      der.style.opacity = String(ok ? 0.45 + 0.55 * prog : 0.3); der.style.transform = `translateY(-50%) scale(${0.8 + (ok ? 0.7 : 0.1) * prog})`;
+      der.classList.toggle('listo', ok && prog >= 1);
+    } else if (d < 0 && ns.pantalla === 'a') {
+      izq.classList.add('crece');
+      izq.style.opacity = String(0.45 + 0.55 * prog); izq.style.transform = `translateY(-50%) scale(${0.8 + 0.7 * prog})`;
+      izq.classList.toggle('listo', prog >= 1);
+    }
+  };
+  const accion = (d) => {
+    if (d >= UMBRAL) {
+      if (!puedeDer()) { if (ns.pantalla === 'b') { $('#nuevo-nombre').classList.add('sacude'); setTimeout(() => $('#nuevo-nombre').classList.remove('sacude'), 400); $('#nuevo-nombre').focus(); } return; }
+      return ns.pantalla === 'a' ? pantallaAlta('b') : confirmarAlta();
+    }
+    if (d <= -UMBRAL) return ns.pantalla === 'a' ? cancelarAlta() : pantallaAlta('a');
+  };
+  raiz.addEventListener('pointerdown', (e) => { if (e.target.closest('input')) return; x0 = e.clientX; dx = 0; id = e.pointerId; });
+  raiz.addEventListener('pointermove', (e) => { if (x0 == null || e.pointerId !== id) return; dx = e.clientX - x0; if (Math.abs(dx) > 8) { try { raiz.setPointerCapture(id); } catch { /* sin captura */ } mover(dx); } });
+  const soltar = (e) => { if (x0 == null || (e && e.pointerId !== id)) return; const d = dx; x0 = null; dx = 0; reposo(); accion(d); };
+  raiz.addEventListener('pointerup', soltar); raiz.addEventListener('pointercancel', soltar);
+  raiz.addEventListener('keydown', (e) => { if (e.target.closest('input') && e.key !== 'Enter') return; if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); accion(UMBRAL); } else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); accion(-UMBRAL); } });
+  $('#nuevo-nombre').addEventListener('input', actualizarAlta);
+  const sinSalto = () => { for (const t of [50, 250, 600]) setTimeout(() => window.scrollTo(0, 0), t); }; // iOS desplaza la página al abrir el teclado: el nombre está arriba y se vuelve al origen
+  $('#nuevo-nombre').addEventListener('focus', sinSalto);
+  window.visualViewport?.addEventListener('resize', () => { if (!$('#nuevo-sitio').hidden) window.scrollTo(0, 0); });
 }
 /** Qué datos se podrán pedir en el sitio que propone esta aportación: según su sector, o según el tipo elegido en el alta. */
 const tareasDePunto = (registro) => registro.tipo === 'sitio.alta' ? (tipoSitioPorId(registro.datos?.tipo)?.tareas ?? []) : cap.preelegido?.sector;
@@ -2189,7 +2263,7 @@ async function arrancar() {
   $('#lugar-cerrado').addEventListener('click', () => { const s = sitioActual(); if (s) aportarDato(s.nombre, 'cerrado'); });
   // «Cerrado definitivamente» es la denuncia con ese motivo: con dos personas distintas cerca, el sitio se retira de la lista
   $('#lugar-cerrado-def').addEventListener('click', () => { abrirDenuncia(); $('#denuncia-motivo').value = 'cerrado_definitivo'; });
-  $('#lugar-validar').addEventListener('click', () => { const poi = vis.fichaPoi; if (!poi) return; ir('capturar'); reiniciarCaptura(); cap.nombreLugar = poi.nombre; cap.validando = poi; iniciarAlta(); });
+  $('#lugar-validar').addEventListener('click', () => { const poi = vis.fichaPoi; if (!poi) return; ir('capturar'); reiniciarCaptura(); cap.nombreLugar = poi.nombre; cap.validando = poi; iniciarAlta(TIPOS_SITIO.find((t) => t.tareas.length === poi.tareas?.length && t.tareas.every((x) => poi.tareas.includes(x)))); });
   $('#denuncia-cancelar').addEventListener('click', () => { $('#lugar-denuncia').hidden = true; });
   $('#denuncia-enviar').addEventListener('click', enviarDenuncia);
   $('#trabajito-si').addEventListener('click', empezarTrabajito);

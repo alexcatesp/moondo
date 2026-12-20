@@ -109,16 +109,20 @@
               <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
             </div>
           </div>
-          <div id="nuevo-sitio" class="rapida" hidden>
-            <h3 id="nuevo-titulo">Añadir un sitio</h3>
-            <p class="meta"><b>Tienes que estar en el lugar:</b> se usa tu ubicación actual como la del sitio. No hace falta foto: si el sitio no existe, otras personas lo denunciarán.</p>
-            <p id="nuevo-gps" class="meta" role="status"></p>
-            <p class="meta" id="nuevo-tipo-tit"><b>1.</b> ¿Qué tipo de sitio es?</p>
-            <div id="nuevo-tipo" class="rejilla-cat tipos-sitio" role="group" aria-label="Tipo de sitio"></div>
-            <p class="meta" id="nuevo-nombre-tit" hidden><b>2.</b> ¿Cómo se llama?</p>
-            <input id="nuevo-nombre" hidden type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
-            <p class="meta">Sin nombres de personas ni domicilios.</p>
-            <div class="grandes"><button type="button" id="nuevo-foto" disabled>Continuar</button><button type="button" id="nuevo-cancelar" class="secundario">Cancelar</button></div>
+          <div id="nuevo-sitio" class="rapida gesto" hidden tabindex="0" aria-label="Añadir un sitio. Desliza a la derecha para continuar y a la izquierda para cancelar o volver.">
+            <div id="ns-ind-izq" class="ns-ind ns-izq" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><path d="M16 16l16 16M32 16L16 32"/></svg></div>
+            <div id="ns-ind-der" class="ns-ind ns-der" aria-hidden="true"><svg class="ns-flecha" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg><svg class="ns-tick" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21"/><path d="M14 25l7 7 13-15"/></svg></div>
+            <div id="ns-contenido" class="ns-contenido">
+              <div id="ns-a" class="ns-pantalla">
+                <div id="ns-ico" class="cat-ico"></div>
+                <div class="mini-mapa mini-aviso-caja ns-mapa"><div id="ns-mapa-lienzo" class="mapa mapa-mini" role="img" aria-label="Tu posición y la precisión del GPS"></div></div>
+                <p id="ns-gps" class="ns-gps" role="status"></p>
+              </div>
+              <div id="ns-b" class="ns-pantalla" hidden>
+                <div id="ns-ico-b" class="cat-ico"></div>
+                <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio" aria-label="Nombre del sitio" autocomplete="off" enterkeyhint="done">
+              </div>
+            </div>
           </div>
           <div id="rapida" class="rapida" hidden>
             <div id="rapida-ico" class="cat-ico"></div>
