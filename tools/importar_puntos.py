@@ -71,7 +71,11 @@ def desde_osm(bbox, abrir=urllib.request.urlopen, servidor=OVERPASS):
     datos = json.loads(cuerpo)
     if not datos.get("elements") and datos.get("remark"):  # Overpass contesta 200 con un «remark» cuando se agota el tiempo o la memoria
         raise ValueError("Overpass no pudo completar la consulta: " + str(datos["remark"])[:200])
-    return semilla_puntos.convertir(datos)
+    brutos = len(datos.get("elements") or [])
+    puntos = semilla_puntos.convertir(datos)
+    # Diagnóstico: distingue «Overpass devolvió 0 elementos» (servidor o zona) de «devolvió elementos pero el filtro los descartó»
+    print(f"Overpass devolvió {brutos} elemento(s); {len(puntos)} con nombre y tareas utilizables.", file=sys.stderr)
+    return puntos
 
 
 def _limpio(nombre):
