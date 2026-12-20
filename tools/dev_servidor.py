@@ -310,25 +310,45 @@ def unir_puntos(listas, radio_m=150):
     return salida
 
 
-def cargar_lista_curada(ruta, curadores):
-    """Carga una lista curada firmada (schemas/listapuntos.schema.json) SOLO si su curador está entre los suscritos y la firma vale."""
+LISTAS = {}  # curador (hex) -> lista curada firmada, tal cual (para reenviarla a otros nodos); PUNTOS["curada"] es su unión
+MAX_LISTA_BYTES = 2_000_000
+
+
+def admitir_lista(d, curadores):
+    """Admite una lista curada firmada (schemas/listapuntos.schema.json) SOLO si su curador está entre los suscritos, la firma vale y
+    es más reciente que la que ya se tenía de ese curador. Devuelve cuántos puntos tiene si se adoptó, o None si no hacía falta."""
     import nucleo
-    d = json.loads(Path(ruta).read_text(encoding="utf-8"))
-    if d.get("curador") not in curadores:
+    if not isinstance(d, dict) or not isinstance(d.get("puntos"), list) or d.get("curador") not in curadores:
         raise ValueError("el curador de la lista no está entre los suscritos (--curadores)")
+    if len(json.dumps(d)) > MAX_LISTA_BYTES or not isinstance(d.get("fecha"), str) or not isinstance(d.get("firma"), str):
+        raise ValueError("lista demasiado grande o mal formada")
     if not nucleo.firma_valida(d, d["curador"], d["firma"]):
         raise ValueError("firma de la lista inválida")
+    if d["fecha"] > time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 86400)):
+        raise ValueError("lista fechada en el futuro")
+    previa = LISTAS.get(d["curador"])
+    if previa and previa["fecha"] >= d["fecha"]:
+        return None
+    LISTAS[d["curador"]] = d
     ok = []
-    for p in d["puntos"][:5000]:
-        try:
-            lat, lon, nombre = float(p["lat"]), float(p["lon"]), str(p["nombre"]).strip()[:100]
-            tareas = [t for t in p.get("tareas", []) if isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t)][:6]
-        except (KeyError, TypeError, ValueError):
-            continue
-        if nombre and -90 <= lat <= 90 and -180 <= lon <= 180 and (tareas or p.get("cerrado")):
-            ok.append({"nombre": nombre, "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": _gh(lat, lon, 8), **({"cerrado": True} if p.get("cerrado") else {})})
+    for lista in LISTAS.values():
+        for p in lista["puntos"][:5000]:
+            try:
+                lat, lon, nombre = float(p["lat"]), float(p["lon"]), str(p["nombre"]).strip()[:100]
+                tareas = [t for t in p.get("tareas", []) if isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t)][:6]
+            except (KeyError, TypeError, ValueError):
+                continue
+            if nombre and -90 <= lat <= 90 and -180 <= lon <= 180 and (tareas or p.get("cerrado")):
+                ok.append({"nombre": nombre, "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": _gh(lat, lon, 8), **({"cerrado": True} if p.get("cerrado") else {})})
     PUNTOS["curada"] = ok
-    return len(ok)
+    return len(d["puntos"])
+
+
+def cargar_lista_curada(ruta, curadores):
+    """Carga una lista curada desde un archivo (ver admitir_lista). Devuelve cuántos puntos tiene."""
+    d = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    n = admitir_lista(d, curadores)
+    return len(d["puntos"]) if n is None else n
 
 
 def cargar_puntos(ruta):

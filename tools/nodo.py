@@ -77,6 +77,7 @@ class Estado:
     peticiones = deque()
     inicio = time.time()
     certificado = None    # certificado de operador (tools/operadores.py) que acompaña al anuncio, o None
+    curadores = []        # claves de los curadores de listas de puntos a los que este nodo se suscribe (--curadores)
     moderadores = set()   # claves cuyas retiradas (kind 7773) acepta ESTE nodo
     tumbas = {}           # id de evento borrado -> clave que lo borró (kind 5): no se vuelve a aceptar
     tumbas_registro = {}  # id de registro (evidencia) retirado por moderadores -> True
@@ -539,6 +540,17 @@ async def ciclo():
                         E.candidatos.add(x)
         except Exception:
             pass
+        if E.curadores:  # listas curadas de puntos: solo de los curadores suscritos, con firma válida y más recientes (ds.admitir_lista)
+            try:
+                for lista in (await asyncio.to_thread(http_json, u + "/nodo/listas", 8)).get("listas", [])[:20]:
+                    try:
+                        n = ds.admitir_lista(lista, E.curadores)
+                        if n is not None:
+                            print(f"[nodo] lista curada de {lista['curador'][:8]} recibida de {u}: {n} puntos", flush=True)
+                    except ValueError:
+                        pass
+            except Exception:
+                pass
         if not E.sin_sync:
             try:
                 await sincronizar(u)
@@ -722,6 +734,8 @@ class Nodo(ds.Unico):
             self._saludo()
         if ruta.path == "/nodo":
             return self._json(anuncio())
+        if ruta.path == "/nodo/listas":  # las listas curadas firmadas que este nodo tiene (para que sus vecinos suscritos las copien)
+            return self._json({"listas": list(ds.LISTAS.values())})
         if ruta.path == "/nodo/directorio":
             vivos = [v["anuncio"] for v in E.vecinos.values() if v["anuncio"]["caduca"] > time.time()]
             return self._json({"nodos": [anuncio()] + vivos})
@@ -857,8 +871,9 @@ async def principal(args):
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
     ds.PUNTOS["extra"] = puntos_red
+    E.curadores = [c.strip() for c in args.curadores.split(",") if c.strip()]
     if args.lista_puntos:
-        n = ds.cargar_lista_curada(args.lista_puntos, [c.strip() for c in args.curadores.split(",") if c.strip()])
+        n = ds.cargar_lista_curada(args.lista_puntos, E.curadores)
         print(f"{n} puntos de la lista curada cargados", flush=True)
     if args.puntos:
         print(f"{ds.cargar_puntos(args.puntos)} puntos de interés cargados", flush=True)
