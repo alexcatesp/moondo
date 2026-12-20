@@ -655,6 +655,7 @@ function fijarFecha() {
 /** GPS: el primer dato suele ser malo (antena/wifi), así que se vigila la posición y se queda con la MEJOR. Se da por buena a ≤ 20 m o a los 8 s
  * (lo que haya), y se sigue afinando hasta 40 s mientras no se publique: la ubicación se actualiza sola si mejora. */
 let gpsVigia = null, gpsMejor = Infinity, ultimaPos = null; // ultimaPos: la última posición válida y cuándo se tomó
+let alPosicion = null; // quien quiera ver la posición del GPS afinándose (el minimapa de un elemento)
 function ubicar() {
   return new Promise((ok, ko) => {
     if (!navigator.geolocation) return ko(new Error('este navegador no ofrece geolocalización'));
@@ -672,6 +673,7 @@ function ubicar() {
         if (prec >= gpsMejor) return;
         gpsMejor = prec;
         ultimaPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now() };
+        alPosicion?.({ lat: p.coords.latitude, lon: p.coords.longitude, precision: prec });
         $('#lat').value = p.coords.latitude.toFixed(6);
         $('#lon').value = p.coords.longitude.toFixed(6);
         $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(prec)} m` + (prec > 20 ? ' (afinando…)' : '');
@@ -816,13 +818,32 @@ async function elegirCategoria(c) {
   vaciar(selTipo);
   selTipo.hidden = !c.opciones;
   for (const [v, t] of c.opciones || []) selTipo.append(el('option', { value: v }, t));
+  // Un elemento (banco, fuente, farola, contenedor…) se crea con un solo gesto: minimapa con la posición y su precisión, y «Confirmar» cuando baja de 20 m. Sin nombre ni nota: eso se añade después, dentro del elemento.
+  const elemento = c.modulo === 'lugar.publico' || c.modulo === 'contenedor';
   $('#rapida-sitio').value = cap.nombreLugar || ''; // desde la ficha de un sitio ya se sabe cuál es
-  $('#rapida-sitio').hidden = !!cap.nombreLugar;
+  $('#rapida-sitio').hidden = elemento || !!cap.nombreLugar;
+  $('#rapida-nota').hidden = elemento;
+  $('#rapida-publicar').textContent = elemento ? 'Confirmar' : 'Publicar';
+  $('#rapida-mapa').hidden = !elemento;
+  alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
   $('#rapida-etiqueta').textContent = c.etiqueta + (cap.nombreLugar ? ` · ${cap.nombreLugar}` : '');
   vaciar($('#rapida-resultado'));
   $('#rapida-publicar').disabled = true;
   decir(`${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
-  ubicar().then(() => { $('#rapida-publicar').disabled = !cap.ubicacion; $('#rapida-gps').textContent = $('#estado-gps').textContent; })
+  if (elemento) {
+    $('#rapida-mapa-lienzo').dataset.clave = '';
+    const mapa = crearMapa($('#rapida-mapa-lienzo'), { urlTesela, centro: { lat: 41.41, lon: -4.59 }, z: 18 });
+    vis.miniMapa = mapa; let centrado = false;
+    alPosicion = (p) => {
+      if (!centrado || p.precision <= 20) { mapa.centrar(p.lat, p.lon, p.precision > 60 ? 17 : 19); centrado = true; }
+      mapa.ponerYo(p);
+      const bien = p.precision <= 20;
+      $('#rapida-publicar').disabled = !bien;
+      $('#rapida-gps').textContent = bien ? `Precisión ${Math.round(p.precision)} m: ya puedes confirmar.` : `Precisión ${Math.round(p.precision)} m: espera a que baje de 20 m…`;
+    };
+    if (ultimaPos && Date.now() - ultimaPos.t < 20000 && ultimaPos.precision) alPosicion(ultimaPos);
+  }
+  ubicar().then(() => { if (!elemento) $('#rapida-publicar').disabled = !cap.ubicacion; if (!elemento) $('#rapida-gps').textContent = $('#estado-gps').textContent; })
     .catch((e) => { $('#rapida-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
   $('#rapida-gps').textContent = 'Obteniendo posición…';
 }
@@ -837,7 +858,7 @@ async function marcarAveria(r, titulo, incidencia = 'roto', detalle = '') {
 /** Qué averías se pueden marcar en cada elemento: [incidencia, texto del botón]. */
 const AVERIAS = { contenedores: [['contenedor', 'Lleno'], ['roto', 'Roto']], farola: [['iluminacion', 'No alumbra'], ['roto', 'Rota']] };
 function cerrarRapida(publicada) {
-  rapidaCat = null;
+  rapidaCat = null; alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
   if (publicada) nav.sector = null; // tras publicar se vuelve al principio; al cancelar, a las categorías del sector
   reiniciarCaptura();
 }

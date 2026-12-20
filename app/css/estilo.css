@@ -689,3 +689,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 .tipos-sitio button[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
 
 .averia-opc { display: flex; gap: .5rem; flex: 1 1 100%; } .averia-opc button { flex: 1; }
+
+/* Elemento de un toque: minimapa con la posición y la precisión del GPS */
+#rapida-mapa { width: 100%; position: relative; border-radius: var(--r-l); overflow: hidden; }
+@media (max-height: 700px) { #rapida #rapida-ico { width: 64px; height: 64px; } #rapida-mapa { height: clamp(100px, 20dvh, 150px); } }
