@@ -28,11 +28,16 @@
   <main>
     <section id="explorar" class="vista">
       <div class="barra">
-        <select id="filtro" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option></select>
+        <button type="button" id="filtro-btn" class="secundario filtro-btn" aria-haspopup="true" aria-expanded="false">Filtros</button>
         <button type="button" id="mi-sitio" class="secundario redondo" aria-label="Ir a mi posición" hidden>📍</button>
-        <button type="button" id="ver-mapa" class="secundario redondo" aria-label="Ver en el mapa">🗺</button>
+        <div class="seg3" role="group" aria-label="Cómo verlo">
+          <button type="button" data-modo="mapa" aria-label="Mapa" aria-pressed="true">🗺</button>
+          <button type="button" data-modo="tarjetas" aria-label="Lista por distancia" aria-pressed="false">☰</button>
+          <button type="button" data-modo="retos" aria-label="Retos: qué completar cerca" aria-pressed="false">🎯</button>
+        </div>
         <button type="button" id="refrescar" class="secundario redondo" aria-label="Actualizar">↻</button>
       </div>
+      <div id="filtro-panel" class="filtro-panel" hidden></div>
       <div id="lugar-cab" class="lugar-cab" hidden>
         <div class="lugar-tit"><b id="lugar-nombre"></b><button type="button" id="lugar-salir" class="secundario redondo" aria-label="Salir del lugar">✕</button></div>
         <p id="lugar-resumen" class="meta"></p>

@@ -401,3 +401,26 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .fila-ev { color: var(--tinta); background: var(--superficie); } .fe-txt .meta { color: var(--tenue); font-weight: 500; }
 .fila-ev.secundario, .fila-ev.secundario b { color: var(--tinta); } .fila-ev.secundario .meta { color: var(--tenue); }
 #lista .tarjeta.compacta, .tarjeta.compacta { flex: none; min-height: 0; } .tarjeta.compacta .cara-datos { min-height: 0; }
+
+/* Barra de Explorar: Filtros (desplegable con casillas) · mi posición · mapa/lista/retos · actualizar */
+.filtro-btn { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; padding: 0 .8rem; min-height: 46px; border-radius: 999px; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-btn::after { content: ' ▾'; }
+.seg3 { flex: none; display: flex; border: 1.5px solid var(--linea); border-radius: 999px; overflow: hidden; background: var(--superficie); }
+.seg3 button { min-height: 44px; width: 40px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--tinta); font-size: 1.05rem; box-shadow: none; }
+.seg3 button[aria-pressed="true"] { background: var(--grad); color: #fff; }
+.barra .redondo { width: 42px; } .barra { gap: .4rem; }
+.filtro-panel { position: absolute; z-index: 20; left: 0; right: 0; margin-top: .3rem; padding: .7rem; border-radius: 16px; background: var(--superficie); border: 1.5px solid var(--linea); box-shadow: 0 10px 30px #0004; display: flex; flex-direction: column; gap: .2rem; max-height: 70dvh; overflow-y: auto; }
+.filtro-panel[hidden] { display: none; }
+.cb-acciones { display: flex; gap: .4rem; margin-bottom: .3rem; } .cb-acciones button { flex: 1; min-height: 38px; font-size: .82rem; }
+.cb-tit { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--tenue); margin-top: .4rem; }
+.cb { display: flex; align-items: center; gap: .6rem; min-height: 38px; font-size: .95rem; } .cb input { width: 20px; height: 20px; flex: none; }
+.cb-sub { padding-left: 1.6rem; font-size: .88rem; min-height: 34px; }
+.cb-sector::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; background: var(--relleno, #475569); order: 2; margin-left: auto; }
+.cb-sector.s-urbanismo { --relleno: #7a5af8; } .cb-sector.s-negocios { --relleno: #0e9fb3; } .cb-sector.s-restaurantes { --relleno: #e0489a; } .cb-sector.s-supermercado { --relleno: #2f6fe0; }
+.cb.e-cad { color: #d64545; } .cb.e-pend { color: #c46f00; } .cb.e-ok { color: #2e9e5b; }
+.mapa-leyenda { pointer-events: none; padding: .15rem .5rem; border-radius: 999px; background: #fffd; color: #222; gap: .6rem; }
+.mapa-leyenda span { display: inline-flex; align-items: center; }
+#explorar { position: relative; }
+
+.filtro-panel { top: 3.5rem; padding: .6rem .7rem; gap: 0; } .cb { min-height: 34px; } .cb input { accent-color: #6a4bf0; }
+.cb-subs { display: grid; grid-template-columns: 1fr 1fr; padding-left: 1.4rem; } .cb-sub { padding-left: 0; min-height: 30px; font-size: .84rem; gap: .4rem; } .cb-sub input { width: 18px; height: 18px; }

@@ -1441,11 +1441,21 @@ function urlTesela(z, x, y) {
   return `${base.replace(/\/$/, '')}/tiles/${z}/${x}/${y}.png`;
 }
 const TODOS_SECTORES = ['urbanismo', 'negocios', 'restaurantes', 'supermercado'], TODOS_ESTADOS = ['cad', 'pend', 'ok'];
+const CATS_URBANISMO = () => SECTORES[0].categorias.filter((c) => c.modulo === 'incidencia' || c.id === 'contenedores').map((c) => c.id);
 function cargarVista() {
-  try { const v = JSON.parse(localStorage.getItem('moondo.mapaver') || '{}'); return { sectores: new Set((v.sectores ?? TODOS_SECTORES).filter((x) => TODOS_SECTORES.includes(x))), estados: new Set((v.estados ?? TODOS_ESTADOS).filter((x) => TODOS_ESTADOS.includes(x))) }; } catch { return { sectores: new Set(TODOS_SECTORES), estados: new Set(TODOS_ESTADOS) }; }
+  const todas = { sectores: new Set(TODOS_SECTORES), estados: new Set(TODOS_ESTADOS), cats: new Set(CATS_URBANISMO()) };
+  try {
+    const v = JSON.parse(localStorage.getItem('moondo.mapaver') || '{}');
+    const f = (x, ok) => new Set((x ?? [...ok]).filter((y) => ok.includes ? ok.includes(y) : ok.has(y)));
+    return { sectores: f(v.sectores, TODOS_SECTORES), estados: f(v.estados, TODOS_ESTADOS), cats: f(v.cats, todas.cats) };
+  } catch { return todas; }
 }
 vis.ver = cargarVista();
-function guardarVista() { try { localStorage.setItem('moondo.mapaver', JSON.stringify({ sectores: [...vis.ver.sectores], estados: [...vis.ver.estados] })); } catch { /* sin almacenamiento */ } }
+function guardarVista() { try { localStorage.setItem('moondo.mapaver', JSON.stringify({ sectores: [...vis.ver.sectores], estados: [...vis.ver.estados], cats: [...vis.ver.cats] })); } catch { /* sin almacenamiento */ } }
+/** ¿Pasa el filtro de Explorar (tipo, estado y, en urbanismo, categoría)? Vale igual para el mapa, la lista y los retos. */
+function pasaFiltro(sector, estado, cat) {
+  return vis.ver.sectores.has(sector) && (estado == null || vis.ver.estados.has(estado)) && (sector !== 'urbanismo' || !cat || vis.ver.cats.has(cat) || !CATS_URBANISMO().includes(cat));
+}
 /** Tipo (sector) de una evidencia, para el color de su marcador: las altas por el tipo de sitio; el resto, por su categoría (lo desconocido cuenta como urbanismo). */
 function sectorDeEvidencia(r) {
   if (r.tipo === 'sitio.alta') return sectorDePunto({ tareas: tipoSitioPorId(r.datos?.tipo)?.tareas ?? [] });
@@ -1459,7 +1469,7 @@ function marcarMapa() {
   if (!vis.mapa) return;
   if (vis.modo === 'mapa') $('#estado-lista').textContent = `${vis.todas.filter(enZona(vis.mapa.vista().limites)).length} evidencia(s) en esta zona`;
   const puntos = vis.todas.filter((t) => t.registro?.ubicacion).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, estado: estadoCompletud(t), sector: sectorDeEvidencia(t.registro), t }));
-  vis.mapa.marcar(puntos.filter((p) => vis.ver.sectores.has(p.sector) && vis.ver.estados.has(p.estado)));
+  vis.mapa.marcar(puntos.filter((p) => pasaFiltro(p.sector, p.estado, categoriaDeEvidencia(p.t.registro))));
 }
 function enZona(l) { return (t) => { const u = t.registro?.ubicacion; return u && u.lat >= l.sur && u.lat <= l.norte && u.lon >= l.oeste && u.lon <= l.este; }; }
 let celdasPedidas = '';
@@ -1499,18 +1509,14 @@ function mostrarModo(modo) {
   if (!m && vis.cfg) cargarExplorar(); // la lista pide las últimas evidencias (el mapa solo las de su zona)
   $('#mi-sitio').hidden = !m;
   $('#ant').hidden = $('#sig').hidden = true;
-  $('#ver-mapa').textContent = m ? '☰' : '🗺';
-  $('#ver-mapa').setAttribute('aria-label', m ? 'Ver como tarjetas' : 'Ver en el mapa');
+  for (const b of document.querySelectorAll('.seg3 button')) b.setAttribute('aria-pressed', String(b.dataset.modo === modo));
   $('#vacio').hidden = m || (vis.todas?.length ?? 0) > 0;
   if (m) {
     const u = vis.lista?.[vis.i]?.registro?.ubicacion;
     if (!vis.mapa) {
       vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { const poi = poiDeItems(items); if (poi) return verFichaPoi(poi); const ids = new Set(items.map((x) => x.t.id)); vis.filtroLista = (t) => ids.has(t.id); /* por id: al recargar Explorar las tarjetas son otros objetos */ vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
-      // Filtros del mapa: por tipo (relleno del marcador) y por estado de los datos (anillo del marcador); se recuerdan en este móvil
-      const alternar = (conjunto, valor, boton) => { if (conjunto.has(valor)) conjunto.delete(valor); else conjunto.add(valor); boton.setAttribute('aria-pressed', String(conjunto.has(valor))); guardarVista(); marcarMapa(); };
-      $('#mapa').append(
-        el('div', { class: 'mapa-filtros', role: 'group', 'aria-label': 'Qué ver en el mapa' }, SECTORES.map((s) => { const b = el('button', { type: 'button', class: 's-' + s.id, 'aria-pressed': String(vis.ver.sectores.has(s.id)) }, el('i'), s.etiqueta); b.addEventListener('click', () => alternar(vis.ver.sectores, s.id, b)); return b; })),
-        el('div', { class: 'mapa-leyenda', role: 'group', 'aria-label': 'Estado de los datos' }, [['cad', 'caducado', '#d64545'], ['pend', 'por confirmar', '#e8890c'], ['ok', 'completo', '#2e9e5b']].map(([k, t, c]) => { const b = el('button', { type: 'button', 'aria-pressed': String(vis.ver.estados.has(k)) }, el('span', { class: 'punto-estado', 'data-e': k }, '●'), t); b.firstChild.style.color = c; b.addEventListener('click', () => alternar(vis.ver.estados, k, b)); return b; })));
+      // Leyenda del anillo (los filtros están en el desplegable «Filtros»)
+      $('#mapa').append(el('div', { class: 'mapa-leyenda', 'aria-hidden': 'true' }, [['caducado', '#d64545'], ['por confirmar', '#e8890c'], ['completo', '#2e9e5b']].map(([t, c]) => { const x = el('span', {}, el('i'), t); x.firstChild.style.background = c; return x; })));
     }
     vis.filtroLista = null;
     const aEvidencia = () => (u ? vis.mapa?.centrar(u.lat, u.lon, 15) : vis.mapa?.redibujar());
@@ -1537,9 +1543,15 @@ function entradasLista() {
     const r = t.registro;
     if (!r || t.descartadas) continue;
     const nombre = r.ubicacion?.nombre;
-    if (!nombre) { out.push({ items: [t], nombre: null }); continue; }
-    const k = normalizarNombre(nombre); // mismo nombre y a ≤150 m = el mismo sitio (como los marcadores del mapa)
-    let e = (sitios.get(k) || []).find((x) => distanciaM(x.items[0].registro.ubicacion, r.ubicacion) <= 150);
+    if (!nombre) { // avisos sin nombre: los del mismo tipo (y subtipo, p. ej. contenedor de vidrio) a ≤30 m son una sola fila
+      const tipo = r.tipo + '|' + (r.datos?.categoria ?? '');
+      let e = r.ubicacion && out.find((x) => !x.nombre && x.tipo === tipo && x.items[0].registro.ubicacion && distanciaM(x.items[0].registro.ubicacion, r.ubicacion) <= 30);
+      if (!e) { e = { items: [], nombre: null, tipo }; out.push(e); }
+      e.items.push(t);
+      continue;
+    }
+    const k = normalizarNombre(nombre); // mismo nombre y a ≤250 m = el mismo sitio (el GPS dentro de un local se desvía)
+    let e = (sitios.get(k) || []).find((x) => distanciaM(x.items[0].registro.ubicacion, r.ubicacion) <= 250);
     if (!e) { e = { items: [], nombre }; sitios.set(k, [...(sitios.get(k) || []), e]); out.push(e); }
     e.items.push(t);
   }
@@ -1553,13 +1565,87 @@ function entradasLista() {
   }
   return out;
 }
+/** Panel «Filtros»: casillas por tipo (y categorías de urbanismo) y por estado, con «Todo» y «Nada». Vale para el mapa, la lista y los retos. */
+function construirFiltros() {
+  const panel = $('#filtro-panel'), btn = $('#filtro-btn');
+  const casilla = (texto, conjunto, valor, clase = '') => {
+    const c = el('input', { type: 'checkbox' });
+    c.checked = conjunto.has(valor);
+    c.addEventListener('change', () => { if (c.checked) conjunto.add(valor); else conjunto.delete(valor); aplicarVista(); });
+    return el('label', { class: 'cb ' + clase }, c, texto);
+  };
+  const pintar = () => {
+    vaciar(panel);
+    panel.append(el('div', { class: 'cb-acciones' },
+      el('button', { type: 'button', class: 'secundario', onclick: () => { for (const x of TODOS_SECTORES) vis.ver.sectores.add(x); for (const x of TODOS_ESTADOS) vis.ver.estados.add(x); for (const x of CATS_URBANISMO()) vis.ver.cats.add(x); aplicarVista(); pintar(); } }, 'Seleccionar todo'),
+      el('button', { type: 'button', class: 'secundario', onclick: () => { vis.ver.sectores.clear(); vis.ver.estados.clear(); vis.ver.cats.clear(); aplicarVista(); pintar(); } }, 'Deseleccionar todo')));
+    panel.append(el('b', { class: 'cb-tit' }, 'Qué ver'));
+    for (const x of SECTORES) {
+      panel.append(casilla(x.etiqueta, vis.ver.sectores, x.id, 'cb-sector s-' + x.id));
+      if (x.id === 'urbanismo') panel.append(el('div', { class: 'cb-subs' }, x.categorias.filter((c) => CATS_URBANISMO().includes(c.id)).map((c) => casilla(c.etiqueta, vis.ver.cats, c.id, 'cb-sub'))));
+    }
+    panel.append(el('b', { class: 'cb-tit' }, 'Estado de los datos'));
+    for (const [k, t] of [['cad', 'Caducados'], ['pend', 'Por confirmar'], ['ok', 'Completos']]) panel.append(casilla(t, vis.ver.estados, k, 'e-' + k));
+  };
+  const resumen = () => {
+    const n = vis.ver.sectores.size + vis.ver.estados.size, tot = TODOS_SECTORES.length + TODOS_ESTADOS.length;
+    btn.textContent = n === tot && vis.ver.cats.size === CATS_URBANISMO().length ? 'Filtros: todo' : `Filtros: ${n} de ${tot}`;
+  };
+  const aplicarVista = () => { guardarVista(); resumen(); marcarMapa(); if (vis.modo !== 'mapa') mostrarTarjeta(); };
+  btn.addEventListener('click', () => { panel.hidden = !panel.hidden; btn.setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) pintar(); });
+  document.addEventListener('click', (e) => { if (!panel.hidden && !e.composedPath().some((n) => n === panel || n === btn)) /* el panel se rehace al pulsar: se mira el camino original, no el elemento */ { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  resumen();
+}
+
+/** Retos: lo que falta o hay que corroborar en los sitios de tu zona, del más cercano al más lejano (todo calculado en el móvil). */
+async function mostrarRetos() {
+  const cont = $('#lista');
+  vaciar(cont);
+  const pos = miPosicion();
+  if (!pos) { $('#estado-lista').textContent = 'Retos'; cont.append(el('p', { class: 'meta' }, 'Necesito tu posición para buscar retos cerca. Espera un momento o activa el GPS.')); return; }
+  const z = vis.puntosZona;
+  if (!z || Date.now() - z.t > 120000 || distanciaM(z.pos, pos) > 150) {
+    $('#estado-lista').textContent = 'Buscando sitios cerca…';
+    cont.append(el('p', { class: 'meta' }, 'Buscando sitios cerca…'));
+    const base = (nodoActual?.url || (/^https?:$/.test(location.protocol) ? location.origin : '')).replace(/\/$/, '');
+    let lista = [];
+    try { const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_PUZZLE_M, 6).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' }); if (r.ok) lista = (await r.json()).puntos; } catch { /* sin conexión: queda lo de las evidencias */ }
+    vis.puntosZona = { t: Date.now(), pos: { lat: pos.lat, lon: pos.lon }, lista: lista.filter((p) => distanciaM(pos, p) <= RADIO_PUZZLE_M).sort((a, b) => distanciaM(pos, a) - distanciaM(pos, b)).slice(0, 40) };
+    vis.celdasExtra = [...new Set(vis.puntosZona.lista.flatMap((p) => celdasParaRadio(p.lat, p.lon, MARGEN_PUNTO_M, 6)))];
+    if (vis.modo === 'retos') cargarExplorar(); // trae las evidencias de esos sitios y vuelve a pintar
+    return;
+  }
+  const etq = (t) => porId(t)?.etiqueta ?? t;
+  const filas = [];
+  for (const poi of vis.puntosZona.lista) {
+    const sec = sectorDePunto(poi);
+    if (!pasaFiltro(sec, null)) continue;
+    const ficha = fichaLugar(poi.tareas, vis.todas.filter((t) => t.registro && esDelPunto(poi, t.registro)));
+    const pend = ficha.filter((f) => f.estado !== 'ok');
+    if (!pend.length) continue;
+    const texto = pend.map((f) => `${f.estado === 'falta' ? 'Falta' : f.estado === 'cad' ? 'Caducado' : `Corroborar ${f.confirman} de ${f.minimo}`}: ${etq(f.tarea)}`);
+    const urg = pend.some((f) => f.estado === 'cad') ? 'cad' : pend.some((f) => f.estado === 'falta') ? 'falta' : 'pend';
+    filas.push({ poi, sec, texto, urg, d: distanciaM(pos, poi) });
+  }
+  const km = (d) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
+  $('#estado-lista').textContent = filas.length ? `${filas.length} reto(s) cerca · del más cercano al más lejano` : 'No hay retos cerca: todo al día';
+  const porPagina = Math.max(3, Math.floor((($('#explorar').clientHeight || 600) - 250) / 62));
+  cont.append(paginador(filas, porPagina, (f) => el('button', { type: 'button', class: 'fila-ev secundario e-' + (f.urg === 'falta' ? 'pend' : f.urg), onclick: () => verFichaPoi(f.poi) },
+    tileCategoria(sectorPorId(f.sec) || SECTORES[0]),
+    el('span', { class: 'fe-txt' }, el('b', {}, f.poi.nombre), el('span', { class: 'meta' }, f.texto.slice(0, 2).join(' · ') + (f.texto.length > 2 ? ` · +${f.texto.length - 2}` : ''))),
+    el('span', { class: 'fe-dist' }, km(f.d)))));
+}
+/** Título de un aviso sin nombre: «Contenedor: vidrio» en vez de un genérico «Contenedores». */
+function tituloAviso(r, c) {
+  if (r.tipo === 'contenedor') { const o = porId('contenedores')?.opciones?.find(([id]) => id === r.datos?.categoria); return o ? `Contenedor: ${o[1].toLowerCase()}` : c.etiqueta; }
+  return c.etiqueta;
+}
 /** Lista de Explorar: una fila por sitio o aviso, ordenada por distancia a tu última posición (como los marcadores del mapa). */
 function mostrarFilas() {
   const cont = $('#lista');
   vaciar(cont);
   const pos = miPosicion();
-  const filtro = $('#filtro').value, [fk, fid] = filtro.split(':');
-  let filas = entradasLista().filter((e) => !filtro || (fk === 's' ? e.sector === fid : !e.nombre && categoriaDeEvidencia(e.items[0].registro) === fid));
+  let filas = entradasLista().filter((e) => pasaFiltro(e.sector, e.estado, !e.nombre ? categoriaDeEvidencia(e.items[0].registro) : null));
   filas = filas.map((e) => ({ e, d: pos && e.pos ? distanciaM(pos, e.pos) : Infinity }));
   if (pos) filas.sort((a, b) => a.d - b.d);
   const nota = vis.sinConexion ? ' · sin conexión (guardado en este móvil)' : vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
@@ -1572,13 +1658,14 @@ function mostrarFilas() {
     const abrir = () => { if (e.poi) return verFichaPoi(e.poi); vis.detalle = true; vis.i = vis.lista.indexOf(e.items[0]); mostrarTarjeta(); };
     return el('button', { type: 'button', class: 'fila-ev secundario e-' + e.estado, onclick: abrir },
       tileCategoria(c),
-      el('span', { class: 'fe-txt' }, el('b', {}, e.nombre || c.etiqueta), el('span', { class: 'meta' }, `${e.nombre ? sec.etiqueta + ' · ' : ''}${e.items.length} dato(s) · ${haceDias(e.fecha)}`)),
+      el('span', { class: 'fe-txt' }, el('b', {}, e.nombre || tituloAviso(e.items[0].registro, c)), el('span', { class: 'meta' }, `${e.nombre ? sec.etiqueta + ' · ' : ''}${e.items.length > 1 ? (e.nombre ? `${e.items.length} datos` : `${e.items.length} avisos juntos`) : '1 dato'} · ${haceDias(e.fecha)}`)),
       el('span', { class: 'fe-dist' }, km(d)));
   }));
 }
 const haceDias = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };
 const ALTA_ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>';
 function mostrarTarjeta() {
+  if (vis.modo === 'retos') { $('#ant').hidden = $('#sig').hidden = true; return mostrarRetos(); }
   if (vis.modo !== 'mapa' && !vis.detalle) { $('#ant').hidden = $('#sig').hidden = true; return mostrarFilas(); }
   $('#ant').hidden = $('#sig').hidden = false;
   const cont = $('#lista');
@@ -2009,7 +2096,6 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(el('img', { src: 'icono.svg', width: 34, height: 34, alt: '', class: 'logo-tierra' })); // el logo es la Tierra (icono.svg) hasta tener otra propuesta; la mascota con cara solo guía en Capturar
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; vis.detalle = false; if (vis.modo !== 'mapa') mostrarTarjeta(); else cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
@@ -2024,7 +2110,8 @@ async function arrancar() {
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
   });
   $('#refrescar').addEventListener('click', () => { vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
-  $('#ver-mapa').addEventListener('click', () => { mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
+  for (const b of document.querySelectorAll('.seg3 button')) b.addEventListener('click', () => { vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); mostrarModo(b.dataset.modo); });
+  construirFiltros();
   $('#lugar-salir').addEventListener('click', salirDelLugar);
   $('#lugar-fusionar').addEventListener('click', ofrecerFusion);
   $('#lugar-denunciar').addEventListener('click', abrirDenuncia);
@@ -2043,13 +2130,6 @@ async function arrancar() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarTrabajitos(); });
   setInterval(() => buscarTrabajitos(), 5 * 60000);
   $('#mi-sitio').addEventListener('click', irAMiSitio);
-  const filtro = $('#filtro');
-  filtro.options[0].textContent = 'Todo (sitios y avisos)';
-  const opSector = (x) => el('option', { value: 's:' + x.id }, x.id === 'urbanismo' ? 'Urbanismo (todo)' : x.etiqueta);
-  for (const x of SECTORES) {
-    if (x.id === 'urbanismo') filtro.append(el('optgroup', { label: 'Urbanismo' }, opSector(x), ...x.categorias.filter((c) => c.modulo === 'incidencia' || c.id === 'contenedores').map((c) => el('option', { value: 'c:' + c.id }, c.etiqueta))));
-    else filtro.append(opSector(x));
-  }
   iniciarAjustes();
   iniciarEnvio();
   const eligiendo = ajustesGuardados().auto !== false ? buscarNodo() : null; // en paralelo con el resto del arranque
