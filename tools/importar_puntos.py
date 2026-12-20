@@ -66,9 +66,12 @@ def descargar(url, datos=None, abrir=urllib.request.urlopen, espera=90):
     return cuerpo
 
 
-def desde_osm(bbox, abrir=urllib.request.urlopen):
-    cuerpo = descargar(OVERPASS, urllib.parse.urlencode({"data": consulta_overpass(bbox)}).encode(), abrir)
-    return semilla_puntos.convertir(json.loads(cuerpo))
+def desde_osm(bbox, abrir=urllib.request.urlopen, servidor=OVERPASS):
+    cuerpo = descargar(servidor, urllib.parse.urlencode({"data": consulta_overpass(bbox)}).encode(), abrir)
+    datos = json.loads(cuerpo)
+    if not datos.get("elements") and datos.get("remark"):  # Overpass contesta 200 con un «remark» cuando se agota el tiempo o la memoria
+        raise ValueError("Overpass no pudo completar la consulta: " + str(datos["remark"])[:200])
+    return semilla_puntos.convertir(datos)
 
 
 def _limpio(nombre):
@@ -149,6 +152,7 @@ def main():
     sub = ap.add_subparsers(dest="fuente", required=True)
     o = sub.add_parser("osm")
     o.add_argument("--bbox", required=True, help="sur,oeste,norte,este")
+    o.add_argument("--servidor", default=OVERPASS, help="otra instancia de Overpass si la principal está saturada (p. ej. https://overpass.kumi.systems/api/interpreter)")
     g = sub.add_parser("geojson")
     g.add_argument("origen", help="archivo o URL")
     c = sub.add_parser("csv")
@@ -158,11 +162,12 @@ def main():
     for p in (g, c):
         p.add_argument("--nombre-campo", default="nombre")
         p.add_argument("--tareas", default="horario,abierto,contacto")
-    ap.add_argument("-o", "--salida", required=True)
+    for p in (o, g, c):
+        p.add_argument("-o", "--salida", required=True)
     a = ap.parse_args()
     try:
         if a.fuente == "osm":
-            puntos = desde_osm(parsear_bbox(a.bbox))
+            puntos = desde_osm(parsear_bbox(a.bbox), servidor=a.servidor)
         elif a.fuente == "geojson":
             puntos = desde_geojson(json.loads(cargar(a.origen)), a.nombre_campo, validar_tareas(a.tareas))
         else:

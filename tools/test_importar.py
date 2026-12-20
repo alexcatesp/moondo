@@ -42,6 +42,10 @@ class Importar(unittest.TestCase):
         self.assertTrue(visto["ua"].startswith("moondo-importador"))
         self.assertFalse({"Cookie", "Authorization", "Referer"} & set(visto["cab"]))
 
+    def test_overpass_con_remark_no_es_un_cero_silencioso(self):
+        with self.assertRaises(ValueError):
+            ip.desde_osm((41.64, -4.74, 41.66, -4.71), abrir=lambda r, timeout: Resp(json.dumps({"elements": [], "remark": "runtime error: Query timed out"}).encode()))
+
     def test_tamano_maximo(self):
         with self.assertRaises(ValueError):
             ip.descargar("https://x.example/", abrir=lambda r, timeout: Resp(b"x" * (ip.MAX_BYTES + 5)))
