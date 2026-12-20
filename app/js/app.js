@@ -1101,16 +1101,14 @@ function posicionActual() {
 function mostrarTrabajito(t, prog = null) {
   trabajito = t;
   const hayPuzzle = !!prog?.total;
-  $('#trabajito').hidden = !t && !hayPuzzle;
-  $('.trabajito-bt').hidden = !t;
-  $('#puzzle').hidden = !hayPuzzle;
+  $('#trabajito').hidden = true; // nunca en pantalla: los trabajitos llegan solo como notificación (decisión del usuario); el puzzle se calcula para los logros locales
   if (hayPuzzle) { // el puzzle de tu zona: cuántos datos de los sitios cercanos están al día (solo en este móvil)
     $('#puzzle-relleno').className = 'p' + Math.round((8 * prog.alDia) / prog.total);
     $('#puzzle-txt').textContent = `Tu zona: ${prog.alDia} de ${prog.total} datos al día en ${prog.sitios} sitio(s)`;
     const hoy = new Date().toISOString().slice(0, 10);
     if (prog.completo && localStorage.getItem('moondo.zona-completa') !== hoy) { localStorage.setItem('moondo.zona-completa', hoy); registrarLogro('zona'); decir('¡Zona completa! Todo lo de alrededor está al día. Gracias.', 'contento'); }
   }
-  if (!t) { if (hayPuzzle) $('#trabajito-txt').textContent = prog.completo ? '¡Zona completa!' : `Ningún sitio a menos de ${RADIO_M} m: cuando pases cerca de uno, te propondré completar sus datos.`; return; }
+  if (!t) return;
   $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
     navigator.serviceWorker.ready.then((r) => r.showNotification('Moondo: un trabajito cerca', { body: TEXTO_TAREA[t.tarea](t.poi.nombre), tag: 'trabajito', icon: './icono.svg' })).catch(() => {});
