@@ -57,6 +57,45 @@ class BorradoDePruebas(unittest.TestCase):
         self.assertIsNotNone(nodo.rechazar(evento(punto("autor-carta"), 1)), "el evento borrado no se readmite")
 
 
+class ContenidoHostil(unittest.TestCase):
+    """Un registro firmado pero con tipos raros (nombre que no es texto, fecha numérica…) no debe romper /puntos para todos."""
+
+    def setUp(self):
+        self.antes = list(ds.EVENTOS)
+
+    def tearDown(self):
+        ds.EVENTOS[:] = self.antes
+        nodo._CACHE_PUNTOS["n"] = -1
+
+    def hostil(self, **cambios):
+        r = {"version_nucleo": "0.2", "nombre": "Bar Sol", "lat": 41.6521, "lon": -4.7243, "tareas": ["carta"], "autor": nucleo.pub_ejemplo("autor-carta"), "fecha": "2026-12-19T10:00:00Z", **cambios}
+        r["firma"] = nucleo.firmar_registro(r, nucleo.clave_ejemplo("autor-carta"))
+        return r
+
+    def test_tipos_raros_se_ignoran(self):
+        malos = [self.hostil(nombre=["Bar", "Sol"]), self.hostil(fecha=20261219), self.hostil(lat=True), self.hostil(lat="41"), self.hostil(nombre={"a": 1})]
+        ds.EVENTOS[:] = [evento(r, i + 1) for i, r in enumerate(malos + [punto("autor-carta")])]
+        nodo._CACHE_PUNTOS["n"] = -1
+        lista = nodo.puntos_red()
+        self.assertEqual([p["nombre"] for p in lista], ["Bar Sol"], "solo el registro bien formado")
+
+    def test_denuncia_con_ubicacion_rara_se_ignora(self):
+        d = {"version_nucleo": "0.2", "nombre": ["x"], "lat": 41.6521, "lon": -4.7243, "motivo": "no_esta_aqui", "ubicacion_autor": [1, 2],
+             "autor": nucleo.pub_ejemplo("verificador-1"), "fecha": "2026-12-20T10:00:00Z"}
+        d["firma"] = nucleo.firmar_registro(d, nucleo.clave_ejemplo("verificador-1"))
+        ev = {**evento(d, 7), "kind": nodo.KIND_DENUNCIA_PUNTO}
+        self.assertIsNone(nodo._denuncia_valida(ev))
+
+
+class FiltrosDelRelay(unittest.TestCase):
+    """Un filtro mal formado no puede guardarse como suscripción (rompería la difusión de cada evento nuevo)."""
+
+    def test_filtros(self):
+        self.assertTrue(ds.filtro_valido({"kinds": [7771], "#g": ["ezk"], "limit": 10}))
+        for malo in ({"#g": [[1]]}, {"since": "ayer"}, {"limit": -5}, {"kinds": ["7771"]}, {"ids": "abc"}, {"raro": 1}, []):
+            self.assertFalse(ds.filtro_valido(malo), malo)
+
+
 class Puntos(unittest.TestCase):
     def setUp(self):
         self.antes = list(ds.EVENTOS)

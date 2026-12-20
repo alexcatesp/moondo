@@ -7,9 +7,8 @@ import { detectarVision, extraerConVision, extraerHorarioConOcr, extraerConOcr, 
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
-import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosRaiz, elegirDiversos, compatible, cubre, nodosQueCubren } from './red.js';
-import { sellarImagen } from './sellado.js';
-import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
+import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, elegirDiversos, cubre, nodosQueCubren } from './red.js';
+import { KIND, crearEvento, publicarMinando, consultar, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara, peorEstado } from './mapa.js';
 import { estadoCompletud, fichaLugar } from './completud.js';
 import { compararDatos } from './comparar.js';
@@ -59,20 +58,19 @@ function ajustesGuardados() {
 // Con «nodo automático» (por defecto) los servidores son los del nodo asignado al arrancar; si no hay red de nodos
 // (p. ej. un servidor de desarrollo suelto) se usan los de los ajustes.
 let nodoActual = null;
-let redDiversa = []; // nodos de operadores distintos de la última preparación de un sellado
 function ajustes() {
   const a = ajustesGuardados();
   return a.auto !== false && nodoActual ? { ...a, relays: [nodoActual.relay], blossom: [nodoActual.blossom] } : a;
 }
 async function cargarRed() {
   const semillas = [];
-  let raiz = [], custodios = { claves: [], umbral: 0 };
+  let raiz = [];
   try {
     const r = await fetch(new URL('../semillas.json', import.meta.url), { cache: 'no-store' });
-    if (r.ok) { const d = await r.json(); semillas.push(...semillasValidas(d)); raiz = operadoresRaiz(d); custodios = custodiosRaiz(d); }
+    if (r.ok) { const d = await r.json(); semillas.push(...semillasValidas(d)); raiz = operadoresRaiz(d); }
   } catch { /* sin lista: basta con el nodo que sirve la app */ }
   if (/^https?:$/.test(location.protocol)) semillas.push(location.origin);
-  return { semillas, raiz, custodios };
+  return { semillas, raiz };
 }
 async function buscarNodo() {
   const { semillas } = await cargarRed();
@@ -101,6 +99,7 @@ function ir(pestana) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-current', String(b.dataset.ir === pestana));
   if (pestana !== 'capturar') cerrarCamara();
   if (pestana !== 'explorar') vigilarYo(false);
+  if (pestana !== 'ajustes') $('#clave-visible').value = ''; // el secreto del dispositivo no se queda escrito en pantalla
   if (pestana === 'explorar') cargarExplorar();
   if (pestana === 'ajustes') pintarAjustes();
 }
@@ -123,7 +122,7 @@ function decir(texto, estado) {
 const PASOS = ['foto', 'revisar', 'tipo', 'donde', 'datos', 'publicar'];
 const MENSAJE_PASO = {
   tipo: '¿Qué has fotografiado? Elige una opción o descríbelo tú.',
-  donde: '¿Dónde estás? Usa tu ubicación o escribe las coordenadas.',
+  donde: '¿Dónde estás? Tomo tu ubicación del GPS; si no es buena, pulsa «Actualizar ubicación».',
   datos: 'Cuéntame los detalles.',
   publicar: 'Último vistazo. Si todo está bien, publica.',
 };
@@ -655,23 +654,28 @@ function fijarFecha() {
  * (lo que haya), y se sigue afinando hasta 40 s mientras no se publique: la ubicación se actualiza sola si mejora. */
 let gpsVigia = null, gpsMejor = Infinity, ultimaPos = null; // ultimaPos: la última posición válida y cuándo se tomó
 let alPosicion = null; // quien quiera ver la posición del GPS afinándose (el minimapa de un elemento)
+let gpsRelevo = null; // cierra la petición anterior cuando empieza otra (si no, quedaba sin resolver y su temporizador paraba la nueva)
 function ubicar() {
-  return new Promise((ok, ko) => {
+  const anterior = gpsRelevo;
+  const promesa = new Promise((ok, ko) => {
     if (!navigator.geolocation) return ko(new Error('este navegador no ofrece geolocalización'));
-    if (gpsVigia != null) navigator.geolocation.clearWatch(gpsVigia);
     gpsMejor = Infinity;
     $('#estado-gps').textContent = 'Obteniendo posición…';
-    let resuelto = false;
-    const fin = () => { if (gpsVigia != null) { navigator.geolocation.clearWatch(gpsVigia); gpsVigia = null; } };
+    let resuelto = false, miVigia = null;
+    const fin = () => { if (miVigia != null) { navigator.geolocation.clearWatch(miVigia); if (gpsVigia === miVigia) gpsVigia = null; miVigia = null; } }; // solo el vigía de ESTA petición
     const dar = () => { if (!resuelto) { resuelto = true; ok(); } };
     const cerca = setTimeout(() => { if (gpsMejor < Infinity) dar(); }, 8000);
     const parar = setTimeout(() => { fin(); if (!resuelto) { resuelto = true; ko(new Error('no hay señal de GPS')); } }, 40000);
-    gpsVigia = navigator.geolocation.watchPosition(
+    gpsRelevo = (nueva) => { // la sustituye otra: se para y termina igual que la nueva (que sigue afinando la misma ubicación)
+      clearTimeout(cerca); clearTimeout(parar); fin();
+      if (!resuelto) { resuelto = true; nueva.then(ok, ko); }
+    };
+    miVigia = gpsVigia = navigator.geolocation.watchPosition(
       (p) => {
         const prec = p.coords.accuracy;
         if (prec >= gpsMejor) return;
         gpsMejor = prec;
-        ultimaPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now() };
+        ultimaPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now(), precision: prec };
         alPosicion?.({ lat: p.coords.latitude, lon: p.coords.longitude, precision: prec });
         $('#lat').value = p.coords.latitude.toFixed(6);
         $('#lon').value = p.coords.longitude.toFixed(6);
@@ -684,6 +688,8 @@ function ubicar() {
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
   });
+  anterior?.(promesa);
+  return promesa;
 }
 
 // ------------------------------------------------------------ captura rápida por categorías (issue #6)
@@ -2031,59 +2037,6 @@ function pintarTarjeta(t, cfg) {
 }
 
 /** Retira una evidencia propia: evento de borrado (NIP-09) que los nodos replican y aplican (también a la imagen). */
-/**
- * Sella cada imagen: la cifra en el móvil, reparte el texto cifrado en 7 trozos (uno por nodo distinto: operadores,
- * proveedores y países diversos) y reparte la clave entre los custodios con umbral. Devuelve los descriptores `sellada`.
- * En «modo de pruebas» (inseguro, por defecto solo en local) los trozos van a los servidores de Ajustes sin exigir diversidad.
- */
-async function sellarYSubir(blobs, cfg, tareas) {
-  const { semillas, raiz, custodios } = await cargarRed();
-  if (!custodios.claves.length) throw new Error('Esta app no trae custodios firmados: sin ellos no se puede sellar la imagen y no se publica sin sellar.');
-  const modoPruebas = pruebas();
-  let nodos;
-  if (modoPruebas) {
-    nodos = cfg.blossom.map((u) => ({ blossom: u.replace(/\/$/, '') }));
-    if (!nodos.length) throw new Error('No hay servidor de imágenes en Ajustes.');
-  } else {
-    const conocidos = await descubrirNodos({ semillas, raiz });
-    nodos = elegirDiversos(conocidos, { n: conocidos.length }); // un operador y un proveedor una vez; ≤2 por país; solo operadores de fiar
-    redDiversa = nodos;
-    if (nodos.length < 7) throw new Error(`Para sellar la imagen hacen falta 7 nodos de operadores de confianza distintos (un operador, un proveedor y, como mucho, 2 por país) y hay ${nodos.length} de ${conocidos.length} conocidos. Con menos no la envío: ningún operador debe juntar trozos de más.`);
-  }
-  const sellos = [];
-  for (const b of blobs) {
-    const { sellada, trozos } = await sellarImagen(new Uint8Array(await b.blob.arrayBuffer()), b.blob.type, custodios.claves, custodios.umbral);
-    const usados = [];
-    let sig = 0;
-    for (let i = 0; i < trozos.length; i++) {
-      let subido = false;
-      if (!modoPruebas) { // producción: nada sale ahora; el trozo se encola y sale por el relé cifrado a una hora aleatoria (envio.js)
-        while (sig < nodos.length && !compatible(usados, nodos[sig])) sig++;
-        const nodo = nodos[sig++];
-        if (nodo) {
-          sellada.trozos.push({ i, hash: sha256Hex(trozos[i]), url: nodo.blossom });
-          tareas.push({ destino: { url: nodo.url, clave: nodo.clave }, bytes: trozos[i] });
-          usados.push(nodo);
-          subido = true;
-        }
-      }
-      while (!subido && modoPruebas) { // un nodo que falla cede su trozo al siguiente (nunca dos a uno)
-        const nodo = nodos[i % nodos.length];
-        try {
-          const hash = await subirBlob(nodo.blossom, new Blob([trozos[i]], { type: 'application/octet-stream' }));
-          if (hash !== sha256Hex(trozos[i])) throw new Error('hash distinto');
-          sellada.trozos.push({ i, hash, url: nodo.blossom });
-          usados.push(nodo);
-          subido = true;
-        } catch { break; }
-      }
-      if (!subido) throw new Error(`No he podido colocar todos los trozos de la imagen (${sellada.trozos.length} de ${trozos.length}): no publico nada.`);
-    }
-    sellos.push(sellada);
-  }
-  return sellos;
-}
-
 async function retirar(t, cfg) {
   if (!confirm('¿Retirar esta evidencia? Se pedirá a todos los nodos que la borren. No se puede deshacer, y quien ya la haya copiado puede conservarla.')) return;
   const params = { kind: KIND.borrado, content: 'Retirada por su autoría', tags: [['e', t.evento.id], ['k', String(KIND.evidencia)]], skHex: miClave(t.registro)?.sk };
@@ -2210,19 +2163,24 @@ function pintarAjustes() {
 }
 
 function iniciarAjustes() {
-  $('#guardar-ajustes').addEventListener('click', () => {
+  // Las casillas y los desplegables se guardan al cambiarlos (antes se perdían en silencio al salir sin pulsar «Guardar»);
+  // los textos (servidores, visión) siguen esperando a «Guardar», porque a medio escribir no son válidos.
+  const guardar = ({ textos = true, silencioso = false } = {}) => {
+    const previos = ajustesGuardados();
     const lineas = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean);
     const auto = $('#auto-nodo').checked;
-    const relays = auto ? ajustesGuardados().relays : lineas('#relays'), blossom = auto ? ajustesGuardados().blossom : lineas('#blossom');
+    const relays = auto || !textos ? previos.relays : lineas('#relays'), blossom = auto || !textos ? previos.blossom : lineas('#blossom');
     if (relays.some((u) => !/^wss?:\/\//.test(u)) || blossom.some((u) => !/^https?:\/\//.test(u))) return aviso('Los relays empiezan por ws:// o wss:// y los servidores de imágenes por http(s)://', 'error');
-    const visionUrl = $('#vision-url').value.trim();
+    const visionUrl = textos ? $('#vision-url').value.trim() : previos.vision?.url || '';
     if (visionUrl && !/^https?:\/\//.test(visionUrl)) return aviso('El servidor de visión empieza por http(s)://', 'error');
-    guardarAjustes({ auto, trabajitos: $('#trabajitos').checked, pruebas: $('#pruebas').checked, retraso: $('#retraso').value, relays, blossom, licencia: $('#licencia').value, vision: { url: visionUrl, modelo: $('#vision-modelo').value.trim() } });
-    aviso('Ajustes guardados.');
+    const vision = textos ? { url: visionUrl, modelo: $('#vision-modelo').value.trim() } : previos.vision;
+    guardarAjustes({ auto, trabajitos: $('#trabajitos').checked, pruebas: $('#pruebas').checked, retraso: $('#retraso').value, relays, blossom, licencia: $('#licencia').value, ...(vision ? { vision } : {}) });
+    if (!silencioso) aviso('Ajustes guardados.');
     if (auto && !nodoActual) buscarNodo().then(pintarNodo);
     pintarNodo();
-  });
-  $('#auto-nodo').addEventListener('change', () => { $('#nodo-auto').hidden = !$('#auto-nodo').checked; $('#nodo-manual').hidden = $('#auto-nodo').checked; });
+  };
+  $('#guardar-ajustes').addEventListener('click', () => guardar());
+  for (const id of ['#trabajitos', '#pruebas', '#retraso', '#licencia', '#auto-nodo']) $(id).addEventListener('change', () => guardar({ textos: false, silencioso: true }));
   $('#otro-nodo').addEventListener('click', async () => {
     $('#nodo-info').textContent = 'Buscando nodos…';
     const n = await buscarNodo();
@@ -2233,14 +2191,19 @@ function iniciarAjustes() {
   $('#nueva-clave').addEventListener('click', () => {
     if (!confirm('Se generará un secreto nuevo. Si no guardaste el actual, ya no podrás retirar lo que publicaste desde este móvil ni cambiar tus verificaciones. ¿Continuar?')) return;
     localStorage.setItem('moondo.sk', nuevaClave().sk);
+    $('#clave-visible').value = '';
     pintarAjustes();
+    aviso('Secreto nuevo creado.');
   });
   $('#exportar-clave').addEventListener('click', () => { $('#clave-visible').value = secretoLocal(); });
   $('#importar-clave').addEventListener('click', () => {
     const v = $('#clave-visible').value.trim().toLowerCase();
     if (!/^[a-f0-9]{64}$/.test(v)) return aviso('La clave son 64 caracteres hexadecimales.', 'error');
     try { publicaDe(v); } catch { return aviso('Esa clave no es válida (fuera de rango).', 'error'); }
+    if (v === secretoLocal()) return aviso('Ese ya es el secreto de este dispositivo.');
+    if (!confirm('Vas a sustituir el secreto de este dispositivo. Si no guardaste el actual, ya no podrás retirar lo que publicaste con él. ¿Continuar?')) return;
     localStorage.setItem('moondo.sk', v);
+    $('#clave-visible').value = '';
     pintarAjustes();
     aviso('Clave importada.');
   });
@@ -2254,16 +2217,30 @@ async function arrancar() {
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
-    if ($('#explorar').hidden || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+    if ($('#explorar').hidden || !enTarjeta() || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
     if (e.key === 'ArrowLeft') moverTarjeta(-1); else if (e.key === 'ArrowRight') moverTarjeta(1);
   });
+  // Deslizar o usar las flechas solo pasa de TARJETA: en la lista de filas reiniciaba la paginación (y en modo de pruebas chocaba con deslizar para borrar)
+  const enTarjeta = () => vis.modo !== 'mapa' && vis.detalle;
   let x0 = null;
   $('#lista').addEventListener('pointerdown', (e) => { x0 = e.clientX; });
-  $('#lista').addEventListener('pointerup', (e) => { if (x0 !== null && Math.abs(e.clientX - x0) > 60 && !e.target.closest('button, a')) moverTarjeta(e.clientX < x0 ? 1 : -1); x0 = null; });
-  for (const b of document.querySelectorAll('[data-aj]')) b.addEventListener('click', () => {
-    for (const o of document.querySelectorAll('[data-aj]')) { o.setAttribute('aria-pressed', String(o === b)); $('#aj-' + o.dataset.aj).hidden = o !== b; }
+  $('#lista').addEventListener('pointerup', (e) => { if (x0 !== null && enTarjeta() && Math.abs(e.clientX - x0) > 60 && !e.target.closest('button, a')) moverTarjeta(e.clientX < x0 ? 1 : -1); x0 = null; });
+  const pestanasAj = [...document.querySelectorAll('[data-aj]')];
+  const elegirAj = (b) => {
+    for (const o of pestanasAj) { o.setAttribute('aria-selected', String(o === b)); o.tabIndex = o === b ? 0 : -1; $('#aj-' + o.dataset.aj).hidden = o !== b; }
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
-  });
+    if (b.dataset.aj !== 'identidad') $('#clave-visible').value = ''; // el secreto no se queda a la vista al cambiar de pestaña
+  };
+  for (const b of pestanasAj) {
+    b.addEventListener('click', () => elegirAj(b));
+    b.addEventListener('keydown', (e) => { // patrón de pestañas: flechas para moverse entre ellas
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      const n = pestanasAj[(pestanasAj.indexOf(b) + d + pestanasAj.length) % pestanasAj.length];
+      elegirAj(n); n.focus();
+    });
+  }
   $('#refrescar').addEventListener('click', () => { vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
   for (const b of document.querySelectorAll('.seg3 button')) b.addEventListener('click', () => { vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); mostrarModo(b.dataset.modo); });
   construirFiltros();

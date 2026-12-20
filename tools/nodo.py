@@ -672,41 +672,54 @@ MOTIVOS_DENUNCIA = {"no_esta_aqui", "cerrado_definitivo", "nombre_incorrecto", "
 _CACHE_PUNTOS = {"n": -1, "lista": []}
 
 
+def _num(x, lim):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) <= lim
+
+
+def _base_registro(ev):
+    """Campos comunes de punto, denuncia y movimiento con TIPOS ESTRICTOS. Lo que sale de aquí se usa sin más comprobaciones
+    en puntos_red (normalizar nombres, ordenar por fecha, medir distancias): un nombre que no fuera texto o una fecha que no
+    fuera cadena hacía fallar /puntos para todo el mundo mientras ese evento existiera."""
+    r = json.loads(ev["content"])
+    if not (isinstance(r, dict) and isinstance(r.get("autor"), str) and r["autor"] == ev["pubkey"] and isinstance(r.get("firma"), str)
+            and isinstance(r.get("nombre"), str) and 1 <= len(r["nombre"]) <= 100 and isinstance(r.get("fecha"), str) and len(r["fecha"]) <= 40
+            and _num(r.get("lat"), 90) and _num(r.get("lon"), 180)):
+        return None
+    return r if nucleo.firma_valida(r, r["autor"], r["firma"]) else None
+
+
 def _punto_valido(ev):
     try:
-        r = json.loads(ev["content"])
-        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
-                or not (-90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180)
-                or not isinstance(r["tareas"], list) or not all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t) for t in r["tareas"])):
+        r = _base_registro(ev)
+        if not r or not isinstance(r.get("tareas"), list) or not all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t) for t in r["tareas"]):
             return None
         return r
-    except (ValueError, KeyError, TypeError):
+    except Exception:  # cualquier contenido ajeno: se ignora, nunca rompe la lista
         return None
+
+
+def _ubicacion_autor_ok(r):
+    u = r.get("ubicacion_autor")
+    return isinstance(u, dict) and _num(u.get("lat"), 90) and _num(u.get("lon"), 180)
 
 
 def _denuncia_valida(ev):
     try:
-        r = json.loads(ev["content"])
-        u = r["ubicacion_autor"]
-        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
-                or r["motivo"] not in MOTIVOS_DENUNCIA or not isinstance(r["fecha"], str)
-                or not all(isinstance(x, (int, float)) and abs(x) <= 180 for x in (r["lat"], r["lon"], u["lat"], u["lon"]))):
+        r = _base_registro(ev)
+        if not r or r.get("motivo") not in MOTIVOS_DENUNCIA or not _ubicacion_autor_ok(r):
             return None
         return r
-    except (ValueError, KeyError, TypeError):
+    except Exception:
         return None
 
 
 def _movimiento_valido(ev):
     try:
-        r = json.loads(ev["content"])
-        u = r["ubicacion_autor"]
-        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
-                or not isinstance(r["fecha"], str)
-                or not all(isinstance(x, (int, float)) and abs(x) <= 180 for x in (r["lat"], r["lon"], r["nueva_lat"], r["nueva_lon"], u["lat"], u["lon"]))):
+        r = _base_registro(ev)
+        if not r or not _ubicacion_autor_ok(r) or not (_num(r.get("nueva_lat"), 90) and _num(r.get("nueva_lon"), 180)):
             return None
         return r
-    except (ValueError, KeyError, TypeError):
+    except Exception:
         return None
 
 

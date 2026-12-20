@@ -97,6 +97,32 @@ def evento_valido(ev):
         return False
 
 
+_CLAVES_FILTRO = {"ids", "authors", "kinds", "since", "until", "limit"}
+
+
+def filtro_valido(f):
+    """Tipos estrictos de un filtro NIP-01. Un filtro mal formado guardado en una suscripción haría fallar `coincide`
+    al difundir CADA evento nuevo (TypeError en el bucle del que publica), cortando el envío en vivo a todos los demás."""
+    if not isinstance(f, dict) or len(f) > 12:
+        return False
+    for k, v in f.items():
+        if k in ("ids", "authors"):
+            if not (isinstance(v, list) and len(v) <= 500 and all(isinstance(x, str) and len(x) <= 64 for x in v)):
+                return False
+        elif k == "kinds":
+            if not (isinstance(v, list) and len(v) <= 50 and all(isinstance(x, int) and not isinstance(x, bool) for x in v)):
+                return False
+        elif k in ("since", "until", "limit"):
+            if not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+                return False
+        elif len(k) == 2 and k[0] == "#":
+            if not (isinstance(v, list) and len(v) <= 2000 and all(isinstance(x, str) and len(x) <= 256 for x in v)):
+                return False
+        elif k not in _CLAVES_FILTRO:
+            return False
+    return True
+
+
 def coincide(ev, f):
     if "ids" in f and ev["id"] not in f["ids"]:
         return False
@@ -158,11 +184,12 @@ async def relay(ws):
                                     pass  # un suscriptor caído no debe cortar al que publica
                 elif d[0] == "REQ":
                     sid, filtros = d[1], d[2:]
-                    if not isinstance(sid, str) or not all(isinstance(f, dict) for f in filtros) or len(subs) >= 20:
+                    if (not isinstance(sid, str) or len(sid) > 64 or not filtros or len(filtros) > 10
+                            or not all(filtro_valido(f) for f in filtros) or (sid not in subs and len(subs) >= 20)):
                         await ws.send(json.dumps(["NOTICE", "REQ inválido"]))
                         continue
                     subs[sid] = filtros
-                    limite = min([f.get("limit", 500) for f in filtros] + [500])
+                    limite = max(0, min([f.get("limit", 500) for f in filtros] + [500]))  # un límite negativo cortaba por el final ([:-n]) y devolvía casi todo
                     res = [e for e in sorted(EVENTOS, key=lambda e: -e["created_at"]) if any(coincide(e, f) for f in filtros)][:limite]
                     for e in res:
                         await ws.send(json.dumps(["EVENT", sid, e]))
@@ -427,9 +454,16 @@ class Estatico(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def list_directory(self, path):
+        """Sin listados de carpetas: solo se sirve lo que la app pide por su nombre."""
+        self.send_error(404, "No existe")
+        return None
+
     def end_headers(self):
         if not getattr(self, "_sin_cache", False):
             self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
 

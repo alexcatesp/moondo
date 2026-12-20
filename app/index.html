@@ -208,19 +208,19 @@
 
     <section id="ajustes" class="vista" hidden>
       <div class="segmentos" role="tablist" aria-label="Ajustes">
-        <button type="button" role="tab" data-aj="aportar" aria-pressed="true">Aportar</button>
-        <button type="button" role="tab" data-aj="servidores" aria-pressed="false">Red</button>
-        <button type="button" role="tab" data-aj="vision" aria-pressed="false">Visión</button>
-        <button type="button" role="tab" data-aj="identidad" aria-pressed="false">Identidad</button>
+        <button type="button" role="tab" id="tab-aportar" data-aj="aportar" aria-controls="aj-aportar" aria-selected="true">Aportar</button>
+        <button type="button" role="tab" id="tab-servidores" data-aj="servidores" aria-controls="aj-servidores" aria-selected="false" tabindex="-1">Red</button>
+        <button type="button" role="tab" id="tab-vision" data-aj="vision" aria-controls="aj-vision" aria-selected="false" tabindex="-1">Visión</button>
+        <button type="button" role="tab" id="tab-identidad" data-aj="identidad" aria-controls="aj-identidad" aria-selected="false" tabindex="-1">Identidad</button>
       </div>
-      <div class="panel" id="aj-aportar">
+      <div class="panel" id="aj-aportar" role="tabpanel" aria-labelledby="tab-aportar">
         <div class="campo check"><input id="trabajitos" type="checkbox"><label for="trabajitos">Avisarme de «trabajitos» cerca: al abrir la app te pide la posición y propone actualizar datos de sitios cercanos (carta, horario…). Solo se pide al nodo una zona de ~1 km; la cercanía se calcula en tu móvil.</label></div>
         <div class="campo"><label for="retraso">Subir con retraso aleatorio (oculta la hora real)</label><select id="retraso"><option value="ninguna">Sin retraso</option><option value="10 min">Hasta 10 min</option><option value="1 h">Hasta 1 h</option><option value="6 h">Hasta 6 h</option></select></div>
         <div class="campo"><label for="licencia">Licencia de lo que publiques</label>
           <select id="licencia"><option>CC0-1.0</option><option>CC-BY-4.0</option></select></div>
-        <div class="campo check"><input id="pruebas" type="checkbox"><label for="pruebas">Modo de pruebas (INSEGURO): sellar sin exigir 7 nodos de operadores distintos. Solo para desarrollo.</label></div>
+        <div class="campo check"><input id="pruebas" type="checkbox"><label for="pruebas">Modo de pruebas (INSEGURO, solo desarrollo): publica al momento y desde tu IP, sin el envío anónimo diferido, y permite borrar deslizando en la lista si el nodo lo admite.</label></div>
       </div>
-      <div class="panel" id="aj-servidores" hidden>
+      <div class="panel" id="aj-servidores" role="tabpanel" aria-labelledby="tab-servidores" hidden>
         <div class="campo check"><input id="auto-nodo" type="checkbox"><label for="auto-nodo">Elegir nodo automáticamente (según su carga)</label></div>
         <div id="nodo-auto">
           <p class="meta" id="nodo-info" role="status"></p>
@@ -230,21 +230,21 @@
           <div class="campo"><label for="relays">Relays Nostr (uno por línea)</label><textarea id="relays" rows="2"></textarea></div>
           <div class="campo"><label for="blossom">Servidores de imágenes Blossom (uno por línea)</label><textarea id="blossom" rows="2"></textarea></div>
         </div>
-        <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable.</p>
+        <p class="meta">Los servidores que no son <code>localhost</code> son públicos: lo que publiques no se podrá borrar de forma fiable. Los cambios de la lista manual se aplican al pulsar «Guardar».</p>
       </div>
-      <div class="panel" id="aj-vision" hidden>
+      <div class="panel" id="aj-vision" role="tabpanel" aria-labelledby="tab-vision" hidden>
         <div class="campo"><label for="vision-url">Servidor de visión Ollama (opcional; vacío = el de esta misma web si lo hay)</label><input id="vision-url" placeholder="http://localhost:11434"></div>
         <div class="campo"><label for="vision-modelo">Modelo de visión (vacío = el primero con visión)</label><input id="vision-modelo" placeholder="qwen3.5:9b-q8_0"></div>
       </div>
-      <div class="panel" id="aj-identidad" hidden>
-        <p>Sin cuentas: no tienes identidad pública. Cada evidencia y cada verificación se firman con una clave de un solo uso, así que nadie puede enlazar dos registros tuyos por su firma.</p>
+      <div class="panel" id="aj-identidad" role="tabpanel" aria-labelledby="tab-identidad" hidden>
+        <p>Sin cuentas: no tienes identidad pública. Lo que publicas en un rato (una hora desde la primera aportación) se firma con una clave de sesión; cada sesión, verificación y denuncia usa una clave distinta, así que nadie puede enlazar tus registros de sesiones distintas por su firma.</p>
         <p class="meta">Estas claves se derivan de un secreto que solo vive en este navegador (en este MVP no está cifrado). Con él puedes retirar lo tuyo y cambiar tus verificaciones; si lo pierdes, ya no. Guarda una copia si te importa.</p>
         <div class="acciones">
           <button type="button" class="secundario" id="exportar-clave">Mostrar secreto</button>
           <button type="button" class="secundario" id="importar-clave">Importar</button>
           <button type="button" class="secundario" id="nueva-clave">Secreto nuevo</button>
         </div>
-        <div class="campo"><label for="clave-visible">Secreto del dispositivo (64 hex)</label><input id="clave-visible" autocomplete="off" spellcheck="false"></div>
+        <div class="campo"><label for="clave-visible">Secreto del dispositivo (64 hex)</label><input id="clave-visible" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pulsa «Mostrar secreto» o pega uno para importarlo"></div>
       </div>
       <div class="barra-pasos" id="barra-ajustes"><button type="button" id="guardar-ajustes">Guardar</button></div>
     </section>

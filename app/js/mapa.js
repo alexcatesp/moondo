@@ -94,7 +94,7 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
   const attr = el('a', { class: 'mapa-attr', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, '© OpenStreetMap');
   cont.append(lienzo, capaPins, ctl, attr);
   let c = { ...centro }, zoomAct = z, puntos = [], w = 1, h = 1, tm = null, yo = null;
-  const imgs = new Map(), blobs = new Map(); // clave z/x/y -> <img>; url -> objectURL
+  const imgs = new Map(), blobs = new Map(), fallidas = new Map(); // clave z/x/y -> <img>; url -> objectURL; url -> cuándo falló (no se repide durante 1 min)
   const dedo = new Map();
 
   function tam() { const r = cont.getBoundingClientRect(); w = Math.max(1, r.width); h = Math.max(1, r.height); }
@@ -102,13 +102,14 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
     const url = urlTesela(t.z, t.x, t.y);
     try {
       if (!blobs.has(url)) {
+        if (Date.now() - (fallidas.get(url) ?? -Infinity) < 60000) return; // sin teselas (nodo sin fuente o sin red): no se insiste a cada movimiento
         const r = await f(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-        if (!r.ok || !/^image\/png/.test(r.headers.get('Content-Type') || '')) return;
+        if (!r.ok || !/^image\/png/.test(r.headers.get('Content-Type') || '')) { if (fallidas.size > 2000) fallidas.clear(); fallidas.set(url, Date.now()); return; }
         if (blobs.size > 400) { URL.revokeObjectURL(blobs.get(blobs.keys().next().value)); blobs.delete(blobs.keys().next().value); }
         blobs.set(url, URL.createObjectURL(await r.blob()));
       }
       img.src = blobs.get(url);
-    } catch { /* sin tesela: queda el fondo */ }
+    } catch { fallidas.set(url, Date.now()); /* sin tesela: queda el fondo */ }
   }
   function pintar() {
     tam();

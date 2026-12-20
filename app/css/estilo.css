@@ -187,7 +187,7 @@ fieldset { margin: .3rem 0; padding: .3rem .5rem; } legend { font-size: .85rem; 
 /* Ajustes con segmentos */
 .segmentos { display: flex; gap: .3rem; padding: .25rem; background: var(--superficie); border: 1.5px solid var(--linea); border-radius: 999px; }
 .segmentos button { flex: 1; min-height: 38px; padding: .2rem .3rem; font-size: .84rem; background: transparent; color: var(--tenue); }
-.segmentos button[aria-pressed="true"] { background: var(--grad); color: #fff; }
+.segmentos button[aria-pressed="true"], .segmentos button[aria-selected="true"] { background: var(--grad); color: #fff; }
 .segmentos.mini { flex: none; padding: .15rem; } .segmentos.mini button { min-height: 32px; padding: .1rem .8rem; font-size: .8rem; }
 .panel { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: .4rem; } /* nunca se solapa con la barra de Guardar: si algo no cabe, el panel se desplaza por dentro */
 #barra-ajustes { margin-top: auto; }
@@ -655,7 +655,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 /* ---------------------------------------------- Ajustes */
 .segmentos { box-shadow: var(--sombra-s); }
 .segmentos button { min-height: 44px; font-size: var(--t-s); font-weight: 700; transition: background .25s, color .25s; }
-.segmentos button[aria-pressed="true"] { box-shadow: var(--sombra-brillo); }
+.segmentos button[aria-pressed="true"], .segmentos button[aria-selected="true"] { box-shadow: var(--sombra-brillo); }
 .panel { display: flex; flex-direction: column; gap: .1rem; padding: .2rem 0 .6rem;
   background-image: linear-gradient(var(--fondo) 30%, transparent), linear-gradient(transparent, var(--fondo2) 70%) bottom, radial-gradient(farthest-side at 50% 0, #4a3fd02e, transparent) top, radial-gradient(farthest-side at 50% 100%, #4a3fd02e, transparent) bottom;
   background-repeat: no-repeat; background-size: 100% 24px, 100% 24px, 100% 10px, 100% 10px; background-attachment: local, local, scroll, scroll; }

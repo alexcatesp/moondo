@@ -48,7 +48,19 @@ export function sesionPara(sesiones, t) {
   const d = sesiones.find((x) => t >= x && t < x + VENTANA_SESION_MS);
   return d !== undefined ? { desde: d, nueva: false } : { desde: t, nueva: true };
 }
-export const claveSesion = (secretoHex, desde) => claveDerivada(secretoHex, 'sesion', String(desde));
+// Memoria de claves de sesión ya derivadas: `miClave` recorre TODAS las sesiones por cada tarjeta que se pinta, y derivar una
+// clave pública es una multiplicación en la curva. Con cientos de sesiones, Explorar se volvía lento. Solo vive en memoria.
+const memoSesion = new Map();
+export function claveSesion(secretoHex, desde) {
+  const k = secretoHex + '|' + desde;
+  let c = memoSesion.get(k);
+  if (!c) {
+    if (memoSesion.size > 4000) memoSesion.clear();
+    c = claveDerivada(secretoHex, 'sesion', String(desde));
+    memoSesion.set(k, c);
+  }
+  return c;
+}
 
 function leerSesiones() {
   try { const a = JSON.parse(localStorage.getItem(CLAVE_SESIONES) || '[]'); return Array.isArray(a) ? a.filter(Number.isFinite) : []; } catch { return []; }
