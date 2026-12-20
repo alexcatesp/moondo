@@ -133,7 +133,7 @@ function irPaso(nombre) {
   $('#puntos').replaceChildren(...PASOS.map((_, k) => el('i', { class: k === i ? 'on' : k < i ? 'hecho' : '' })));
   $('#puntos').hidden = nombre === 'foto' && $('#camara').hidden; // el indicador de pasos solo existe dentro del asistente (no en la rejilla de inicio)
   actualizarBarra();
-  $('#confirmo').closest('.campo').hidden = !cap.paginas.length; // sin foto no hay imagen que revisar
+  $('#confirmo').closest('.campo').hidden = !cap.paginas.length || pruebas(); // en modo de pruebas no se pide (quien prueba no miente) // sin foto no hay imagen que revisar
   if (nombre === 'revisar') requestAnimationFrame(() => { ajustarLienzo(); pintar(); });
   if (nombre === 'tipo' && cap.mensajeTipo) decir(cap.mensajeTipo, 'contento');
   else if (nombre === 'datos' && cap.modulo?.id === 'carta.restaurante') decir('Puedo leer la carta de la foto: pulsa «Rellenar desde la foto». Luego revísala.', 'feliz');
@@ -814,11 +814,11 @@ async function publicarEvidencia() {
   if (!cap.paginas.length && (m.captura?.imagen ?? 'obligatoria') === 'obligatoria') return fallo('Este tipo exige foto.');
   if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: quita las que sobren.`);
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
-  if (cap.paginas.length && !$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
+  if (cap.paginas.length && !pruebas() && !$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();
   if (!cfg.relays.length) return fallo('Configura al menos un relay en Ajustes.');
   const externos = cfg.relays.filter((u) => !esLocal(u));
-  if (externos.length && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLos datos serán públicos y no se podrán borrar de forma fiable. La foto NO se sube: se descarta en tu móvil y solo se publica su huella (hash). ¿Continuar?`)) return;
+  if (externos.length && !pruebas() && !confirm(`Vas a publicar en servidores públicos:\n\n${externos.join('\n')}\n\nLos datos serán públicos y no se podrán borrar de forma fiable. La foto NO se sube: se descarta en tu móvil y solo se publica su huella (hash). ¿Continuar?`)) return;
 
   cap.ocupado = true;
   $('#publicar').disabled = true;
