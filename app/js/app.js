@@ -16,7 +16,7 @@ import { compararDatos } from './comparar.js';
 import { guardarEnCache, leerDeCache } from './cache.js';
 import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
-import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
+import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar, normalizarNombre } from './lugar.js';
 import { RADIO_M, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
@@ -177,17 +177,17 @@ async function avanzar() {
     const campoTipo = cap.preelegido.id === 'nuevo_sitio' && cap.altaTipo ? $('#datos').querySelector('[data-campo="tipo"]') : null;
     if (campoTipo) campoTipo.value = cap.altaTipo; // ya lo dijo en la pantalla previa
     sig = 'donde';
-  }
-  if (cap.paso === 'donde' && cap.preelegido?.id === 'nuevo_sitio') { // el alta ya tiene tipo y nombre: del GPS se pasa a publicar
-    const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
-    if (!err.length) sig = 'publicar';
+    if (cap.preelegido.id === 'nuevo_sitio') { // el alta ya tiene tipo, nombre y GPS (pantalla previa): de la foto se pasa a publicar
+      $('#sitio').value = cap.nombreLugar || '';
+      sig = 'publicar';
+    }
   }
   irPaso(sig);
 }
 
 function retroceder() {
   if (cap.paso === 'donde' && cap.sinFoto) return volverACategorias();
-  if (cap.paso === 'donde' && cap.preelegido) return irPaso('revisar');
+  if ((cap.paso === 'donde' || cap.paso === 'publicar') && cap.preelegido) return irPaso('revisar');
   const i = PASOS.indexOf(cap.paso);
   if (i > 0) irPaso(PASOS[i - 1]);
 }
@@ -243,7 +243,7 @@ function alAnalizar(s) {
   $('#disparar').disabled = false; // nunca se bloquea: las caras se difuminan
   decir(s.mensaje, s.estado);
   const pista = $('#pista');
-  pista.hidden = !(s.pista && !camaraExtra);
+  pista.hidden = !(s.pista && !camaraExtra && !cap.preelegido); // con categoría elegida no se sugiere tipo
   if (s.pista) pista.textContent = s.pista.motivo;
   const c = $('#overlay');
   if (c.width !== s.ancho) { c.width = s.ancho; c.height = s.alto; }
@@ -729,7 +729,9 @@ async function elegirCategoria(c) {
   vaciar($('#rapida-ico')); $('#rapida-ico').replaceWith(Object.assign(tileCategoria(c), { id: 'rapida-ico' }));
   $('#rapida-etiqueta').textContent = c.etiqueta;
   $('#rapida-nota').value = '';
-  $('#rapida-sitio').value = '';
+  $('#rapida-sitio').value = cap.nombreLugar || ''; // desde la ficha de un sitio ya se sabe cuál es
+  $('#rapida-sitio').hidden = !!cap.nombreLugar;
+  $('#rapida-etiqueta').textContent = c.etiqueta + (cap.nombreLugar ? ` · ${cap.nombreLugar}` : '');
   vaciar($('#rapida-resultado'));
   $('#rapida-publicar').disabled = true;
   decir(`${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
@@ -1263,7 +1265,8 @@ async function verLugar(t) {
 /** Qué tarjetas se recorren con ‹ ›: todas, o solo las de un punto o de la zona que se veía en el mapa. */
 function aplicarFiltroLista() {
   const idActual = vis.lista?.[vis.i]?.id;
-  const base = vis.filtroLista ? vis.todas.filter(vis.filtroLista) : vis.todas;
+  let base = vis.filtroLista ? vis.todas.filter(vis.filtroLista) : vis.todas;
+  if (vis.lugarActual) base = base.filter((t) => t.registro?.tipo !== 'sitio.alta'); // en la ficha del sitio el alta no es un dato: se ve el semáforo
   vis.lista = [...base];
   if (vis.descartadas?.length && !vis.filtroLista) vis.lista.push({ descartadas: vis.descartadas });
   const k = vis.lista.findIndex((t) => t.id && t.id === idActual);
@@ -1283,6 +1286,15 @@ function marcarMapa() {
 }
 function enZona(l) { return (t) => { const u = t.registro?.ubicacion; return u && u.lat >= l.sur && u.lat <= l.norte && u.lon >= l.oeste && u.lon <= l.este; }; }
 let celdasPedidas = '';
+/** Si todos los puntos de un marcador son del mismo sitio con nombre, su ficha (semáforo por dato) en vez de las tarjetas sueltas. */
+function poiDeItems(items) {
+  const rs = items.map((x) => x.t.registro).filter(Boolean);
+  const nombre = rs[0]?.ubicacion?.nombre;
+  if (!nombre || !rs.every((x) => normalizarNombre(x.ubicacion?.nombre) === normalizarNombre(nombre))) return null;
+  const tareas = [...new Set(rs.flatMap((x) => x.tipo === 'sitio.alta' ? (tipoSitioPorId(x.datos?.tipo)?.tareas ?? []) : (sectorPorId(sectorDeTipo(x.tipo, x.datos?.categoria))?.tareas ?? [])))];
+  if (!tareas.length) return null;
+  return { nombre, lat: rs[0].ubicacion.lat, lon: rs[0].ubicacion.lon, tareas };
+}
 function mapaCambio(v) {
   vis.vista = v;
   $('#estado-lista').textContent = `${vis.todas?.filter(enZona(v.limites)).length ?? 0} evidencia(s) en esta zona`;
@@ -1303,7 +1315,7 @@ function mostrarModo(modo) {
   if (m) {
     const u = vis.lista?.[vis.i]?.registro?.ubicacion;
     if (!vis.mapa) {
-      vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { const ids = new Set(items.map((x) => x.t.id)); vis.filtroLista = (t) => ids.has(t.id); /* por id: al recargar Explorar las tarjetas son otros objetos */ vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
+      vis.mapa = crearMapa($('#mapa'), { urlTesela, alCambiar: mapaCambio, alElegir: (items) => { const poi = poiDeItems(items); if (poi) return verFichaPoi(poi); const ids = new Set(items.map((x) => x.t.id)); vis.filtroLista = (t) => ids.has(t.id); /* por id: al recargar Explorar las tarjetas son otros objetos */ vis.i = 0; mostrarModo('tarjetas'); aplicarFiltroLista(); } });
       $('#mapa').append(el('div', { class: 'mapa-leyenda', 'aria-hidden': 'true' }, el('span', { class: 'l-cad' }, el('i'), 'caducado'), el('span', { class: 'l-pend' }, el('i'), 'falta confianza'), el('span', { class: 'l-ok' }, el('i'), 'completo')));
     }
     vis.filtroLista = null;
@@ -1460,7 +1472,9 @@ function pintarTarjeta(t, cfg) {
   };
   function verImagen() {
     vaciar(marco);
-    const im = imagenes[k], v = imgCache.get(im.hash_sha256);
+    const im = imagenes[k];
+    if (im.descartada) imgCache.set(im.hash_sha256, 'descartada'); else if (im.sellada) imgCache.set(im.hash_sha256, 'sellada'); // sin descarga: se pinta al momento
+    const v = imgCache.get(im.hash_sha256);
     if (!v) marco.append(el('span', { class: 'meta' }, 'Cargando imagen…'));
     else if (v === 'hash') marco.append(el('span', { class: 'error' }, 'La imagen no coincide con su hash: descartada.'));
     else if (v === 'descartada') marco.append(el('div', { class: 'sellada' }, el('b', {}, '🗑 Foto descartada'), el('span', { class: 'meta' }, `La foto solo sirvió para leer los datos y no se guardó (minimización de datos). Queda su huella: ${im.hash_sha256.slice(0, 10)}… Lo confirman otras personas desde el lugar.`)))
@@ -1489,7 +1503,7 @@ function pintarTarjeta(t, cfg) {
   }
   const caraDatos = el('div', { class: 'cara cara-datos' }, paginador(filasDatos, 6, (f) => el('div', { class: 'dato' + (f.sub ? ' sub' : '') }, f.titulo ? el('b', {}, f.titulo + (f.valor ? ': ' : '')) : null, f.valor)),
     el('p', { class: 'meta' }, `${new Date(r.fecha_observacion).toLocaleString('es-ES')} · `,
-      el('a', { href: `https://www.openstreetmap.org/?mlat=${r.ubicacion.lat}&mlon=${r.ubicacion.lon}#map=18/${r.ubicacion.lat}/${r.ubicacion.lon}`, target: '_blank', rel: 'noopener noreferrer' }, `${r.ubicacion.lat}, ${r.ubicacion.lon}`),
+      el('a', { href: `https://www.openstreetmap.org/?mlat=${r.ubicacion.lat}&mlon=${r.ubicacion.lon}#map=18/${r.ubicacion.lat}/${r.ubicacion.lon}`, target: '_blank', rel: 'noopener noreferrer' }, 'Ver en el mapa'),
       ` (±${r.ubicacion.precision_m} m)`),
     (() => { const ds = delMismoLugar(t), n = ds.length, m = new Set(ds.map((x) => x.registro.autor)).size; return el('p', { class: 'meta' }, n > 1 ? `${n} evidencias · ${m} ${m === 1 ? 'testigo' : 'testigos'} en este lugar · ` : 'Una evidencia en este lugar · ', el('button', { type: 'button', class: 'secundario enlace', onclick: () => verLugar(t) }, 'Ver el lugar')); })(),
     el('p', { class: 'meta mono' }, 'autor ' + r.autor.slice(0, 12) + '… · ' + r.licencia),
