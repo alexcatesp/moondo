@@ -84,6 +84,10 @@ La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (fo
 
 **Sin conexión:** la app guarda en tu móvil lo último que viste de tu zona y lo muestra (verificado de nuevo) si ningún nodo responde. Todavía no es un nodo que sirva a otros.
 
+**Pestaña «Añadir» (rediseño de diciembre de 2026):** arriba, lo que se ve en la calle (Urbanismo, Mobiliario urbano, Naturaleza, Servicios públicos y Movilidad) y debajo los tipos de sitio que se pueden dar de alta (bar o restaurante, alojamiento, tienda, supermercado, turismo, servicio público; los dos últimos con subcategorías). Negocios, restaurantes y supermercados ya no están en Añadir: sus datos (horario, carta, precios…) se aportan desde la ficha de cada sitio. Los elementos de la calle (banco, farola, semáforo, fuente, papelera, contenedores, parque infantil, árbol…) se crean con un solo gesto: minimapa con la precisión del GPS y «Confirmar» con <20 m; después se abre su ficha y desde ahí se marca una avería. Los avisos que no son objetos (obras, calle cortada, desperfecto con descripción obligatoria, peligro, obstáculo, accesibilidad) quedan en Urbanismo. Dar de alta un sitio ya no pide foto del rótulo: tipo, nombre y GPS <10 m con los botones ✕ y ✓; la prueba es que nadie lo denuncie. Explorar tiene mapa y lista (la vista de retos se eliminó) y las filas de la lista tienen relieve 3D.
+
+**Modo de pruebas (solo desarrollo):** con un nodo arrancado con `python tools/nodo.py --modo-pruebas …`, deslizar una fila de la lista a la izquierda la elimina de verdad (evento 7779). No lo actives en un nodo público.
+
 **Corroborar sin clics, y retos:** un dato pendiente de más confirmaciones se corrobora volviendo a capturarlo; la app compara las dos lecturas (platos y precios, horario, contacto) y firma la verificación según coincidan o no. En la ficha de un sitio puedes aceptar un «reto de 1 hora» (completar lo que falta) y ganar insignias simbólicas, solo en tu móvil.
 
 **MCP:** los nodos fijos exponen `POST /mcp` (solo lectura) para que cualquier asistente de IA (Claude, ChatGPT, Gemini…) responda con datos de Moondo; ver `docs/MCP.md`. Ya no hay chat de IA integrado.
