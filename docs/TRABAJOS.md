@@ -54,3 +54,6 @@ Un nodo con `--curadores CLAVE` copia, de los vecinos que descubre, las listas f
 ### Extractos de Geofabrik (`importar_puntos.py pbf`)
 
 Mismos datos de OpenStreetMap que Overpass, sin depender de ese servidor: se descarga el extracto de la región (p. ej. `castilla-y-leon-latest.osm.pbf`, ~180 MB, de https://download.geofabrik.de/europe/spain/) y `python tools/importar_puntos.py pbf extracto.osm.pbf --bbox S,W,N,E -o puntos.json` recorta la caja (requiere `pip install osmium`; unos 4 min para una región entera). Misma atribución ODbL. Comprobado con Castilla y León: Valladolid centro ≈ 2.200 sitios con nombre; **Tudela de Duero casi ninguno (1)**: no es un fallo del importador, es que OpenStreetMap apenas tiene comercios etiquetados allí. Para pueblos así, la lista saldrá de las propias aportaciones (puntos propuestos por 2 personas) o de otra fuente abierta (portal municipal, GeoJSON/CSV).
+
+
+Desde esta versión el importador de OpenStreetMap (`osm` y `pbf`) incluye también **turismo** (museos, galerías, atracciones, oficinas de turismo, miradores, alojamientos, obras de arte) y servicios (ayuntamiento, teatro, cine, centro cívico, mercado) con las tareas horario, abierto y contacto. Para un pueblo con poco comercio etiquetado es lo que más se espera encontrar.

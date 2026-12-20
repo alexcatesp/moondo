@@ -12,16 +12,18 @@ import json
 import sys
 
 COMIDA = {"restaurant", "bar", "cafe", "fast_food", "pub", "ice_cream"}
+OTROS = {"pharmacy", "bank", "post_office", "library", "townhall", "theatre", "cinema", "community_centre", "marketplace"}
+TURISMO = {"museum", "gallery", "attraction", "information", "viewpoint", "hotel", "guest_house", "hostel", "apartment", "camp_site", "artwork"}
 SUPER = {"supermarket", "convenience", "greengrocer", "butcher", "bakery"}
 
 
 def tareas_de(tags):
-    a, s = tags.get("amenity"), tags.get("shop")
+    a, s, t = tags.get("amenity"), tags.get("shop"), tags.get("tourism")
     if a in COMIDA:
         return ["carta", "ticket", "horario", "abierto", "contacto"]
     if s in SUPER:
         return ["precio", "oferta", "horario", "abierto", "contacto"]
-    if s or a in {"pharmacy", "bank", "post_office", "library"}:
+    if s or a in OTROS or t in TURISMO:
         return ["horario", "abierto", "contacto"]
     return []
 

@@ -42,6 +42,17 @@ class Importar(unittest.TestCase):
         self.assertTrue(visto["ua"].startswith("moondo-importador"))
         self.assertFalse({"Cookie", "Authorization", "Referer"} & set(visto["cab"]))
 
+    def test_turismo_y_servicios_publicos_tambien_son_puntos(self):
+        q = ip.consulta_overpass((41.64, -4.74, 41.66, -4.71))
+        self.assertIn('"tourism"', q)
+        self.assertIn("museum", q)
+        datos = {"elements": [{"lat": 41.4, "lon": -4.58, "tags": {"name": "Museo Local", "tourism": "museum"}},
+                              {"lat": 41.4, "lon": -4.58, "tags": {"name": "Ayuntamiento", "amenity": "townhall"}},
+                              {"lat": 41.4, "lon": -4.58, "tags": {"name": "Aparcamiento", "amenity": "parking"}}]}
+        p = ip.semilla_puntos.convertir(datos)
+        self.assertEqual([x["nombre"] for x in p], ["Museo Local", "Ayuntamiento"])
+        self.assertEqual(p[0]["tareas"], ["horario", "abierto", "contacto"])
+
     def test_overpass_con_remark_no_es_un_cero_silencioso(self):
         with self.assertRaises(ValueError):
             ip.desde_osm((41.64, -4.74, 41.66, -4.71), abrir=lambda r, timeout: Resp(json.dumps({"elements": [], "remark": "runtime error: Query timed out"}).encode()))

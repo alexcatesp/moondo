@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import semilla_puntos  # noqa: E402
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
-AMENIDADES = {"restaurant", "bar", "cafe", "fast_food", "pub", "ice_cream", "pharmacy", "bank", "post_office", "library"}
+AMENIDADES = semilla_puntos.COMIDA | semilla_puntos.OTROS
 UA = "moondo-importador/0 (datos abiertos; lectura)"
 MAX_BYTES = 30 * 1024 * 1024
 MAX_LADO_GRADOS = 0.2
@@ -53,8 +53,10 @@ def parsear_bbox(texto, maximo=MAX_LADO_GRADOS):
 def consulta_overpass(bbox, maximo=5000):
     s, w, n, e = bbox
     caja = f"({s},{w},{n},{e})"
-    return (f'[out:json][timeout:60];(nwr["amenity"~"^(restaurant|bar|cafe|fast_food|pub|ice_cream|pharmacy|bank|post_office|library)$"]["name"]{caja};'
-            f'nwr["shop"]["name"]{caja};);out center {maximo};')
+    amenidades = "|".join(sorted(AMENIDADES))
+    turismo = "|".join(sorted(semilla_puntos.TURISMO))
+    return (f'[out:json][timeout:60];(nwr["amenity"~"^({amenidades})$"]["name"]{caja};'
+            f'nwr["shop"]["name"]{caja};nwr["tourism"~"^({turismo})$"]["name"]{caja};);out center {maximo};')
 
 
 def descargar(url, datos=None, abrir=urllib.request.urlopen, espera=90):
@@ -94,7 +96,7 @@ def desde_pbf(ruta, bbox):
             if lat is None or not (s <= lat <= n and w <= lon <= e):
                 return
             tags = {x.k: x.v for x in t}
-            if tags.get("name") and (tags.get("shop") or tags.get("amenity") in AMENIDADES):
+            if tags.get("name") and (tags.get("shop") or tags.get("amenity") in AMENIDADES or tags.get("tourism") in semilla_puntos.TURISMO):
                 elementos.append({"tags": tags, "lat": lat, "lon": lon})
 
         def node(self, o):
