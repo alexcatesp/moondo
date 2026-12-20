@@ -85,9 +85,10 @@ export function sanearExtraccion(crudo) {
 }
 
 // ------------------------------------------------------------ OCR en el móvil
-let ocrPromesa = null;
-function cargarOcr(progreso) {
-  ocrPromesa ||= (async () => {
+const ocrPromesas = new Map(); // combinación de idiomas -> trabajador
+function cargarOcr(progreso, idiomas = ['spa']) {
+  const lang = idiomas.join('+');
+  if (!ocrPromesas.has(lang)) ocrPromesas.set(lang, (async () => {
     if (!window.Tesseract) {
       await new Promise((ok, ko) => {
         const s = document.createElement('script');
@@ -98,12 +99,12 @@ function cargarOcr(progreso) {
       });
     }
     const base = new URL('../vendor/tesseract/', import.meta.url).href;
-    return window.Tesseract.createWorker('spa', 1, {
+    return window.Tesseract.createWorker(lang, 1, {
       workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, workerBlobURL: false,
       logger: (m) => progreso?.(m),
     });
-  })().catch((e) => { ocrPromesa = null; throw e; });
-  return ocrPromesa;
+  })().catch((e) => { ocrPromesas.delete(lang); throw e; }));
+  return ocrPromesas.get(lang);
 }
 
 function paraOcr(canvas) {
@@ -193,32 +194,48 @@ export function sanearHorario(crudo) {
 }
 // OCR + reglas, todo en el móvil: la foto no sale del dispositivo. El resultado se REVISA siempre en el formulario.
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const NOMBRE_DIA = 'lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|lun|mar|mie|jue|vie|sab|dom';
-const CLAVE_DIA = { lun: 'lun', mar: 'mar', mie: 'mie', jue: 'jue', vie: 'vie', sab: 'sab', dom: 'dom', l: 'lun', m: 'mar', x: 'mie', j: 'jue', v: 'vie', s: 'sab', d: 'dom' };
-const idDia = (w) => CLAVE_DIA[w.slice(0, 3)] ?? CLAVE_DIA[w];
+// Días en español, inglés, francés, portugués, catalán, gallego y euskera (el OCR carga los de tu zona; las reglas los entienden todos).
+const DIAS_IDIOMAS = {
+  lun: 'lunes lun lundi luns segunda dilluns dl astelehena monday mon',
+  mar: 'martes mar mardi terca dimarts dt astearte asteartea tuesday tue tues',
+  mie: 'miercoles mie mercredi mer quarta mercores dimecres dc asteazkena wednesday wed',
+  jue: 'jueves jue jeudi jeu quinta xoves dijous dj osteguna ostegun thursday thu thur thurs',
+  vie: 'viernes vie vendredi ven sexta venres divendres dv ostirala friday fri',
+  sab: 'sabado sab samedi sam sabado dissabte ds larunbata saturday sat',
+  dom: 'domingo dom dimanche dim domingo diumenge dg igandea sunday sun',
+};
+const CLAVE_DIA = {};
+for (const [id, palabras] of Object.entries(DIAS_IDIOMAS)) for (const w of palabras.split(' ')) CLAVE_DIA[w] = id;
+Object.assign(CLAVE_DIA, { l: 'lun', m: 'mar', x: 'mie', j: 'jue', v: 'vie', s: 'sab', d: 'dom' });
+const NOMBRE_DIA = '(?:' + Object.keys(CLAVE_DIA).filter((w) => w.length > 1).sort((a, b) => b.length - a.length).join('|') + ')s?';
+const UNE = '(?:-|a|al|hasta|to|till|until|through|thru|au|ate|fins)'; // «a» entre días u horas, en varios idiomas
+const idDia = (w) => CLAVE_DIA[w] ?? CLAVE_DIA[w.replace(/s$/, '')];
 const horaTxt = (h, m) => { const hh = Number(h) === 24 ? 0 : Number(h), mm = Number(m ?? 0); return hh <= 23 && mm <= 59 ? `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}` : null; };
 const H = '(\\d{1,2})(?:[:.h](\\d{2}))?\\s*h?';
 /** Lee el texto de un cartel de horario («L-V 9:00-14:00 y 17:00-20:30», «Lunes a sábado de 9 a 21:30», «Domingos cerrado»…). Pura y probada. */
 export function parsearHorario(texto) {
   const franjas = [], notas = [];
   let pendiente = null; // los días de una línea cuyas horas van en la siguiente
-  const lineas = sinTildes(String(texto ?? '')).replace(/[–—−]/g, '-').split(/[\n;|]+/);
+  const lineas = sinTildes(String(texto ?? '')).replace(/[–—−]/g, '-')
+    .replace(/(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\b\.?/g, (m, h, mi, ap) => { const n = (Number(h) % 12) + (ap === 'p' ? 12 : 0); return `${String(n).padStart(2, '0')}:${mi ?? '00'}`; }) // 9am, 5:30 pm
+    .split(/[\n;|]+/);
   for (let l of lineas) {
     l = l.replace(/\s+/g, ' ').trim();
     if (!l || /\d{9,}|\d{3}[ .]\d{3}[ .]\d{3}/.test(l.replace(/\s/g, ' ')) && !/-/.test(l)) continue; // teléfonos
-    const cerrado = /cerrad|descanso|no abr/.test(l);
-    if (/festiv|agosto|verano|invierno|vacacion|navidad|semana santa/.test(l)) notas.push(l);
+    const cerrado = /cerrad|descanso|no abr|closed|ferme|fechad|tancat|pechad|itxita/.test(l);
+    if (/festiv|agosto|verano|invierno|vacacion|navidad|semana santa|holiday|bank|ferie|jours? f|feriado|festiu|agost|estiu|ferias/.test(l)) notas.push(l);
     // días: rangos («lunes a sabado», «l-v», «lun-vie») y listas («sabados y domingos»)
     const dias = [];
-    let resto = l.replace(new RegExp(`\\b(${NOMBRE_DIA}|[lmxjvsd])\\s*(?:-|a|al|hasta)\\s*(${NOMBRE_DIA}|[lmxjvsd])\\b`, 'g'), (m, x, y) => { dias.push([idDia(x), idDia(y)]); return ' '; });
-    resto = resto.replace(new RegExp(`\\b(?:${NOMBRE_DIA})\\b`, 'g'), (m) => { dias.push([idDia(m), null]); return ' '; });
+    let resto = l.replace(new RegExp(`\\b(${NOMBRE_DIA}|[lmxjvsd])\\s*${UNE}\\s*(${NOMBRE_DIA}|[lmxjvsd])\\b`, 'g'), (m, x, y) => { dias.push([idDia(x), idDia(y)]); return ' '; });
+    resto = resto.replace(new RegExp(`\\b${NOMBRE_DIA}\\b`, 'g'), (m) => { dias.push([idDia(m), null]); return ' '; });
     const letra = !dias.length && /^([lmxjvsd])\s*[:.]?\s*\d/.exec(l); // «S 10-13»: una letra sola solo al principio de la línea y seguida de horas
     if (letra) dias.push([idDia(letra[1]), null]);
-    if (/todos los dias|diari|toda la semana/.test(l)) dias.push(['lun', 'dom']);
-    if (/laborable/.test(l)) dias.push(['lun', 'vie']);
+    if (/todos los dias|diari|toda la semana|daily|every ?day|7 days|tous les jours|todos os dias|cada dia|tots els dies|todos os dias/.test(l)) dias.push(['lun', 'dom']);
+    if (/laborable|weekdays?\b|jours ouvr|dias uteis|feiner/.test(l)) dias.push(['lun', 'vie']);
+    if (/weekends?\b|fin de semana|cap de setmana|fins de semana/.test(l)) dias.push(['sab', 'dom']);
     // horas: «9:00-14:00», «9 a 14», «de 9h a 21.30», varios tramos separados por «y», «/» o «,»
     const horas = [];
-    resto.replace(new RegExp(`(?<![\\d:.])${H}\\s*(?:-|a|hasta)\\s*${H}(?![\\d:.]\\d)`, 'g'), (m, h1, m1, h2, m2) => { const d = horaTxt(h1, m1), a2 = horaTxt(h2, m2); if (d && a2 && d !== a2) horas.push([d, a2]); return ' '; });
+    resto.replace(new RegExp(`(?<![\\d:.])${H}\\s*${UNE}\\s*${H}(?![\\d:.]\\d)`, 'g'), (m, h1, m1, h2, m2) => { const d = horaTxt(h1, m1), a2 = horaTxt(h2, m2); if (d && a2 && d !== a2) horas.push([d, a2]); return ' '; });
     if (cerrado && !horas.length) { pendiente = null; continue; }
     const grupo = dias.length ? dias : pendiente;
     if (horas.length && grupo) {
@@ -230,8 +247,8 @@ export function parsearHorario(texto) {
   if (notas.length) r.nota = [...new Set(notas)].join(' · ').slice(0, 200);
   return r;
 }
-export async function extraerHorarioConOcr(canvas, progreso) {
-  const w = await cargarOcr(progreso);
+export async function extraerHorarioConOcr(canvas, progreso, idiomas = ['spa']) {
+  const w = await cargarOcr(progreso, idiomas);
   await w.setParameters({ preserve_interword_spaces: '1' });
   const { data } = await w.recognize(paraOcr(canvas));
   return { ...parsearHorario(data.text), texto: data.text, motor: 'OCR en el móvil (Tesseract)' };

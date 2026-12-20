@@ -2,6 +2,7 @@
 import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, redondearUbicacion, riesgoEfectivo, sha256Hex } from './nucleo.js';
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
+import { idiomasDeZona } from './idiomas.js';
 import { detectarVision, extraerConVision, extraerHorarioConOcr, extraerConOcr, clasificarConVision } from './extraer.js';
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
@@ -589,7 +590,9 @@ async function extraerHorario() {
   try {
     // Todo en el dispositivo (OCR + reglas): la imagen anonimizada no se envía a ningún servidor.
     const lienzo = renderizar(cap.paginas[0].base, cap.paginas[0].regiones);
-    const r = await extraerHorarioConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo el horario en tu móvil… ${Math.round(m.progress * 100)} %`; });
+    const idiomas = idiomasDeZona(cap.ubicacion?.lat, cap.ubicacion?.lon); // solo se cargan los modelos de tu zona (la posición no sale del móvil)
+    estado.textContent = `Leyendo el horario en tu móvil (idiomas: ${idiomas.join(', ')}; la primera vez descarga los modelos)…`;
+    const r = await extraerHorarioConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo el horario en tu móvil… ${Math.round(m.progress * 100)} %`; }, idiomas);
     if (caducada()) return;
     if (!r.franjas.length) return (estado.textContent = 'No pude entender el horario de la foto. Hazla más de cerca, recta y con buena luz, o escríbelo a mano.');
     cap.form.rellenar({ franjas: r.franjas, ...(r.nota ? { nota: r.nota } : {}) });

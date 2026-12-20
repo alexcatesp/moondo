@@ -83,3 +83,30 @@ test('parsearHorario: rangos de días, varios tramos, cerrado, teléfonos y nota
   assert.deepEqual(f('Cerrado\nSin horas'), []);
   assert.equal(parsearHorario('L-V 9-14\nDomingos y festivos cerrado\nAgosto cerrado').nota, 'domingos y festivos cerrado · agosto cerrado');
 });
+
+test('parsearHorario: carteles en inglés, francés, portugués, catalán, gallego y euskera', () => {
+  const f = (txt) => parsearHorario(txt).franjas;
+  assert.deepEqual(f('OPENING HOURS\nMonday to Friday 9am - 5:30pm\nSaturday 10:00-14:00\nSunday closed'), [
+    { dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '17:30' }, { dia: 'sab', desde: '10:00', hasta: '14:00' }]);
+  assert.deepEqual(f('Mon-Fri: 8-18'), [{ dia: 'lun', hasta_dia: 'vie', desde: '08:00', hasta: '18:00' }]);
+  assert.deepEqual(f('Du lundi au samedi de 9h à 19h\nDimanche fermé'), [{ dia: 'lun', hasta_dia: 'sab', desde: '09:00', hasta: '19:00' }]);
+  assert.deepEqual(f('Segunda a sexta 9:00-18:00\nSábado 9:00-13:00\nDomingo fechado'), [
+    { dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '18:00' }, { dia: 'sab', desde: '09:00', hasta: '13:00' }]);
+  assert.deepEqual(f('Dilluns a divendres 9.00-20.00\nDissabtes 10-14\nDiumenges tancat'), [
+    { dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '20:00' }, { dia: 'sab', desde: '10:00', hasta: '14:00' }]);
+  assert.deepEqual(f('Luns a venres 9-14 e 16-20'), [
+    { dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '14:00' }, { dia: 'lun', hasta_dia: 'vie', desde: '16:00', hasta: '20:00' }]);
+  assert.deepEqual(f('Astelehenetik ostiralera 9:00-13:00').length, 0, 'las declinaciones del euskera no se entienden (solo la forma base)');
+  assert.deepEqual(f('Weekends 10-16'), [{ dia: 'sab', hasta_dia: 'dom', desde: '10:00', hasta: '16:00' }]);
+});
+
+test('idiomasDeZona: español e inglés siempre; el resto según las coordenadas', async () => {
+  const { idiomasDeZona } = await import('../js/idiomas.js');
+  assert.deepEqual(idiomasDeZona(40.4, -3.7), ['spa', 'eng'], 'Madrid');
+  assert.deepEqual(idiomasDeZona(41.39, 2.17), ['spa', 'eng', 'cat'], 'Barcelona');
+  assert.deepEqual(idiomasDeZona(42.88, -8.54), ['spa', 'eng', 'glg'], 'Santiago');
+  assert.deepEqual(idiomasDeZona(43.26, -2.93), ['spa', 'eng', 'eus'], 'Bilbao');
+  assert.deepEqual(idiomasDeZona(38.72, -9.14), ['spa', 'eng', 'por'], 'Lisboa');
+  assert.deepEqual(idiomasDeZona(48.85, 2.35), ['spa', 'eng', 'fra'], 'París');
+  assert.deepEqual(idiomasDeZona(NaN, 0), ['spa', 'eng']);
+});
