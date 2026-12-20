@@ -287,7 +287,7 @@ async function iniciarCaptura() {
   $('#rapida-publicar').addEventListener('click', publicarRapida);
   $('#rapida-cancelar').addEventListener('click', () => cerrarRapida(false));
   $('#nuevo-cancelar').addEventListener('click', () => { nav.sector = null; reiniciarCaptura(); });
-  $('#nuevo-foto').addEventListener('click', fotoDelRotulo);
+  $('#nuevo-foto').addEventListener('click', seguirAlta);
   $('#nivel-atras').addEventListener('click', atrasNivel);
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
@@ -729,7 +729,7 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 }
 // Con datos (carta, precios): la foto es una opción de tercer plano; escribirlos a mano es la otra.
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
-/** «Añadir un sitio»: foto del rótulo con la cámara en directo (geolocalizada) como evidencia; el nombre sale de la pantalla «dónde». */
+/** «Añadir un sitio»: sin foto (la prueba es que nadie lo denuncie); el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
 function iniciarAlta(tipo) {
   cap.preelegido = ALTA;
@@ -748,17 +748,18 @@ function iniciarAlta(tipo) {
   if (tipo) { const b = [...sel.children].find((x) => x.getAttribute('aria-label') === tipo.etiqueta); b ? b.click() : (cap.altaTipo = tipo.id); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; }
   $('#nuevo-foto').disabled = true;
   $('#nuevo-gps').textContent = 'Obteniendo posición…';
-  decir('Ponte en la puerta del sitio, dime cómo se llama y haz una foto donde se lea el nombre.', 'feliz');
+  decir('Ponte en la puerta del sitio y dime cómo se llama: no hace falta foto.', 'feliz');
   function listo() { $('#nuevo-foto').disabled = !(cap.ubicacion && cap.altaTipo && $('#nuevo-nombre').value.trim()); }
   ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; listo(); })
     .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
   $('#nuevo-nombre').oninput = listo;
 }
-async function fotoDelRotulo() {
+/** Alta de un sitio sin foto: tipo y nombre, y la misma pantalla de confirmación que un elemento (minimapa y GPS ≤20 m). La prueba es que nadie lo denuncie. */
+async function seguirAlta() {
   cap.nombreLugar = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
+  const t = tipoSitioPorId(cap.altaTipo);
   $('#nuevo-sitio').hidden = true;
-  decir('Encuadra el rótulo para que se lea el nombre.', 'feliz');
-  await abrirCamara(false);
+  await abrirRapida({ id: 'nuevo_sitio', etiqueta: t.corta || t.etiqueta, modulo: 'sitio.alta', aporte: 'toque', familia: t.familia, icono: t.icono, sector: null, esAlta: true });
 }
 /** Qué datos se podrán pedir en el sitio que propone esta aportación: según su sector, o según el tipo elegido en el alta. */
 const tareasDePunto = (registro) => registro.tipo === 'sitio.alta' ? (tipoSitioPorId(registro.datos?.tipo)?.tareas ?? []) : cap.preelegido?.sector;
@@ -816,6 +817,9 @@ async function elegirCategoria(c) {
   registrarUso(c.id);
   if (c.solo_manual) { nav.categoria = c.id; return iniciarManual(); } // datos que no se leen de una foto (contacto): directo al formulario
   if (c.aporte !== 'toque') { nav.categoria = c.id; return pintarNivel(); } // con datos: preguntar cómo (a mano o con foto)
+  return abrirRapida(c);
+}
+async function abrirRapida(c) {
   rapidaCat = c;
   cap.modulo = await modulo(`${c.modulo}/v1`); // la precisión de la ubicación sale del módulo
   $('#inicio-captura').hidden = true;
@@ -828,9 +832,10 @@ async function elegirCategoria(c) {
   selTipo.hidden = !c.opciones;
   for (const [v, t] of c.opciones || []) selTipo.append(el('option', { value: v }, t));
   // Un elemento (banco, fuente, farola, contenedor…) se crea con un solo gesto: minimapa con la posición y su precisión, y «Confirmar» cuando baja de 20 m. Sin nombre ni nota: eso se añade después, dentro del elemento.
-  const elemento = (c.modulo === 'lugar.publico' || c.modulo === 'contenedor') && !c.aviso_temporal; // una calle cortada es un aviso, no un elemento
+  const elemento = ((c.modulo === 'lugar.publico' || c.modulo === 'contenedor') && !c.aviso_temporal) || !!c.esAlta; // una calle cortada es un aviso, no un elemento
   $('#rapida-sitio').value = cap.nombreLugar || ''; // desde la ficha de un sitio ya se sabe cuál es
   $('#rapida-sitio').hidden = elemento || !!cap.nombreLugar;
+  $('#rapida-etiqueta').textContent = c.etiqueta;
   $('#rapida-nota').hidden = elemento;
   $('#rapida-nota').placeholder = c.nota_obligatoria ? 'Describe qué pasa (obligatorio)' : 'Nota (opcional)';
   $('#rapida-publicar').textContent = elemento ? 'Confirmar' : 'Publicar';
@@ -839,7 +844,7 @@ async function elegirCategoria(c) {
   $('#rapida-etiqueta').textContent = c.etiqueta + (cap.nombreLugar ? ` · ${cap.nombreLugar}` : '');
   vaciar($('#rapida-resultado'));
   $('#rapida-publicar').disabled = true;
-  decir(`${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
+  decir(c.esAlta ? 'Ponte en la puerta del sitio y confirma cuando el GPS afine: no hace falta foto.' : `${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
   if (elemento) {
     $('#rapida-mapa-lienzo').dataset.clave = '';
     const mapa = crearMapa($('#rapida-mapa-lienzo'), { urlTesela, centro: { lat: 41.41, lon: -4.59 }, z: 18 });
@@ -892,7 +897,7 @@ async function publicarRapida() {
       ubicacion: { ...cap.ubicacion, ...($('#rapida-sitio').value.trim() ? { nombre: $('#rapida-sitio').value.trim().slice(0, 80) } : {}) },
       privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
       licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
-      datos: { categoria: rapidaCat.opciones ? $('#rapida-tipo').value : rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: [m.id],
+      datos: rapidaCat.esAlta ? { tipo: cap.altaTipo } : { categoria: rapidaCat.opciones ? $('#rapida-tipo').value : rapidaCat.id, ...(nota ? { nota } : {}) }, etiquetas: [m.id],
     };
     const errDatos = validar(m.esquema_datos, registro.datos);
     if (errDatos.length) throw new Error('Datos no válidos: ' + errDatos.join('; '));
@@ -900,19 +905,20 @@ async function publicarRapida() {
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
     const params = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
-    const esElemento = (m.id === 'lugar.publico' || m.id === 'contenedor') && !rapidaCat.aviso_temporal;
+    const esElemento = (m.id === 'lugar.publico' || m.id === 'contenedor') && !rapidaCat.aviso_temporal; // (el alta de un sitio no abre ficha de elemento)
+    const sectorPunto = rapidaCat.esAlta ? (tipoSitioPorId(cap.altaTipo)?.tareas ?? []) : rapidaCat.sector;
     const tLocal = esElemento ? await analizar(crearEvento(params), [], cfg) : null; // para abrir su ficha al instante, aunque el envío sea diferido
     if (!pruebas()) {
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
-      const pp = await paramsPunto(registro.ubicacion, rapidaCat.sector, sk, pub);
+      const pp = await paramsPunto(registro.ubicacion, sectorPunto, sk, pub);
       await programarEnvio({ eventos: destinos.flatMap((n) => [params, ...(pp ? [pp] : [])].map((p) => ({ destino: { url: n.url, clave: n.clave }, params: p }))) });
       aviso('Programada: saldrá de forma anónima.');
     } else {
       const { resultados: res } = await publicarMinando(cfg.relays, params);
       const ok = res.filter((r) => r.ok).length;
       if (!ok) throw new Error('No se pudo publicar en ningún relay.');
-      const pp = await paramsPunto(registro.ubicacion, rapidaCat.sector, sk, pub);
+      const pp = await paramsPunto(registro.ubicacion, sectorPunto, sk, pub);
       if (pp) publicarMinando(cfg.relays, pp).catch(() => {});
       aviso(`Publicada en ${ok} de ${res.length} relay(s).`);
     }

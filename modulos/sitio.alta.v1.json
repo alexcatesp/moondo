@@ -32,8 +32,8 @@
   "captura": {
     "pasos": [
       "Ponte en la puerta del sitio",
-      "Que se lea el nombre del rótulo",
-      "Evita que salgan personas en la foto"
+      "Elige el tipo y escribe el nombre",
+      "Confirma cuando el GPS baje de 20 m (no hace falta foto)"
     ],
     "campos_obligatorios": [
       "ubicacion",
@@ -43,8 +43,7 @@
       "gps"
     ],
     "formato_original": "imagen_normal",
-    "max_imagenes": 1,
-    "imagen": "obligatoria"
+    "imagen": "opcional"
   },
   "perfil_privacidad": {
     "riesgo_base": "bajo",
