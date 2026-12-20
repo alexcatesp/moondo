@@ -9,7 +9,7 @@ En lugar de un chat integrado con un modelo pequeño, los nodos exponen un servi
 ## Herramientas
 | Herramienta | Qué hace |
 |---|---|
-| `buscar_evidencias(tipo?, texto?, zona?, desde?, limite?)` | Fichas breves, más recientes primero. `zona` = prefijo de geohash. |
+| `buscar_evidencias(tipo?, texto?, zona?, desde?, limite?, pagina?)` | Fichas breves, más recientes primero. `zona` = prefijo de geohash. Devuelve `pagina` y `hay_mas`: si es true, pide la siguiente página. |
 | `obtener_evidencia(id)` | Evidencia completa (id de 64 hex o corto de 8) con su **registro firmado** y sus verificaciones. |
 | `lugar(nombre, zona?)` | Evidencias de un mismo sitio (nombre normalizado en celdas vecinas) y **testigos distintos** (varias fotos de una persona en una hora = un testigo). |
 | `confianza(id)` | Algoritmo de referencia: desglose (corroboraciones, contradicciones, caducidad, mínimo del módulo) y puntuación. Sin listas de oficiales/moderadores suscritas. |

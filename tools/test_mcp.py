@@ -53,6 +53,15 @@ class PruebasMcp(unittest.TestCase):
         self.assertEqual((c, len(json.loads(cuerpo))), (200, 2))
         self.assertEqual(mcp.atender(b"[]", self.evs)[0], 400)
 
+    def test_paginacion(self):
+        _, p1 = llamar(self.evs, "buscar_evidencias", limite=1)
+        self.assertEqual((p1["total_devuelto"], p1["pagina"], p1["hay_mas"]), (1, 1, True))
+        _, p2 = llamar(self.evs, "buscar_evidencias", limite=1, pagina=2)
+        self.assertEqual((p2["total_devuelto"], p2["pagina"], p2["hay_mas"]), (1, 2, False))
+        self.assertNotEqual(p1["evidencias"][0]["id_corto"], p2["evidencias"][0]["id_corto"])
+        _, p3 = llamar(self.evs, "buscar_evidencias", limite=1, pagina=3)
+        self.assertEqual((p3["total_devuelto"], p3["hay_mas"]), (0, False))
+
     def test_buscar(self):
         _, d = llamar(self.evs, "buscar_evidencias")
         self.assertEqual(d["total_devuelto"], 2)

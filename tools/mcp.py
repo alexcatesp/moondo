@@ -45,6 +45,7 @@ HERRAMIENTAS = [
             "zona": {"type": "string", "pattern": "^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$", "description": "Prefijo de geohash (más largo = zona más pequeña)"},
             "desde": {"type": "string", "description": "Fecha ISO mínima de observación, p. ej. 2026-12-01"},
             "limite": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
+            "pagina": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1, "description": "Página de resultados (de `limite` en `limite`); si `hay_mas` es true, pide la siguiente"},
         }, "additionalProperties": False},
     },
     {
@@ -142,7 +143,9 @@ def buscar_evidencias(eventos, args):
         raise ValueError("desde debe ser AAAA-MM-DD")
     palabras = [p for p in re.split(r"\s+", str(args.get("texto", "")).lower().strip()) if p][:6]
     limite = max(1, min(20, int(args.get("limite", 8))))
-    fichas = []
+    pagina = max(1, min(50, int(args.get("pagina", 1))))
+    saltar = (pagina - 1) * limite
+    fichas, hay_mas = [], False
     for ev in sorted((e for e in eventos if e.get("kind") == KIND_EVIDENCIA), key=lambda e: -e["created_at"]):
         if zona and not any(g.startswith(zona) for g in _g_de(ev)):
             continue
@@ -153,10 +156,14 @@ def buscar_evidencias(eventos, args):
             t = _texto(r)
             if not all(p in t for p in palabras):
                 continue
-        fichas.append(_ficha(r))
+        if saltar > 0:
+            saltar -= 1
+            continue
         if len(fichas) >= limite:
+            hay_mas = True
             break
-    return {"total_devuelto": len(fichas), "evidencias": fichas}
+        fichas.append(_ficha(r))
+    return {"total_devuelto": len(fichas), "pagina": pagina, "hay_mas": hay_mas, "evidencias": fichas}
 
 
 def obtener_evidencia(eventos, args):
