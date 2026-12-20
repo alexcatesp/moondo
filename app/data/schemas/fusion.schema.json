@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/moondo/schemas/fusion.schema.json",
+  "title": "Fusión de lugares",
+  "description": "Declaración firmada de que dos identificadores de lugar (geohash de 8 caracteres + nombre normalizado, ver docs/LUGARES.md) son el mismo sitio: un local en el borde de una celda, o escrito de dos formas. No reescribe nada: es un dato más, que vale cuando lo corroboran al menos dos autores distintos (clave distinta por persona). Nadie decide por autoridad; manda la corroboración.",
+  "type": "object",
+  "required": [
+    "version_nucleo",
+    "lugares",
+    "autor",
+    "fecha",
+    "firma"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "lugares": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9bcdefghjkmnpqrstuvwxyz]{8}:[^:]*$"
+      },
+      "description": "Los dos identificadores de lugar que se declaran el mismo, ordenados alfabéticamente (así el mismo par da siempre el mismo registro)."
+    },
+    "autor": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Clave pública secp256k1 x-only (BIP-340); puede ser de un solo uso."
+    },
+    "fecha": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "firma": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{128}$",
+      "description": "Firma Schnorr BIP-340 sobre el SHA-256 del JSON canónico (RFC 8785) del registro sin 'firma'."
+    }
+  }
+}

@@ -271,7 +271,7 @@ class Blossom(SimpleHTTPRequestHandler):
 
 
 # ------------------------------------------------------------------ puntos de interés (trabajitos por cercanía)
-PUNTOS = {"lista": [], "extra": None}  # "extra": función sin argumentos que da más puntos (tools/nodo.py: los propuestos por la red)  # [{nombre, lat, lon, tareas: [ids de categoría]}]; la app decide qué hace falta actualizar
+PUNTOS = {"lista": [], "curada": [], "extra": None}  # "extra": función sin argumentos que da más puntos (tools/nodo.py: los propuestos por la red)  # [{nombre, lat, lon, tareas: [ids de categoría]}]; la app decide qué hace falta actualizar
 _G32 = "0123456789bcdefghjkmnpqrstuvwxyz"
 
 
@@ -293,6 +293,44 @@ def _gh(lat, lon, largo):
     return out
 
 
+def unir_puntos(listas, radio_m=150):
+    """Une listas por prioridad (la primera gana): mismo nombre normalizado y ≤150 m = el mismo sitio. Un punto `cerrado` de una
+    lista de más prioridad retira al resto de ese sitio y no se devuelve."""
+    import confianza
+    import lugar
+    vistos, salida = [], []
+    for lista in listas:
+        for p in lista:
+            clave = lugar.normalizar_nombre(p["nombre"])
+            if not clave or any(c == clave and confianza.distancia_m(q, p) <= radio_m for c, q in vistos):
+                continue
+            vistos.append((clave, p))
+            if not p.get("cerrado"):
+                salida.append(p)
+    return salida
+
+
+def cargar_lista_curada(ruta, curadores):
+    """Carga una lista curada firmada (schemas/listapuntos.schema.json) SOLO si su curador está entre los suscritos y la firma vale."""
+    import nucleo
+    d = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    if d.get("curador") not in curadores:
+        raise ValueError("el curador de la lista no está entre los suscritos (--curadores)")
+    if not nucleo.firma_valida(d, d["curador"], d["firma"]):
+        raise ValueError("firma de la lista inválida")
+    ok = []
+    for p in d["puntos"][:5000]:
+        try:
+            lat, lon, nombre = float(p["lat"]), float(p["lon"]), str(p["nombre"]).strip()[:100]
+            tareas = [t for t in p.get("tareas", []) if isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t)][:6]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if nombre and -90 <= lat <= 90 and -180 <= lon <= 180 and (tareas or p.get("cerrado")):
+            ok.append({"nombre": nombre, "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": _gh(lat, lon, 8), **({"cerrado": True} if p.get("cerrado") else {})})
+    PUNTOS["curada"] = ok
+    return len(ok)
+
+
 def cargar_puntos(ruta):
     """Lee una lista de puntos de interés (JSON) y se queda solo con campos de forma segura. Devuelve cuántos admitió."""
     datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
@@ -312,7 +350,7 @@ def cargar_puntos(ruta):
 def puntos_de(prefijos, maximo=300):
     """Puntos cuyo geohash empieza por alguno de los prefijos (1-6 caracteres: una zona gruesa, nunca una posición exacta)."""
     ps = [p for p in prefijos if re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{3,6}", p)][:6]
-    todos = PUNTOS["lista"] + (PUNTOS["extra"]() if PUNTOS["extra"] else [])
+    todos = unir_puntos([PUNTOS["curada"], PUNTOS["lista"], PUNTOS["extra"]() if PUNTOS["extra"] else []])
     return [{k: v for k, v in x.items() if k != "g"} for x in todos if any(x["g"].startswith(p) for p in ps)][:maximo]
 
 

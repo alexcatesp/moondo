@@ -66,6 +66,29 @@ export function tareasCercanas(puntos, pos, registros, { ahora = Date.now(), rad
   return out.sort((a, b) => a.distancia - b.distancia).slice(0, max);
 }
 
+export const RADIO_PUZZLE_M = 500; // «tu zona»: el puzzle cuenta los sitios a esta distancia
+
+/**
+ * El puzzle de tu zona: de todos los datos que se pueden tener de los sitios cercanos (cada tarea de cada punto), cuántos están
+ * al día. Cuenta sitios con dato VIGENTE, no aportes: así no hay incentivo a inflar números. Todo se calcula en el móvil.
+ */
+export function progresoZona(puntos, pos, registros, { ahora = Date.now(), radioM = RADIO_PUZZLE_M } = {}) {
+  let total = 0, alDia = 0;
+  const sitios = new Set();
+  for (const poi of puntos || []) {
+    if (!(distanciaM(pos, poi) <= radioM)) continue;
+    for (const tarea of poi.tareas || []) {
+      const def = TAREAS[tarea];
+      if (!def) continue;
+      total++;
+      sitios.add(claveTarea(poi, '').split('|')[0]);
+      const ult = Math.max(0, ...registros.filter((r) => esDelPunto(poi, r) && def.cubre(r)).map((r) => Date.parse(r.fecha_observacion) || 0));
+      if (ult && ahora - ult <= def.vigencia * 86400000) alDia++;
+    }
+  }
+  return { total, alDia, sitios: sitios.size, completo: total > 0 && alDia === total };
+}
+
 // Lo que se pospone, solo en este móvil.
 const CLAVE = 'moondo.trabajos-pospuestos';
 export function leerPospuestas(almacen = globalThis.localStorage, ahora = Date.now()) {

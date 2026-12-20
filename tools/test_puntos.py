@@ -2,12 +2,15 @@
 import copy
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
+import bip340  # noqa: E402
 import dev_servidor as ds  # noqa: E402
+import firmar_lista_puntos as flp  # noqa: E402
 import nodo  # noqa: E402
 import nucleo  # noqa: E402
 
@@ -76,6 +79,59 @@ class Puntos(unittest.TestCase):
     def test_ejemplos_firmados_forman_un_punto(self):
         rs = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(EJ.glob("punto-*.json"))]
         self.assertEqual(len(self.poner(*rs)), 1)
+
+
+class Curada(unittest.TestCase):
+    SK = nucleo.clave_ejemplo("curador-puntos")
+
+    def setUp(self):
+        self.antes = (list(ds.EVENTOS), ds.PUNTOS["lista"], ds.PUNTOS["curada"], ds.PUNTOS["extra"])
+        self.dir = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        ds.EVENTOS[:], ds.PUNTOS["lista"], ds.PUNTOS["curada"], ds.PUNTOS["extra"] = self.antes[0], self.antes[1], self.antes[2], self.antes[3]
+        nodo._CACHE_PUNTOS["n"] = -1
+        self.dir.cleanup()
+
+    def lista(self, puntos, sk=None):
+        l = flp.construir(puntos, "Prueba", "© colaboradores de OpenStreetMap (ODbL)", sk or self.SK)
+        f = Path(self.dir.name) / "lista.json"
+        f.write_text(json.dumps(l), encoding="utf-8")
+        return f, l
+
+    def test_solo_si_el_curador_esta_suscrito_y_la_firma_vale(self):
+        f, l = self.lista([{"nombre": "Bar Sol", "lat": 41.6521, "lon": -4.7243, "tareas": ["carta"]}])
+        pub = l["curador"]
+        self.assertEqual(ds.cargar_lista_curada(f, [pub]), 1)
+        with self.assertRaises(ValueError):
+            ds.cargar_lista_curada(f, ["ab" * 32])
+        l["puntos"][0]["nombre"] = "Otro"
+        f.write_text(json.dumps(l), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            ds.cargar_lista_curada(f, [pub])
+
+    def test_la_curada_gana_a_la_red_y_a_la_semilla_y_cerrado_retira(self):
+        f, l = self.lista([{"nombre": "Bar Sol", "lat": 41.6522, "lon": -4.7244, "tareas": ["carta", "horario"]},
+                           {"nombre": "Casa Cerrada", "lat": 41.653, "lon": -4.725, "tareas": [], "cerrado": True}])
+        ds.cargar_lista_curada(f, [l["curador"]])
+        ds.PUNTOS["lista"] = [{"nombre": "bar SOL", "lat": 41.6521, "lon": -4.7243, "tareas": ["abierto"], "g": ds._gh(41.6521, -4.7243, 8)},
+                              {"nombre": "Casa Cerrada", "lat": 41.653, "lon": -4.725, "tareas": ["carta"], "g": ds._gh(41.653, -4.725, 8)},
+                              {"nombre": "Otro Sitio", "lat": 41.652, "lon": -4.724, "tareas": ["carta"], "g": ds._gh(41.652, -4.724, 8)}]
+        ds.EVENTOS[:] = [evento(punto("autor-carta"), 1), evento(punto("autor-ruido"), 2)]
+        nodo._CACHE_PUNTOS["n"] = -1
+        ds.PUNTOS["extra"] = nodo.puntos_red
+        res = {p["nombre"]: p["tareas"] for p in ds.puntos_de(["ezksu"])}
+        self.assertEqual(res, {"Bar Sol": ["carta", "horario"], "Otro Sitio": ["carta"]}, "la curada manda; la cerrada desaparece en todas las fuentes")
+
+    def test_herramienta_de_semilla_y_firma_encajan(self):
+        import semilla_puntos as sp
+        puntos = sp.convertir({"elements": [{"type": "node", "lat": 41.65, "lon": -4.72, "tags": {"name": "Súper X", "shop": "supermarket"}}]})
+        f, l = self.lista(puntos)
+        self.assertEqual(ds.cargar_lista_curada(f, [l["curador"]]), 1)
+        self.assertEqual(ds.PUNTOS["curada"][0]["tareas"], ["precio", "oferta", "horario", "abierto"])
+        import jsonschema
+        esquema = json.loads((AQUI.parent / "schemas/listapuntos.schema.json").read_text(encoding="utf-8"))
+        jsonschema.validate(l, esquema)
 
 
 if __name__ == "__main__":

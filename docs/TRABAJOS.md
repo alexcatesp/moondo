@@ -15,10 +15,17 @@ Objetivo: que quien usa la app cerca de un sitio (restaurante, comercio…) pued
 - **Aceptación:** `GET /puntos` de un nodo devuelve su archivo `--puntos` más los puntos que la red ha propuesto con **≥2 autores distintos** (mismo nombre normalizado, ≤150 m; posición = media, tareas = unión). Una sola persona no crea puntos.
 - **Semilla de datos abiertos:** `tools/semilla_puntos.py` convierte una respuesta de Overpass (OpenStreetMap) en la lista `--puntos` (atribución ODbL obligatoria).
 - **Contador por zona sin identidad:** `GET /uso?g=<geohash 3-6>` da cuántas evidencias hay por categoría (sin ids ni autores); la app lo usa para ordenar las categorías que no son fijas.
+- **Listas curadas** (`schemas/listapuntos.schema.json`): una clave curadora (persona, asociación, ayuntamiento…) firma una lista de sitios con su atribución (ODbL si viene de OSM). Cada nodo se suscribe a los curadores que quiera: `python tools/nodo.py --lista-puntos lista.json --curadores <clave pública,…>`; sin suscripción no se carga (como las listas de reconocimiento). Prioridad al servir `/puntos`: **curada > archivo `--puntos` > propuestas de la red**; mismo nombre normalizado y ≤150 m = el mismo sitio, y un punto `cerrado: true` retira ese sitio de todas las fuentes. Flujo: `semilla_puntos.py` (Overpass → puntos) → revisar/curar a mano → `firmar_lista_puntos.py`. La curación es humana: la herramienta solo convierte y firma.
 - Pruebas: `tools/test_puntos.py`, `tools/test_uso.py`.
 
+## Puzzle de la zona y mapa de compleción (hecho)
+- **Puzzle:** con los trabajitos activados, el aviso muestra «Tu zona: 3 de 7 datos al día en 4 sitios» con una barra (`progresoZona`, radio 500 m). Cuenta **datos vigentes**, no aportes: repetir lo mismo no sube el progreso, así que no hay incentivo a inflar. Al completarlo, la mascota lo celebra (una vez al día). Todo se calcula y se guarda **solo en el móvil**; ningún nodo sabe tu progreso.
+- **Mapa de Explorar:** cada marcador es **rojo** (dato caducado), **naranja** (vigente pero con menos confirmaciones independientes de las que pide su módulo, o con más contradicciones) o **verde** (completo); un grupo muestra lo más urgente (`estadoCompletud` en `app/js/completud.js`, `peorEstado` en `mapa.js`). Hay una leyenda en el mapa.
+- **Página de lugar:** «Ver el lugar» abre una cabecera con testigos y los huecos del sitio (✓ / caducado / falta) y «Es el mismo sitio que…», que firma una `fusion` (kind 7775; vale con ≥2 personas).
+- **Recompensas:** deliberadamente solo simbólicas y locales (mascota, progreso); nada canjeable, porque con cuentas anónimas incentivaría aportes falsos.
+
 ## Fase 2 (pendiente)
-- Listas de puntos **curadas y firmadas**, a las que se suscribe cada nodo (como las listas de reconocimiento).
-- Puzzle de huecos y retos de sesión (progreso de la zona en local).
+- Distribuir las listas curadas por la red (hoy cada nodo carga un archivo local) y descubrir curadores desde `semillas.json`.
+- Retos de sesión (p. ej. «carta + horario de este sitio» con límite de tiempo, estado en local) e insignias locales.
 - Avisos con la app cerrada: Web Push con suscripción por zona gruesa y consentimiento (el nodo guardaría un endpoint por dispositivo: se decidirá con docs/PRIVACIDAD.md) o sincronización periódica en Android.
 - Evitar abuso: límite de tareas por persona y día, y que un punto falso no genere trabajo infinito.

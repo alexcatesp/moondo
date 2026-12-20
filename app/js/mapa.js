@@ -40,6 +40,12 @@ export function teselasVisibles(c, z, w, h) {
 }
 
 /** Agrupa puntos {lat, lon, …} en celdas de `px` píxeles a zoom z. Devuelve [{lat, lon, items}] (centroide). */
+/** Estado de compleción de un grupo de marcadores: el más urgente manda (caducado > pendiente > completo). Cada item lleva `estado`: 'cad' | 'pend' | 'ok'. */
+export function peorEstado(items) {
+  for (const e of ['cad', 'pend']) if (items.some((i) => i.estado === e)) return e;
+  return items.some((i) => i.estado === 'ok') ? 'ok' : 'pend';
+}
+
 export function agrupar(puntos, z, px = 44) {
   const celdas = new Map();
   for (const it of puntos) {
@@ -116,7 +122,8 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
       const x = p.x - p0.x + w / 2, y = p.y - p0.y + h / 2;
       if (x < -30 || y < -30 || x > w + 30 || y > h + 30) continue;
       const n = g.items.length;
-      const b = el('button', { type: 'button', class: 'pin' + (n > 1 ? ' grupo' : ''), 'aria-label': n > 1 ? `${n} evidencias aquí` : 'Una evidencia', onclick: () => alElegir(g.items) }, n > 1 ? String(n) : '●');
+      const est = peorEstado(g.items), txtEst = { cad: 'datos caducados', pend: 'falta confianza', ok: 'completo' }[est];
+      const b = el('button', { type: 'button', class: 'pin e-' + est + (n > 1 ? ' grupo' : ''), 'aria-label': (n > 1 ? `${n} evidencias aquí` : 'Una evidencia') + ` (${txtEst})`, onclick: () => alElegir(g.items) }, n > 1 ? String(n) : '●');
       b.style.left = x + 'px'; b.style.top = y + 'px';
       capaPins.append(b);
     }

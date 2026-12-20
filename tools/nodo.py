@@ -857,6 +857,9 @@ async def principal(args):
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
     ds.PUNTOS["extra"] = puntos_red
+    if args.lista_puntos:
+        n = ds.cargar_lista_curada(args.lista_puntos, [c.strip() for c in args.curadores.split(",") if c.strip()])
+        print(f"{n} puntos de la lista curada cargados", flush=True)
     if args.puntos:
         print(f"{ds.cargar_puntos(args.puntos)} puntos de interés cargados", flush=True)
     if args.sin_teselas:
@@ -917,6 +920,8 @@ if __name__ == "__main__":
     ap.add_argument("--certificado", help="archivo JSON con el certificado de operador de este nodo (tools/operadores.py certificar)")
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo pruebas)")
+    ap.add_argument("--lista-puntos", metavar="ARCHIVO", help="lista CURADA y firmada de puntos de interés (tools/firmar_lista_puntos.py); solo se carga si su curador está en --curadores")
+    ap.add_argument("--curadores", default="", help="claves públicas (hex, separadas por comas) de los curadores de listas de puntos a los que este nodo se suscribe")
     ap.add_argument("--puntos", metavar="ARCHIVO", help="lista JSON de puntos de interés (nombre, lat, lon, tareas) para los «trabajitos» por cercanía")
     ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")
     ap.add_argument("--zona", action="append", default=[], help="prefijo de geohash (1-8 caracteres) que cubre este nodo; repetible. Sin --zona cubre todo (nodo fijo grande)")

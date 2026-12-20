@@ -260,7 +260,11 @@ fieldset { min-width: 0; max-width: 100%; }
 .mapa-pins { pointer-events: none; }
 .mapa-tesela { position: absolute; max-width: none; pointer-events: none; }
 .pin { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; min-width: 26px; min-height: 0; height: 26px; padding: 0 .35rem; display: flex; align-items: center; justify-content: center; border-radius: 13px; border: 2px solid #fff; background: #6f4ae0; color: #fff; font-size: .8rem; line-height: 1; box-shadow: 0 1px 4px #0006; cursor: pointer; }
-.pin.grupo { background: #0b7285; min-width: 34px; min-height: 0; height: 34px; border-radius: 17px; font-weight: 700; }
+.pin.e-cad { background: #d64545; } .pin.e-pend { background: #e8890c; } .pin.e-ok { background: #2e9e5b; }
+.pin.grupo { min-width: 34px; min-height: 0; height: 34px; border-radius: 17px; font-weight: 700; }
+.mapa-leyenda { position: absolute; left: .4rem; top: .4rem; display: flex; gap: .5rem; padding: .15rem .5rem; border-radius: 999px; background: #fffc; color: #222; font-size: .72rem; pointer-events: none; }
+.mapa-leyenda i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .2rem; vertical-align: -1px; }
+.mapa-leyenda .l-cad i { background: #d64545; } .mapa-leyenda .l-pend i { background: #e8890c; } .mapa-leyenda .l-ok i { background: #2e9e5b; }
 .mapa-ctl { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .4rem; }
 .mapa-ctl .redondo { width: 40px; height: 40px; font-size: 1.3rem; background: #fffd; color: #222; border: 1px solid #0003; }
 .mapa-attr { position: absolute; left: 0; bottom: 0; padding: .1rem .4rem; font-size: .7rem; background: #fffc; color: #222; border-top-right-radius: 8px; }
@@ -292,6 +296,15 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .como button { flex: none; min-height: 54px; width: 100%; } .como .meta { margin: .2rem 0 0; }
 #inicio-captura .rejilla-cat { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
 
+.lugar-cab { flex: none; display: flex; flex-direction: column; gap: .3rem; padding: .5rem .75rem; border-radius: 16px; background: color-mix(in srgb, #4a90e2 14%, var(--superficie)); border: 1.5px solid #4a90e2; font-size: .9rem; }
+.lugar-cab[hidden] { display: none; } .lugar-cab p { margin: 0; } .lugar-tit { display: flex; align-items: center; justify-content: space-between; gap: .5rem; } .lugar-tit .redondo { width: 34px; min-height: 34px; padding: 0; flex: none; }
+.lugar-huecos { display: flex; gap: .35rem; flex-wrap: wrap; } .lugar-huecos span { padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; border: 1px solid currentColor; } .lugar-huecos .ok { color: #2e8b57; } .lugar-huecos .falta { color: #c0392b; }
+.lugar-bt button { min-height: 34px; padding: .2rem .7rem; font-size: .85rem; }
+.lugar-fusion { display: flex; gap: .35rem; overflow-x: auto; } .lugar-fusion[hidden] { display: none; } .lugar-fusion button { flex: none; min-height: 34px; padding: .25rem .7rem; font-size: .82rem; }
+.puzzle { display: flex; flex-direction: column; gap: .2rem; } .puzzle[hidden] { display: none; } .puzzle-txt, #puzzle-txt { margin: 0; }
+.puzzle-barra { height: 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; }
+.puzzle-barra i { display: block; height: 100%; width: 0; background: #2e8b57; border-radius: 999px; transition: width .4s; }
+.puzzle-barra i.p0 { width: 0; } .puzzle-barra i.p1 { width: 12%; } .puzzle-barra i.p2 { width: 25%; } .puzzle-barra i.p3 { width: 37%; } .puzzle-barra i.p4 { width: 50%; } .puzzle-barra i.p5 { width: 62%; } .puzzle-barra i.p6 { width: 75%; } .puzzle-barra i.p7 { width: 87%; } .puzzle-barra i.p8 { width: 100%; }
 .trabajito { flex: none; display: flex; flex-direction: column; gap: .4rem; padding: .6rem .8rem; border-radius: 16px; background: color-mix(in srgb, #ffb24a 22%, var(--superficie)); border: 1.5px solid #ffb24a; font-size: .92rem; }
 .trabajito[hidden] { display: none; } .trabajito span { font-weight: 600; }
 .trabajito-bt { display: flex; gap: .5rem; } .trabajito-bt button { flex: 1; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }

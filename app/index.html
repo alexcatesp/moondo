@@ -31,8 +31,16 @@
         <button type="button" id="ver-mapa" class="secundario redondo" aria-label="Ver en el mapa">🗺</button>
         <button type="button" id="refrescar" class="secundario redondo" aria-label="Actualizar">↻</button>
       </div>
+      <div id="lugar-cab" class="lugar-cab" hidden>
+        <div class="lugar-tit"><b id="lugar-nombre"></b><button type="button" id="lugar-salir" class="secundario redondo" aria-label="Salir del lugar">✕</button></div>
+        <p id="lugar-resumen" class="meta"></p>
+        <div id="lugar-huecos" class="lugar-huecos"></div>
+        <div class="lugar-bt"><button type="button" id="lugar-fusionar" class="secundario">Es el mismo sitio que…</button></div>
+        <div id="lugar-fusion" class="lugar-fusion" hidden></div>
+      </div>
       <div id="trabajito" class="trabajito" hidden role="status">
         <span id="trabajito-txt"></span>
+        <div id="puzzle" class="puzzle" hidden><div class="puzzle-barra"><i id="puzzle-relleno"></i></div><span id="puzzle-txt" class="meta"></span></div>
         <div class="trabajito-bt"><button type="button" id="trabajito-si">Hacerlo</button><button type="button" id="trabajito-no" class="secundario">Ahora no</button></div>
       </div>
       <div id="vacio" class="vacio" hidden><div id="mascota-vacio"></div><p>Todavía no hay evidencias por aquí. ¡Haz la primera!</p></div>
