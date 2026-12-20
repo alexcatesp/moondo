@@ -1467,7 +1467,7 @@ function sectorDeEvidencia(r) {
 function marcarMapa() {
   if (!vis.mapa) return;
   if (vis.modo === 'mapa') $('#estado-lista').textContent = `${vis.todas.filter(enZona(vis.mapa.vista().limites)).length} evidencia(s) en esta zona`;
-  const puntos = vis.todas.filter((t) => t.registro?.ubicacion).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, estado: estadoCompletud(t), sector: sectorDeEvidencia(t.registro), t }));
+  const puntos = vis.todas.filter((t) => t.registro?.ubicacion && visibleEnExplorar(t.registro)).map((t) => ({ lat: t.registro.ubicacion.lat, lon: t.registro.ubicacion.lon, estado: estadoCompletud(t), sector: sectorDeEvidencia(t.registro), t }));
   vis.mapa.marcar(puntos.filter((p) => pasaFiltro(p.sector, p.estado, categoriaDeEvidencia(p.t.registro))));
 }
 function enZona(l) { return (t) => { const u = t.registro?.ubicacion; return u && u.lat >= l.sur && u.lat <= l.norte && u.lon >= l.oeste && u.lon <= l.este; }; }
@@ -1537,11 +1537,13 @@ function irAMiSitio() {
 }
 
 /** Lugares y avisos de Explorar: lo mismo que los marcadores del mapa, en lista. Los datos de un mismo sitio (nombre y lugar) forman UNA entrada; las evidencias sin nombre (desperfectos, obras…) van sueltas. */
+/** Qué evidencias son «cosas» de Explorar (mapa y lista): los sitios (con nombre) y los avisos de un toque (desperfectos, contenedores…). Un horario o un contacto sin sitio no es nada por sí solo: son datos de un sitio. */
+const visibleEnExplorar = (r) => !!r.ubicacion?.nombre || r.tipo === 'incidencia' || r.tipo === 'contenedor';
 function entradasLista() {
   const sitios = new Map(), out = [];
   for (const t of vis.lista) {
     const r = t.registro;
-    if (!r || t.descartadas) continue;
+    if (!r || t.descartadas || !visibleEnExplorar(r)) continue;
     const nombre = r.ubicacion?.nombre;
     if (!nombre) { // avisos sin nombre: los del mismo tipo (y subtipo, p. ej. contenedor de vidrio) a ≤30 m son una sola fila
       const tipo = r.tipo + '|' + (r.datos?.categoria ?? '');
