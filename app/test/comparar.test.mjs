@@ -35,3 +35,9 @@ test('horario: mismas franjas confirman; muy distintas contradicen; vacío no co
   assert.equal(compararDatos('horario', a, { franjas: [{ dia: 'sab', desde: '10:00', hasta: '12:00' }] }).resultado, 'contradice');
   assert.equal(compararDatos('horario', a, { franjas: [] }).resultado, 'no_concluyente');
 });
+
+test('horario: un tramo «lun a vie» equivale a cinco filas sueltas', () => {
+  const tramo = { franjas: [{ dia: 'lun', hasta_dia: 'vie', desde: '09:00', hasta: '14:00' }] };
+  const filas = { franjas: ['lun', 'mar', 'mie', 'jue', 'vie'].map((dia) => ({ dia, desde: '09:00', hasta: '14:00' })) };
+  assert.equal(compararDatos('horario', tramo, filas).resultado, 'confirma');
+});

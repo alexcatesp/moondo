@@ -28,15 +28,26 @@ function campo(nombre, esquema, requerido) {
     entrada = el('input', { id, type: 'number', inputmode: 'decimal', step: esquema.type === 'integer' ? '1' : 'any', min: esquema.minimum, max: esquema.maximum, 'data-campo': nombre });
   } else {
     const largo = (esquema.maxLength || 0) > 120;
-    entrada = el(largo ? 'textarea' : 'input', { id, type: largo ? null : 'text', maxlength: esquema.maxLength, rows: largo ? 3 : null, 'data-campo': nombre });
+    entrada = el(largo ? 'textarea' : 'input', { id, type: largo ? null : 'text', maxlength: esquema.maxLength, rows: largo ? 3 : null, 'data-campo': nombre, ...(esquema.pattern === HORA ? { inputmode: 'numeric', placeholder: '09:00', autocomplete: 'off' } : {}) });
+    if (esquema.pattern === HORA) entrada.addEventListener('blur', () => { entrada.value = normalizarHora(entrada.value); }); // 9:00 → 09:00 sin molestar
   }
   return { nodo: el('div', { class: 'campo' + (esquema.type === 'boolean' ? ' check' : '') }, lab, entrada, ayuda), entrada, esquema };
 }
 
+const HORA = '^([01][0-9]|2[0-3]):[0-5][0-9]$';
+/** «9», «9:00», «9.00», «9h», «930» → «09:00»; si no se entiende, se deja tal cual (el validador lo dirá). */
+export function normalizarHora(t) {
+  const m = /^\s*(\d{1,2})\s*(?:[:.hH]?\s*(\d{2}))?\s*$/.exec(String(t ?? ''));
+  if (!m) return t;
+  const h = Number(m[1]), n = Number(m[2] ?? 0);
+  return h <= 23 && n <= 59 ? `${String(h).padStart(2, '0')}:${String(n).padStart(2, '0')}` : t;
+}
+
 function leer(entrada, esquema) {
   if (esquema.type === 'boolean') return entrada.checked ? true : undefined;
-  const v = entrada.value;
+  let v = entrada.value;
   if (v === '' || v == null) return undefined;
+  if (esquema.pattern === HORA) v = normalizarHora(v);
   if (esquema.type === 'number' || esquema.type === 'integer') return Number(v);
   return v;
 }

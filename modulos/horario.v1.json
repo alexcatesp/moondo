@@ -2,7 +2,7 @@
   "id": "horario",
   "version": 1,
   "titulo": "Horario de un sitio",
-  "descripcion": "Cuándo abre un sitio, día por día: una fila por franja (un día con descanso al mediodía tiene dos filas; un día cerrado no tiene ninguna). Se escribe a mano o se lee de la foto del cartel de la puerta, que se descarta tras leerla. Es lo que hay anunciado en el cartel, no lo que alguien observó un día concreto: para eso está el aviso «cerrado por un tiempo».",
+  "descripcion": "Cuándo abre un sitio, día por día: una fila por franja, que puede cubrir un tramo de días («lunes a sábado, 9:00-21:30») (un día con descanso al mediodía tiene dos filas; un día cerrado no tiene ninguna). Se escribe a mano o se lee de la foto del cartel de la puerta, que se descarta tras leerla. Es lo que hay anunciado en el cartel, no lo que alguien observó un día concreto: para eso está el aviso «cerrado por un tiempo».",
   "esquema_datos": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -35,18 +35,31 @@
                 "sab",
                 "dom"
               ],
-              "title": "Día"
+              "title": "Día (o primer día del tramo)"
+            },
+            "hasta_dia": {
+              "enum": [
+                "lun",
+                "mar",
+                "mie",
+                "jue",
+                "vie",
+                "sab",
+                "dom"
+              ],
+              "title": "Hasta el día (opcional)",
+              "description": "Para un tramo de días: «lunes a sábado» = lun y sab. Déjalo vacío si es un solo día."
             },
             "desde": {
               "type": "string",
               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-              "title": "Abre (HH:MM)"
+              "title": "Abre (p. ej. 9:00)"
             },
             "hasta": {
               "type": "string",
               "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-              "title": "Cierra (HH:MM)",
-              "description": "Si cierra pasada la medianoche, pon la hora del día siguiente (p. ej. 02:00)."
+              "title": "Cierra (p. ej. 21:30)",
+              "description": "Si cierra pasada la medianoche, pon la hora del día siguiente (02:00)."
             }
           }
         }
@@ -63,11 +76,13 @@
       "franjas": [
         {
           "dia": "lun",
+          "hasta_dia": "vie",
           "desde": "09:00",
           "hasta": "14:00"
         },
         {
           "dia": "lun",
+          "hasta_dia": "vie",
           "desde": "17:00",
           "hasta": "20:30"
         },
@@ -95,7 +110,7 @@
   },
   "extraccion": {
     "metodo_por_defecto": "extraccion_ia",
-    "instrucciones": "Lee el horario por días: una franja (día, abre, cierra) por cada tramo. Un día cerrado no lleva franja. Usa HH:MM de 24 horas. No inventes días o tramos ilegibles."
+    "instrucciones": "Lee el horario por tramos: una franja (día, hasta_dia si es un tramo de días, abre, cierra). Un día cerrado no lleva franja. Usa HH:MM de 24 horas. No inventes días o tramos ilegibles."
   },
   "perfil_privacidad": {
     "riesgo_base": "bajo",

@@ -336,3 +336,6 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 #explorar.con-ficha .hueco button { min-height: 38px; font-size: .88rem; }
 #explorar.con-ficha .hueco i { width: .9rem; height: .9rem; }
 .aviso-cierre { margin: 0; padding: .4rem .6rem; border-radius: 12px; background: color-mix(in srgb, var(--aviso) 22%, var(--superficie)); font-size: .88rem; font-weight: 600; }
+
+/* Los marcadores del mapa no se mueven al tocarlos (button:active reescribía el transform y los desplazaba medio tamaño) */
+.pin, .pin:active { transition: none; transform: translate(-50%, -50%); }

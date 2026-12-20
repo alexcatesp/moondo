@@ -65,3 +65,8 @@ test('sanearHorario: días con alias, horas válidas, sin repetidos ni franjas v
   assert.equal(r.nota, 'Agosto cerrado');
   assert.deepEqual(sanearHorario(null), { franjas: [] });
 });
+
+test('sanearHorario: tramo de días con hasta_dia', () => {
+  assert.deepEqual(sanearHorario({ franjas: [{ dia: 'lunes', hasta_dia: 'Sábado', desde: '9:00', hasta: '21:30' }, { dia: 'dom', hasta_dia: 'dom', desde: '10', hasta: '14' }] }).franjas,
+    [{ dia: 'lun', hasta_dia: 'sab', desde: '09:00', hasta: '21:30' }, { dia: 'dom', desde: '10:00', hasta: '14:00' }]);
+});

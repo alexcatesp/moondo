@@ -637,20 +637,34 @@ function fijarFecha() {
 }
 
 /** Posición actual del GPS (obligatoria: la ubicación no se escribe a mano). */
+/** GPS: el primer dato suele ser malo (antena/wifi), así que se vigila la posición y se queda con la MEJOR. Se da por buena a ≤ 20 m o a los 8 s
+ * (lo que haya), y se sigue afinando hasta 40 s mientras no se publique: la ubicación se actualiza sola si mejora. */
+let gpsVigia = null, gpsMejor = Infinity;
 function ubicar() {
   return new Promise((ok, ko) => {
     if (!navigator.geolocation) return ko(new Error('este navegador no ofrece geolocalización'));
+    if (gpsVigia != null) navigator.geolocation.clearWatch(gpsVigia);
+    gpsMejor = Infinity;
     $('#estado-gps').textContent = 'Obteniendo posición…';
-    navigator.geolocation.getCurrentPosition(
+    let resuelto = false;
+    const fin = () => { if (gpsVigia != null) { navigator.geolocation.clearWatch(gpsVigia); gpsVigia = null; } };
+    const dar = () => { if (!resuelto) { resuelto = true; ok(); } };
+    const cerca = setTimeout(() => { if (gpsMejor < Infinity) dar(); }, 8000);
+    const parar = setTimeout(() => { fin(); if (!resuelto) { resuelto = true; ko(new Error('no hay señal de GPS')); } }, 40000);
+    gpsVigia = navigator.geolocation.watchPosition(
       (p) => {
+        const prec = p.coords.accuracy;
+        if (prec >= gpsMejor) return;
+        gpsMejor = prec;
         $('#lat').value = p.coords.latitude.toFixed(6);
         $('#lon').value = p.coords.longitude.toFixed(6);
-        $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(p.coords.accuracy)} m`;
+        $('#estado-gps').textContent = `Precisión del GPS: ${Math.round(prec)} m` + (prec > 20 ? ' (afinando…)' : '');
         ubicacionManual();
-        ok();
+        if (prec <= 20) dar();
+        if (prec <= 8) { clearTimeout(cerca); clearTimeout(parar); fin(); }
       },
-      (e) => { $('#estado-gps').textContent = 'No se pudo obtener la posición: ' + e.message; ko(e); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+      (e) => { if (e.code === 1 || !resuelto) { clearTimeout(cerca); clearTimeout(parar); fin(); $('#estado-gps').textContent = 'No se pudo obtener la posición: ' + e.message; if (!resuelto) { resuelto = true; ko(e); } } },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
   });
 }

@@ -180,17 +180,19 @@ const hora = (h) => { const m = /^(\d{1,2})[:.hH](\d{2})$/.exec(String(h ?? '').
 export function sanearHorario(crudo) {
   const franjas = [];
   for (const f of Array.isArray(crudo?.franjas) ? crudo.franjas : []) {
-    const d = dia(f?.dia), desde = hora(f?.desde), hasta = hora(f?.hasta);
+    const d = dia(f?.dia), h2 = f?.hasta_dia ? dia(f.hasta_dia) : null, desde = hora(f?.desde), hasta = hora(f?.hasta);
     if (!d || !desde || !hasta || desde === hasta || franjas.length >= 28) continue;
-    if (!franjas.some((x) => x.dia === d && x.desde === desde && x.hasta === hasta)) franjas.push({ dia: d, desde, hasta });
+    const o = { dia: d, desde, hasta };
+    if (h2 && h2 !== d) o.hasta_dia = h2;
+    if (!franjas.some((x) => x.dia === o.dia && x.hasta_dia === o.hasta_dia && x.desde === desde && x.hasta === hasta)) franjas.push(o);
   }
   franjas.sort((a, b) => DIAS.indexOf(a.dia) - DIAS.indexOf(b.dia) || a.desde.localeCompare(b.desde));
   const r = { franjas };
   if (typeof crudo?.nota === 'string' && crudo.nota.trim()) r.nota = crudo.nota.trim().replace(/\s+/g, ' ').slice(0, 200);
   return r;
 }
-const PROMPT_HORARIO = 'Lee el horario de apertura del cartel de la foto. Devuelve JSON con "franjas": una por cada tramo, con "dia" (lun, mar, mie, jue, vie, sab o dom), "desde" y "hasta" en HH:MM de 24 horas. Un día con descanso al mediodía lleva dos franjas; un día cerrado no lleva ninguna; si el cartel dice "L-V" repite la franja en cada día de lunes a viernes. En "nota" pon solo festivos, verano u otras salvedades escritas. No inventes nada ilegible. Ignora teléfonos y nombres de personas.';
-const ESQUEMA_HORARIO = { type: 'object', required: ['franjas'], properties: { franjas: { type: 'array', items: { type: 'object', required: ['dia', 'desde', 'hasta'], properties: { dia: { type: 'string' }, desde: { type: 'string' }, hasta: { type: 'string' } } } }, nota: { type: 'string' } } };
+const PROMPT_HORARIO = 'Lee el horario de apertura del cartel de la foto. Devuelve JSON con "franjas": una por cada tramo, con "dia" (lun, mar, mie, jue, vie, sab o dom), "hasta_dia" solo si el cartel agrupa varios días (L-V = dia lun y hasta_dia vie), "desde" y "hasta" en HH:MM de 24 horas. Un tramo con descanso al mediodía lleva dos franjas; un día cerrado no lleva ninguna. En "nota" pon solo festivos, verano u otras salvedades escritas. No inventes nada ilegible. Ignora teléfonos y nombres de personas.';
+const ESQUEMA_HORARIO = { type: 'object', required: ['franjas'], properties: { franjas: { type: 'array', items: { type: 'object', required: ['dia', 'desde', 'hasta'], properties: { dia: { type: 'string' }, hasta_dia: { type: 'string' }, desde: { type: 'string' }, hasta: { type: 'string' } } } }, nota: { type: 'string' } } };
 export async function extraerHorarioConVision({ url, modelo }, canvas) {
   const b64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
   const r = await conTiempo(`${url}/api/chat`, {

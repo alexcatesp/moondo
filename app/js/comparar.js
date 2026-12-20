@@ -48,7 +48,9 @@ function compararContacto(a, b) {
 }
 
 function compararHorario(a, b) {
-  const k = (d) => new Set((d?.franjas || []).map((f) => `${f.dia} ${f.desde}-${f.hasta}`));
+  const D = ['lun', 'mar', 'mie', 'jue', 'vie', 'sab', 'dom'];
+  const dias = (f) => { const i = D.indexOf(f.dia), j = f.hasta_dia ? D.indexOf(f.hasta_dia) : i, r = []; for (let k = i, n = 0; n < 7; k = (k + 1) % 7, n++) { r.push(D[k]); if (k === j) break; } return r; }; // «lun a sab» = 6 días
+  const k = (d) => new Set((d?.franjas || []).flatMap((f) => dias(f).map((x) => `${x} ${f.desde}-${f.hasta}`)));
   const x = k(a), y = k(b);
   if (!x.size || !y.size) return res('no_concluyente', 0, 'Falta un horario.');
   const comunes = [...x].filter((f) => y.has(f)).length, total = new Set([...x, ...y]).size, sim = comunes / total;
