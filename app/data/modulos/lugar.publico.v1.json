@@ -2,7 +2,7 @@
   "id": "lugar.publico",
   "version": 1,
   "titulo": "Elemento o problema en un lugar público (sin foto)",
-  "descripcion": "Servicios públicos (fuente de agua, baño, desfibrilador, punto limpio, wifi libre), movilidad (cargador eléctrico, aparcabicis, parada de bus, plaza para movilidad reducida) y mobiliario urbano (banco, papelera, farola, parque infantil) y problemas de accesibilidad o naturaleza (rampa que falta, ascensor averiado, árbol caído…). Una pulsación; la ubicación sale del GPS y no lleva foto. Es un elemento estable de la calle: caduca al año y cualquiera que pase puede decir «sigue igual» o «ya no está».",
+  "descripcion": "Servicios públicos (fuente de agua, baño, desfibrilador, punto limpio, wifi libre), movilidad (cargador eléctrico, aparcabicis, parada de bus, plaza para movilidad reducida) y mobiliario urbano (banco, papelera, farola, parque infantil) , naturaleza (árbol, planta, sendero, huerto) y problemas de accesibilidad (rampa que falta, ascensor averiado…). Una pulsación; la ubicación sale del GPS y no lleva foto. Es un elemento estable de la calle: caduca al año y cualquiera que pase puede decir «sigue igual» o «ya no está».",
   "esquema_datos": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -26,13 +26,14 @@
           "ascensor",
           "semaforo_sonoro",
           "paso_bloqueado",
-          "arbol_caido",
-          "sendero",
-          "inundacion",
           "banco",
           "papelera",
           "parque_infantil",
-          "farola"
+          "farola",
+          "arbol",
+          "planta",
+          "sendero",
+          "huerto"
         ],
         "title": "Tipo de elemento o problema",
         "description": "Identificador estable; la etiqueta, el icono y el grupo viven en app/js/categorias.js."
