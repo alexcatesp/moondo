@@ -95,3 +95,10 @@ test('fechas: solo existentes, con segundo intercalar permitido', () => {
 test('el validador falla en cerrado con palabras clave no soportadas', () => {
   assert.ok(validar({ oneOf: [{ type: 'string' }] }, 'x')[0].includes('oneOf'));
 });
+
+test('validador: minProperties (módulo de contacto)', async () => {
+  const { validar } = await import('../js/esquema.js');
+  const esq = { type: 'object', minProperties: 1, properties: { a: { type: 'string' } } };
+  assert.equal(validar(esq, {}).length, 1);
+  assert.equal(validar(esq, { a: 'x' }).length, 0);
+});

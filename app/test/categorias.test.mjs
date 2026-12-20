@@ -8,7 +8,7 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 test('dos niveles: 4 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
   assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'negocios', 'restaurantes', 'supermercado']);
   assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo']);
-  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['abierto', 'cerrado', 'cerrado_def', 'horario', 'cola']);
+  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['abierto', 'cerrado', 'cerrado_def', 'horario', 'contacto', 'cola']);
   assert.deepEqual(sectorPorId('restaurantes').categorias.map((c) => c.id), ['carta', 'ticket']);
   assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta', 'agotado']);
   assert.equal(new Set(CATEGORIAS.map((c) => c.id)).size, CATEGORIAS.length);
@@ -30,7 +30,7 @@ test('la foto es de tercer plano: solo las categorías con datos (carta, precios
   assert.ok(rapidas.every((c) => c.modulo === 'incidencia'));
   assert.deepEqual(rapidas.map((c) => c.id).sort(), [...permitidas].sort());
   assert.equal(inc.captura.imagen, 'ausente');
-  for (const c of CATEGORIAS.filter((x) => x.aporte === 'datos')) assert.equal(m(c.modulo).captura.imagen, 'opcional', c.modulo);
+  for (const c of CATEGORIAS.filter((x) => x.aporte === 'datos')) assert.equal(m(c.modulo).captura.imagen, c.solo_manual ? 'ausente' : 'opcional', c.modulo);
 });
 
 test('ordenar: las 8 primeras no se mueven; el resto va por uso en este móvil', () => {

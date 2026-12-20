@@ -11,10 +11,10 @@ import { elegirNodo, descubrirNodos, semillasValidas, operadoresRaiz, custodiosR
 import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara } from './mapa.js';
-import { estadoCompletud } from './completud.js';
+import { estadoCompletud, fichaLugar } from './completud.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
-import { lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
-import { RADIO_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
+import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
+import { RADIO_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, secretoLocal } from './anonimato.js';
@@ -672,6 +672,7 @@ async function iniciarManual() {
 let rapidaCat = null;
 async function elegirCategoria(c) {
   registrarUso(c.id);
+  if (c.solo_manual) { nav.categoria = c.id; return iniciarManual(); } // datos que no se leen de una foto (contacto): directo al formulario
   if (c.aporte !== 'toque') { nav.categoria = c.id; return pintarNivel(); } // con datos: preguntar cómo (a mano o con foto)
   rapidaCat = c;
   cap.modulo = await modulo('incidencia/v1'); // la precisión de la ubicación sale del módulo
@@ -991,14 +992,30 @@ function empezarTrabajito() {
   if (!t) return;
   posponer(claveTarea(t.poi, t.tarea), undefined, undefined, 6 * 3600000); // si lo deja a medias, no insistimos hasta dentro de 6 h
   mostrarTrabajito(null);
+  aportarDato(t.poi.nombre, t.tarea);
+}
+/** Empieza a aportar un dato (carta, horario, contacto…) de un sitio: la evidencia lleva su nombre, así queda ligada a él. */
+function aportarDato(nombre, tarea) {
   ir('capturar');
   reiniciarCaptura();
-  cap.nombreLugar = t.poi.nombre; // la evidencia lleva el nombre del sitio: así queda ligada a ese punto
-  $('#sitio').value = t.poi.nombre;
-  const c = porId(t.tarea);
+  cap.nombreLugar = nombre;
+  $('#sitio').value = nombre;
+  const c = porId(tarea);
   nav.sector = c.sector;
   pintarNivel();
   elegirCategoria(c);
+}
+/** Ficha de un punto de interés (aunque aún no tenga ninguna evidencia): sus datos con semáforo. */
+async function verFichaPoi(poi) {
+  ir('explorar');
+  vis.fichaPoi = poi;
+  vis.lugarActual = idLugar(poi.lat, poi.lon, poi.nombre);
+  vis.celdasExtra = celdasDeLugar(vis.lugarActual);
+  await cargarExplorar();
+  vis.filtroLista = (x) => esDelPunto(poi, x.registro);
+  vis.i = 0;
+  aplicarFiltroLista();
+  pintarLugar();
 }
 
 // ------------------------------------------------------------ lugares (issue #2: geohash de 8 + nombre normalizado; fusiones corroboradas)
@@ -1024,27 +1041,26 @@ function delMismoLugar(t) {
 // Página de lugar: resumen del sitio (testigos, qué datos hay y cuáles faltan) y fusión con otro identificador del mismo sitio.
 function sectorDeTipo(tipo, categoria) { return CATEGORIAS.find((c) => (c.modulo === 'incidencia' ? c.modulo === tipo && c.id === categoria : c.modulo === tipo))?.sector; }
 function pintarLugar() {
-  const l = vis.lugarActual;
+  const l = vis.lugarActual, poi = vis.fichaPoi;
   $('#lugar-cab').hidden = !l;
   if (!l) return;
-  const ds = vis.todas.filter((x) => mismoLugar(l, lugarDe(x.registro), vis.canon));
+  const ds = vis.todas.filter((x) => (poi ? esDelPunto(poi, x.registro) : mismoLugar(l, lugarDe(x.registro), vis.canon)));
   const testigos = new Set(ds.map((x) => x.registro.autor)).size;
-  $('#lugar-nombre').textContent = ds.find((x) => x.registro.ubicacion?.nombre)?.registro.ubicacion.nombre || 'Lugar sin nombre';
+  $('#lugar-nombre').textContent = poi?.nombre || ds.find((x) => x.registro.ubicacion?.nombre)?.registro.ubicacion.nombre || 'Lugar sin nombre';
   $('#lugar-resumen').textContent = `${ds.length} evidencia(s) · ${testigos} ${testigos === 1 ? 'testigo' : 'testigos'}`;
   vaciar($('#lugar-huecos'));
-  const regs = ds.map((x) => x.registro);
-  const sectores = [...new Set(regs.map((r) => sectorDeTipo(r.tipo, r.datos?.categoria)).filter(Boolean))];
-  const tareas = [...new Set(sectores.flatMap((s) => sectorPorId(s)?.tareas ?? []))];
-  const ahora = Date.now();
-  for (const tarea of tareas.length ? tareas : []) {
-    const def = TAREAS[tarea];
-    const ult = Math.max(0, ...regs.filter((r) => def?.cubre(r)).map((r) => Date.parse(r.fecha_observacion) || 0));
-    const vigente = ult && ahora - ult <= def.vigencia * 86400000;
-    $('#lugar-huecos').append(el('span', { class: vigente ? 'ok' : 'falta' }, `${porId(tarea)?.etiqueta ?? tarea} ${vigente ? '✓' : ult ? '(caducado)' : '(falta)'}`));
+  const sectores = [...new Set(ds.map((x) => sectorDeTipo(x.registro.tipo, x.registro.datos?.categoria)).filter(Boolean))];
+  const tareas = poi?.tareas ?? [...new Set(sectores.flatMap((s) => sectorPorId(s)?.tareas ?? []))];
+  const DIAS = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };
+  for (const h of fichaLugar(tareas, ds)) {
+    const txt = { ok: `${h.confirman} de ${h.minimo} confirmaciones · vigente`, pend: `${h.confirman} de ${h.minimo} confirmaciones`, cad: 'caducado', falta: 'sin datos' }[h.estado];
+    $('#lugar-huecos').append(el('div', { class: 'hueco e-' + h.estado },
+      el('i', { 'aria-hidden': 'true' }), el('b', {}, porId(h.tarea)?.etiqueta ?? h.tarea), el('span', { class: 'meta' }, txt + (h.fecha ? ` · ${DIAS(h.fecha)}` : '')),
+      h.estado === 'ok' ? null : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea) }, h.estado === 'pend' ? 'Confirmar' : 'Aportar')));
   }
   $('#lugar-fusion').hidden = true;
 }
-function salirDelLugar() { vis.lugarActual = null; vis.filtroLista = null; vis.celdasExtra = null; vis.i = 0; pintarLugar(); cargarExplorar(); }
+function salirDelLugar() { vis.fichaPoi = null; vis.lugarActual = null; vis.filtroLista = null; vis.celdasExtra = null; vis.i = 0; pintarLugar(); cargarExplorar(); }
 /** Otros lugares cercanos (≤200 m) con otro identificador: candidatos a ser el mismo sitio. */
 function candidatosFusion(l) {
   const aqui = vis.todas.find((x) => mismoLugar(l, lugarDe(x.registro), vis.canon))?.registro.ubicacion;
@@ -1089,6 +1105,7 @@ async function declararFusion(a, c) {
 }
 async function verLugar(t) {
   const l = lugarDe(t.registro);
+  vis.fichaPoi = null;
   vis.lugarActual = l;
   vis.celdasExtra = celdasDeLugar(l); // se piden también las 8 celdas vecinas: un local en el borde no se parte
   await cargarExplorar();
@@ -1546,7 +1563,7 @@ async function arrancar() {
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => ir(b.dataset.ir));
   $('#logo-mascota').append(crearMascota(38));
   $('#mascota-vacio').append(crearMascota(96, 'mirando'));
-  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; cargarExplorar(); });
+  $('#filtro').addEventListener('change', () => { vis.i = 0; vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.filtroLista = null; vis.celdasExtra = null; cargarExplorar(); });
   $('#ant').addEventListener('click', () => moverTarjeta(-1));
   $('#sig').addEventListener('click', () => moverTarjeta(1));
   document.addEventListener('keydown', (e) => {
@@ -1560,11 +1577,12 @@ async function arrancar() {
     for (const o of document.querySelectorAll('[data-aj]')) { o.setAttribute('aria-pressed', String(o === b)); $('#aj-' + o.dataset.aj).hidden = o !== b; }
     $('#barra-ajustes').hidden = b.dataset.aj === 'identidad';
   });
-  $('#refrescar').addEventListener('click', () => { vis.lugarActual = null; pintarLugar(); vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
+  $('#refrescar').addEventListener('click', () => { vis.fichaPoi = null; vis.lugarActual = null; pintarLugar(); vis.celdasExtra = null; vis.filtroLista = null; cargarExplorar(); });
   $('#ver-mapa').addEventListener('click', () => { mostrarModo(vis.modo === 'mapa' ? 'tarjetas' : 'mapa'); });
   $('#lugar-salir').addEventListener('click', salirDelLugar);
   $('#lugar-fusionar').addEventListener('click', ofrecerFusion);
   $('#trabajito-si').addEventListener('click', empezarTrabajito);
+  $('#trabajito-ficha').addEventListener('click', () => { if (trabajito) verFichaPoi(trabajito.poi); });
   $('#trabajito-no').addEventListener('click', () => { if (trabajito) posponer(claveTarea(trabajito.poi, trabajito.tarea)); mostrarTrabajito(null); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarTrabajitos(); });
   setInterval(() => buscarTrabajitos(), 5 * 60000);

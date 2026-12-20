@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { estadoCompletud } from '../js/completud.js';
+import { estadoCompletud, fichaLugar } from '../js/completud.js';
 import { peorEstado } from '../js/mapa.js';
 
 const AHORA = Date.UTC(2026, 11, 20), DIA = 86400000;
@@ -26,4 +26,15 @@ test('un grupo de marcadores muestra lo más urgente: caducado > pendiente > com
   assert.equal(peorEstado([{ estado: 'ok' }, { estado: 'pend' }]), 'pend');
   assert.equal(peorEstado([{ estado: 'ok' }, { estado: 'ok' }]), 'ok');
   assert.equal(peorEstado([{}]), 'pend', 'sin estado: pendiente');
+});
+
+test('ficha del lugar: semáforo por dato, el más reciente manda, con «x de y» y «falta» si no hay nada', () => {
+  const carta = (dias, confirman, fecha = null) => ({ ...t({ confirman }), registro: { tipo: 'carta.restaurante', fecha_observacion: new Date(AHORA - dias * DIA).toISOString(), valido_hasta: new Date(AHORA + 30 * DIA).toISOString() } });
+  const horario = (dias) => ({ ...t({ confirman: 0 }), registro: { tipo: 'incidencia', datos: { categoria: 'horario' }, fecha_observacion: new Date(AHORA - dias * DIA).toISOString(), valido_hasta: new Date(AHORA - DIA).toISOString() } });
+  const f = fichaLugar(['carta', 'horario', 'contacto', 'noexiste'], [carta(10, 2), carta(40, 0), horario(30)], AHORA);
+  assert.deepEqual(f.map((x) => [x.tarea, x.estado]), [['carta', 'ok'], ['horario', 'cad'], ['contacto', 'falta']], 'tarea desconocida ignorada; la carta reciente (2 de 2) gana a la vieja');
+  assert.deepEqual([f[0].confirman, f[0].minimo], [2, 2]);
+  const g = fichaLugar(['carta'], [carta(5, 1)], AHORA);
+  assert.deepEqual([g[0].estado, g[0].confirman, g[0].minimo], ['pend', 1, 2]);
+  assert.deepEqual(fichaLugar(undefined, undefined), []);
 });

@@ -23,7 +23,7 @@ import { fechaReal } from './nucleo.js';
 // Palabras clave que este mini validador NO implementa: si un esquema las usa, se falla en cerrado.
 const NO_SOPORTADAS = ['oneOf', 'anyOf', 'not', 'patternProperties', 'propertyNames', 'exclusiveMinimum', 'exclusiveMaximum',
   'multipleOf', 'dependentRequired', 'dependentSchemas', 'contains', 'minContains', 'maxContains', 'prefixItems', 'unevaluatedProperties',
-  'unevaluatedItems', 'minProperties', 'maxProperties', '$dynamicRef'];
+  'unevaluatedItems', 'maxProperties', '$dynamicRef'];
 
 export function validar(esquema, valor, raiz = esquema, ruta = '') {
   const e = [];
@@ -61,6 +61,7 @@ export function validar(esquema, valor, raiz = esquema, ruta = '') {
   }
   if (valor !== null && typeof valor === 'object' && !Array.isArray(valor)) {
     const props = esquema.properties || {};
+    if (esquema.minProperties != null && Object.keys(valor).length < esquema.minProperties) e.push(`${en}: al menos ${esquema.minProperties} campo(s)`);
     for (const r of esquema.required || []) if (!Object.hasOwn(valor, r)) e.push(`${ruta ? ruta + '.' : ''}${r}: obligatorio`);
     for (const k of Object.keys(valor)) {
       const sub = ruta ? `${ruta}.${k}` : k;

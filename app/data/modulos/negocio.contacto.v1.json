@@ -1,0 +1,73 @@
+{
+  "id": "negocio.contacto",
+  "version": 1,
+  "titulo": "Datos de contacto de un negocio",
+  "descripcion": "Cómo contactar con un negocio o local público: teléfono, web, correo o dirección postal del propio local. Solo datos publicados por el negocio (en su puerta, su web o su cartel); nunca datos de personas.",
+  "esquema_datos": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "minProperties": 1,
+    "properties": {
+      "telefono": {
+        "type": "string",
+        "pattern": "^[+0-9 ()-]{6,20}$",
+        "title": "Teléfono del negocio"
+      },
+      "web": {
+        "type": "string",
+        "pattern": "^https?://[^\\s]{3,200}$",
+        "title": "Web"
+      },
+      "email": {
+        "type": "string",
+        "pattern": "^[^\\s@]{1,64}@[^\\s@]{1,100}$",
+        "title": "Correo del negocio"
+      },
+      "direccion": {
+        "type": "string",
+        "maxLength": 160,
+        "title": "Dirección del local"
+      }
+    }
+  },
+  "ejemplos": [
+    {
+      "telefono": "+34 983 000 000",
+      "web": "https://example.org"
+    }
+  ],
+  "captura": {
+    "pasos": [
+      "Escribe solo lo que el negocio publica (cartel, puerta o su web)",
+      "No incluyas datos de personas"
+    ],
+    "campos_obligatorios": [
+      "ubicacion",
+      "fecha_observacion"
+    ],
+    "sensores": [
+      "gps"
+    ],
+    "formato_original": "imagen_normal",
+    "imagen": "ausente"
+  },
+  "perfil_privacidad": {
+    "riesgo_base": "bajo",
+    "rechazar_si": [
+      "documento"
+    ],
+    "precision_ubicacion_m": 50
+  },
+  "verificacion": {
+    "metodos": [
+      "comprobacion_maquina",
+      "corroboracion_independiente",
+      "fuente_oficial"
+    ],
+    "corroboraciones_minimas": 2
+  },
+  "caducidad_dias": 365,
+  "autor": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "licencia": "CC0-1.0"
+}

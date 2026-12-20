@@ -128,7 +128,7 @@ class Curada(unittest.TestCase):
         puntos = sp.convertir({"elements": [{"type": "node", "lat": 41.65, "lon": -4.72, "tags": {"name": "Súper X", "shop": "supermarket"}}]})
         f, l = self.lista(puntos)
         self.assertEqual(ds.cargar_lista_curada(f, [l["curador"]]), 1)
-        self.assertEqual(ds.PUNTOS["curada"][0]["tareas"], ["precio", "oferta", "horario", "abierto"])
+        self.assertEqual(ds.PUNTOS["curada"][0]["tareas"], ["precio", "oferta", "horario", "abierto", "contacto"])
         import jsonschema
         esquema = json.loads((AQUI.parent / "schemas/listapuntos.schema.json").read_text(encoding="utf-8"))
         jsonschema.validate(l, esquema)

@@ -22,11 +22,12 @@ export const SECTORES = [
     cat('contenedor', 'Contenedor lleno', 'naranja', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>'),
     cat('semaforo', 'Semáforo roto', 'naranja', 'incidencia', 'toque', '<rect x="8" y="3" width="8" height="15" rx="2.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="12" cy="14" r="1.2"/><path d="M12 18v3"/>'),
   ] },
-  { id: 'negocios', etiqueta: 'Negocios', familia: 'verde', tareas: ['abierto', 'horario'], icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
+  { id: 'negocios', etiqueta: 'Negocios', familia: 'verde', tareas: ['abierto', 'horario', 'contacto'], icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
     cat('abierto', 'Abierto', 'verde', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'),
     cat('cerrado', 'Cerrado', 'rojo', 'incidencia', 'toque', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>'),
     cat('cerrado_def', 'Cerrado definitivamente', 'rojo', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/>'),
     cat('horario', 'Horario', 'azul', 'incidencia', 'toque', '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
+    cat('contacto', 'Contacto', 'azul', 'negocio.contacto', 'datos', '<path d="M6 4h4l1.5 4-2 1.2a10 10 0 0 0 5.3 5.3L16 12.5l4 1.5v4a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z"/>', { solo_manual: true }),
     cat('cola', 'Hay cola', 'azul', 'incidencia', 'toque', '<circle cx="7" cy="8" r="2"/><circle cx="14" cy="8" r="2"/><path d="M4 19v-3a3 3 0 0 1 6 0v3"/><path d="M11 19v-3a3 3 0 0 1 6 0v3"/>'),
   ] },
   { id: 'restaurantes', etiqueta: 'Restaurantes', familia: 'azul', tareas: ['carta', 'ticket'], icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 2-2.5 5-2.5 8h2.5v10"/>'), categorias: [

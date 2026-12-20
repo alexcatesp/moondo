@@ -298,7 +298,11 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 
 .lugar-cab { flex: none; display: flex; flex-direction: column; gap: .3rem; padding: .5rem .75rem; border-radius: 16px; background: color-mix(in srgb, #4a90e2 14%, var(--superficie)); border: 1.5px solid #4a90e2; font-size: .9rem; }
 .lugar-cab[hidden] { display: none; } .lugar-cab p { margin: 0; } .lugar-tit { display: flex; align-items: center; justify-content: space-between; gap: .5rem; } .lugar-tit .redondo { width: 34px; min-height: 34px; padding: 0; flex: none; }
-.lugar-huecos { display: flex; gap: .35rem; flex-wrap: wrap; } .lugar-huecos span { padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; border: 1px solid currentColor; } .lugar-huecos .ok { color: #2e8b57; } .lugar-huecos .falta { color: #c0392b; }
+.lugar-huecos { display: flex; flex-direction: column; }
+.hueco { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: .45rem; row-gap: 0; padding: .15rem 0; }
+.hueco i { grid-row: 1 / span 2; width: .7rem; height: .7rem; border-radius: 50%; background: #999; } .hueco b { font-size: .88rem; } .hueco .meta { grid-column: 2; font-size: .75rem; }
+.hueco button { grid-column: 3; grid-row: 1 / span 2; min-height: 30px; padding: .15rem .6rem; font-size: .8rem; }
+.hueco.e-ok i { background: #2e9e5b; } .hueco.e-pend i { background: #e8890c; } .hueco.e-cad i { background: #d64545; } .hueco.e-falta i { background: #fff; border: 2px solid #d64545; }
 .lugar-bt button { min-height: 34px; padding: .2rem .7rem; font-size: .85rem; }
 .lugar-fusion { display: flex; gap: .35rem; overflow-x: auto; } .lugar-fusion[hidden] { display: none; } .lugar-fusion button { flex: none; min-height: 34px; padding: .25rem .7rem; font-size: .82rem; }
 .puzzle { display: flex; flex-direction: column; gap: .2rem; } .puzzle[hidden] { display: none; } .puzzle-txt, #puzzle-txt { margin: 0; }

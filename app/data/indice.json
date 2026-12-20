@@ -19,6 +19,12 @@
       "archivo": "incidencia.v1.json"
     },
     {
+      "id": "negocio.contacto",
+      "version": 1,
+      "titulo": "Datos de contacto de un negocio",
+      "archivo": "negocio.contacto.v1.json"
+    },
+    {
       "id": "otro",
       "version": 1,
       "titulo": "Evidencia genérica sin módulo",
