@@ -687,3 +687,5 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 .tipos-sitio button { font-size: .72rem; font-weight: 600; text-align: center; line-height: 1.15; gap: .3rem; border-radius: var(--r-m); padding: .3rem .1rem; border: 2px solid transparent; }
 .tipos-sitio .cat-ico { width: 54px; height: 54px; border-radius: 18px; } .tipos-sitio .cat-ico svg { width: 30px; height: 30px; }
 .tipos-sitio button[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }
+
+.averia-opc { display: flex; gap: .5rem; flex: 1 1 100%; } .averia-opc button { flex: 1; }

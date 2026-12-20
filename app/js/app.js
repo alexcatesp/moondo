@@ -703,7 +703,7 @@ function pintarNivel() {
   if (sector) $('#nivel-titulo').textContent = c ? c.etiqueta : sector.etiqueta;
   if (c) return decir(`${c.etiqueta}: ¿escribes los datos o los lees de una foto?`, 'feliz');
   if (sector) {
-    for (const x of ordenar(sector.categorias, sumarUso(leerUso(), usoZona))) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
+    for (const x of ordenar(sector.categorias.filter((z) => !z.fuera_captura), sumarUso(leerUso(), usoZona))) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => elegirCategoria(x) }, tileCategoria(x), el('span', {}, x.etiqueta)));
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES.filter((z) => !z.oculto)) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
@@ -827,13 +827,15 @@ async function elegirCategoria(c) {
   $('#rapida-gps').textContent = 'Obteniendo posición…';
 }
 /** Avería de un elemento ya creado (contenedor, banco, fuente, papelera, parque…): hay que estar junto a él; se publica como «Desperfecto» con una nota que lo nombra. */
-async function marcarAveria(r, titulo) {
+async function marcarAveria(r, titulo, incidencia = 'roto', detalle = '') {
   const pos = miPosicion();
   if (!pos || !r.ubicacion || distanciaM(pos, r.ubicacion) > 100) return aviso(`Tienes que estar junto a «${titulo}» (a menos de 100 m) para marcar una avería.`, 'error');
   ir('capturar');
-  await elegirCategoria(porId('roto'));
-  $('#rapida-nota').value = `Avería: ${titulo}`.slice(0, 200);
+  await elegirCategoria(porId(incidencia));
+  $('#rapida-nota').value = `Avería: ${titulo}${detalle ? ` · ${detalle}` : ''}`.slice(0, 200);
 }
+/** Qué averías se pueden marcar en cada elemento: [incidencia, texto del botón]. */
+const AVERIAS = { contenedores: [['contenedor', 'Lleno'], ['roto', 'Roto']], farola: [['iluminacion', 'No alumbra'], ['roto', 'Rota']] };
 function cerrarRapida(publicada) {
   rapidaCat = null;
   if (publicada) nav.sector = null; // tras publicar se vuelve al principio; al cancelar, a las categorías del sector
@@ -1884,7 +1886,11 @@ function pintarTarjeta(t, cfg) {
       const mini = el('div', { class: 'mapa mapa-mini mini-aviso', role: 'img', 'aria-label': 'Mapa centrado en el lugar del aviso' });
       carta.replaceChildren(el('h3', {}, titulo), el('div', { class: 'mini-mapa mini-aviso-caja' }, mini), acciones);
       if (r.ubicacion) {
-        if (r.tipo !== 'incidencia') acciones.append(el('button', { type: 'button', class: 'secundario', onclick: () => marcarAveria(r, titulo) }, 'Marcar avería'));
+        if (r.tipo !== 'incidencia') acciones.append(el('button', { type: 'button', class: 'secundario', onclick: (ev) => {
+          const ops = AVERIAS[categoriaDeEvidencia(r)] || [['roto', 'Rota o dañada']];
+          if (ops.length === 1) return marcarAveria(r, titulo, ops[0][0]);
+          ev.currentTarget.replaceWith(el('div', { class: 'averia-opc' }, ops.map(([id, t]) => el('button', { type: 'button', class: 'secundario', onclick: () => marcarAveria(r, titulo, id, t) }, t))));
+        } }, 'Marcar avería'));
         acciones.append(el('button', { type: 'button', class: 'secundario llevarme', onclick: () => llevarme(r.ubicacion) }, 'Llevarme aquí'));
         setTimeout(() => miniMapaEn(mini, r.ubicacion, { estado: estadoCompletud(t), sector: sectorDeEvidencia(r) }), 0);
       }

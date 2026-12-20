@@ -6,6 +6,7 @@ export const FIJAS = 8; // dentro de un sector, las 8 primeras categorías no se
 
 const T = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
+// Categorías con `fuera_captura` no salen en la rejilla de Capturar (son averías de un elemento: «Marcar avería» en su tarjeta), pero siguen existiendo para leer lo ya publicado.
 // `tareas` de un sector: qué datos se pueden actualizar en un sitio de ese sector (los «trabajitos», app/js/trabajos.js); vacío = no son sitios.
 // Dos niveles: SECTOR (urbanismo, negocios, restaurantes, supermercado) → CATEGORÍA. Cada categoría declara su módulo y cómo
 // se aporta (`aporte`): 'toque' = sin foto, un toque (módulo `incidencia`); 'datos' = hay que dar datos (productos y
@@ -16,10 +17,10 @@ export const SECTORES = [
   { id: 'urbanismo', etiqueta: 'Urbanismo', familia: 'violeta', tareas: [], icono: T('<path d="M4 20V9l5-3v14"/><path d="M9 20V4l7 3v13"/><path d="M16 20v-9l4 2v7"/><path d="M3 20h18"/>'), categorias: [
     cat('obras', 'Obras', 'violeta', 'incidencia', 'toque', '<path d="M5 20h14"/><path d="M7 20l2-12h6l2 12"/><path d="M8 14h8"/><path d="M9 8l-1-3h8l-1 3"/>'),
     cat('roto', 'Desperfecto', 'violeta', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
-    cat('iluminacion', 'Mala iluminación', 'violeta', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
+    cat('iluminacion', 'Mala iluminación', 'violeta', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', { fuera_captura: true }),
     cat('peligro', 'Peligro', 'violeta', 'incidencia', 'toque', '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>'),
     cat('obstaculo', 'Obstáculo', 'violeta', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
-    cat('contenedor', 'Contenedor lleno', 'violeta', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>'),
+    cat('contenedor', 'Contenedor lleno', 'violeta', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>', { fuera_captura: true }),
     cat('semaforo', 'Semáforo roto', 'violeta', 'incidencia', 'toque', '<rect x="8" y="3" width="8" height="15" rx="2.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="12" cy="14" r="1.2"/><path d="M12 18v3"/>'),
     cat('accesibilidad', 'Accesibilidad', 'violeta', 'lugar.publico', 'toque', '<circle cx="12" cy="4.5" r="1.8"/><path d="M12 8v6h5l2 5"/><path d="M12 11H8"/><path d="M8 11a5 5 0 1 0 7 6"/>', { opciones: [['falta_rampa', 'Falta rampa o acera sin rebajar'], ['ascensor', 'Ascensor o escalera mecánica averiados'], ['semaforo_sonoro', 'Semáforo sin aviso sonoro'], ['paso_bloqueado', 'Paso o acceso bloqueado']] }),
   ] },
