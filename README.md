@@ -68,6 +68,8 @@ Ver `LICENCIAS.md`: Apache-2.0 para código, esquemas y módulos; CC BY 4.0 para
 La app cabe siempre en la pantalla: la captura es un asistente de seis pasos (foto, revisar, tipo, dónde y cuándo, datos, publicar) con botones «Atrás/Siguiente» fijos, y Explorar muestra una evidencia por pantalla (deslizar o usar ‹ ›, con caras «Foto» y «Datos»). Las listas largas se paginan.
 
 
+**Aspecto (v63):** tokens de diseño en `app/css/estilo.css` (radios, sombras con tinte de marca, estados con contraste AA en claro y oscuro), un color por sector en mapa, filtros, baldosas y filas, iconos SVG en la barra de Explorar y mascota con identidad propia. La revisión que lo motivó está en `docs/propuestas/revision-estetica.md`.
+
 ### Red de nodos (prototipo)
 `python3 tools/nodo.py --datos mi-nodo [--semilla URL] [--tunel]` levanta un nodo (relay + imágenes + app) que se anuncia con una firma, descubre a los demás por gossip y replica eventos e imágenes. La app, al arrancar, elige un nodo según su carga y latencia, y cambia sola si cae. Probado en local con tres nodos; ver [docs/NODOS.md](docs/NODOS.md) para el protocolo, lo probado y los límites (carga autodeclarada, sin ejecutable único ni túnel probado).
 

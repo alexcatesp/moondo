@@ -12,18 +12,20 @@ function n(tag, attrs = {}, ...hijos) {
 }
 
 /** Crea el SVG de la mascota. `tam` en px. */
+let serie = 0; // cada mascota lleva sus propios ids: con ids repetidos, la que está en un contenedor oculto (display:none) deja sin degradado a las demás
 export function crearMascota(tam = 64, estado = 'feliz') {
+  const oc = `mo-oceano-${++serie}`, cl = `mo-clip-${serie}`;
   const svg = n('svg', { viewBox: '0 0 120 120', width: tam, height: tam, class: 'mascota', role: 'img', 'aria-label': 'Moondo, la mascota' });
   svg.append(
     n('defs', {},
-      n('radialGradient', { id: 'mo-oceano', cx: '35%', cy: '30%', r: '85%' },
+      n('radialGradient', { id: oc, cx: '35%', cy: '30%', r: '85%' },
         n('stop', { offset: '0', 'stop-color': '#9be0ff' }), n('stop', { offset: '.55', 'stop-color': '#3d8bff' }), n('stop', { offset: '1', 'stop-color': '#2740c9' })),
-      n('clipPath', { id: 'mo-clip' }, n('circle', { cx: 60, cy: 64, r: 44 }))),
+      n('clipPath', { id: cl }, n('circle', { cx: 60, cy: 64, r: 44 }))),
     // luna en órbita
     n('g', { class: 'mo-orbita' }, n('circle', { cx: 60, cy: 9, r: 6, fill: '#e9e6f5' }), n('circle', { cx: 58, cy: 7.5, r: 1.6, fill: '#cfcae6' }), n('circle', { cx: 62.5, cy: 11, r: 1.1, fill: '#cfcae6' })),
     n('g', { class: 'mo-cuerpo' },
-      n('circle', { cx: 60, cy: 64, r: 44, fill: 'url(#mo-oceano)' }),
-      n('g', { 'clip-path': 'url(#mo-clip)' },
+      n('circle', { cx: 60, cy: 64, r: 44, fill: `url(#${oc})` }),
+      n('g', { 'clip-path': `url(#${cl})` },
         n('path', { d: 'M22 52c8-10 20-12 26-6 5 5 0 11-6 14-7 3-9 10-15 8-6-3-11-9-5-16z', fill: '#5fd48a' }),
         n('path', { d: 'M70 36c9-6 22-3 27 6 4 8-4 12-9 16-6 4-4 12-12 13-8 1-11-9-9-16 2-7-3-14 3-19z', fill: '#47bd77' }),
         n('path', { d: 'M54 92c8-3 18-1 22 6 2 4-4 8-12 9-9 1-17-3-16-9 0-3 2-5 6-6z', fill: '#5fd48a' }),

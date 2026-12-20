@@ -707,7 +707,7 @@ function pintarNivel() {
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
-  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
+  cont.append(el('button', { type: 'button', class: 'alta', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
@@ -1611,7 +1611,7 @@ function construirFiltros() {
     const r = vis.modo === 'retos';
     const n = r ? vis.ver.retos.size + vis.ver.motivos.size : vis.ver.sectores.size + vis.ver.estados.size;
     const tot = r ? TODOS_RETOS.length + TODOS_MOTIVOS.length : TODOS_SECTORES.length + TODOS_ESTADOS.length;
-    btn.textContent = n === tot && (r || vis.ver.cats.size === CATS_URBANISMO().length) ? 'Filtros: todo' : `Filtros: ${n} de ${tot}`;
+    btn.textContent = n === tot && (r || vis.ver.cats.size === CATS_URBANISMO().length) ? 'Filtros' : `Filtros · ${n}/${tot}`;
   };
   const aplicarVista = () => { guardarVista(); resumen(); marcarMapa(); if (vis.modo !== 'mapa') mostrarTarjeta(); };
   vis.refrescarFiltros = () => { resumen(); if (!panel.hidden) pintar(); };
@@ -1651,6 +1651,7 @@ async function mostrarRetos() {
   }
   filas.sort((a, b) => a.d - b.d);
   const km = (d) => (d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
+  $('#estado-lista').textContent = filas.length ? `${filas.length} ${filas.length === 1 ? 'reto' : 'retos'} · del más cercano al más lejano` : 'Todo al día cerca';
   const porPagina = filasPorPagina();
   cont.append(paginador(filas, porPagina, (f) => el('button', { type: 'button', class: 'fila-ev secundario e-' + (f.estado === 'falta' ? 'pend' : f.estado), onclick: () => verFichaPoi(f.poi) },
     tileCategoria(porId(f.tarea) || SECTORES[0]),

@@ -13,27 +13,27 @@ const T = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-widt
 const cat = (id, etiqueta, familia, modulo, aporte, icono, extra = {}) => ({ id, etiqueta, familia, modulo, aporte, icono: T(icono), ...extra });
 
 export const SECTORES = [
-  { id: 'urbanismo', etiqueta: 'Urbanismo', familia: 'naranja', tareas: [], icono: T('<path d="M4 20V9l5-3v14"/><path d="M9 20V4l7 3v13"/><path d="M16 20v-9l4 2v7"/><path d="M3 20h18"/>'), categorias: [
-    cat('obras', 'Obras', 'naranja', 'incidencia', 'toque', '<path d="M5 20h14"/><path d="M7 20l2-12h6l2 12"/><path d="M8 14h8"/><path d="M9 8l-1-3h8l-1 3"/>'),
-    cat('roto', 'Desperfecto', 'naranja', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
-    cat('iluminacion', 'Mala iluminación', 'naranja', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
-    cat('peligro', 'Peligro', 'naranja', 'incidencia', 'toque', '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>'),
-    cat('obstaculo', 'Obstáculo', 'naranja', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
-    cat('contenedor', 'Contenedor lleno', 'naranja', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>'),
-    cat('semaforo', 'Semáforo roto', 'naranja', 'incidencia', 'toque', '<rect x="8" y="3" width="8" height="15" rx="2.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="12" cy="14" r="1.2"/><path d="M12 18v3"/>'),
-    cat('contenedores', 'Contenedores', 'verde', 'contenedor', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/><path d="M12 11.5v6"/>', { opciones: [['vidrio', 'Vidrio'], ['papel', 'Papel y cartón'], ['envases', 'Envases'], ['ropa', 'Ropa'], ['aceite', 'Aceite usado'], ['compost', 'Compostaje'], ['resto', 'Resto (basura general)']] }),
+  { id: 'urbanismo', etiqueta: 'Urbanismo', familia: 'violeta', tareas: [], icono: T('<path d="M4 20V9l5-3v14"/><path d="M9 20V4l7 3v13"/><path d="M16 20v-9l4 2v7"/><path d="M3 20h18"/>'), categorias: [
+    cat('obras', 'Obras', 'violeta', 'incidencia', 'toque', '<path d="M5 20h14"/><path d="M7 20l2-12h6l2 12"/><path d="M8 14h8"/><path d="M9 8l-1-3h8l-1 3"/>'),
+    cat('roto', 'Desperfecto', 'violeta', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
+    cat('iluminacion', 'Mala iluminación', 'violeta', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'),
+    cat('peligro', 'Peligro', 'violeta', 'incidencia', 'toque', '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>'),
+    cat('obstaculo', 'Obstáculo', 'violeta', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
+    cat('contenedor', 'Contenedor lleno', 'violeta', 'incidencia', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/>'),
+    cat('semaforo', 'Semáforo roto', 'violeta', 'incidencia', 'toque', '<rect x="8" y="3" width="8" height="15" rx="2.5"/><circle cx="12" cy="7" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="12" cy="14" r="1.2"/><path d="M12 18v3"/>'),
+    cat('contenedores', 'Contenedores', 'violeta', 'contenedor', 'toque', '<path d="M6 8h12l-1 12H7z"/><path d="M4 8h16"/><path d="M9 8V5h6v3"/><path d="M10 12v5M14 12v5"/><path d="M12 11.5v6"/>', { opciones: [['vidrio', 'Vidrio'], ['papel', 'Papel y cartón'], ['envases', 'Envases'], ['ropa', 'Ropa'], ['aceite', 'Aceite usado'], ['compost', 'Compostaje'], ['resto', 'Resto (basura general)']] }),
   ] },
-  { id: 'negocios', etiqueta: 'Negocios', familia: 'verde', tareas: ['horario', 'contacto'], icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
+  { id: 'negocios', etiqueta: 'Negocios', familia: 'turquesa', tareas: ['horario', 'contacto'], icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), categorias: [
     cat('cerrado', 'Cerrado por un tiempo', 'rojo', 'incidencia', 'toque', '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/>'),
-    cat('horario', 'Horario', 'azul', 'horario', 'datos', '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
-    cat('contacto', 'Contacto', 'azul', 'negocio.contacto', 'datos', '<path d="M6 4h4l1.5 4-2 1.2a10 10 0 0 0 5.3 5.3L16 12.5l4 1.5v4a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z"/>', { solo_manual: true }),
-    cat('cola', 'Hay cola', 'azul', 'incidencia', 'toque', '<circle cx="7" cy="8" r="2"/><circle cx="14" cy="8" r="2"/><path d="M4 19v-3a3 3 0 0 1 6 0v3"/><path d="M11 19v-3a3 3 0 0 1 6 0v3"/>'),
+    cat('horario', 'Horario', 'turquesa', 'horario', 'datos', '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>'),
+    cat('contacto', 'Contacto', 'turquesa', 'negocio.contacto', 'datos', '<path d="M6 4h4l1.5 4-2 1.2a10 10 0 0 0 5.3 5.3L16 12.5l4 1.5v4a2 2 0 0 1-2 2A14 14 0 0 1 4 6a2 2 0 0 1 2-2z"/>', { solo_manual: true }),
+    cat('cola', 'Hay cola', 'turquesa', 'incidencia', 'toque', '<circle cx="7" cy="8" r="2"/><circle cx="14" cy="8" r="2"/><path d="M4 19v-3a3 3 0 0 1 6 0v3"/><path d="M11 19v-3a3 3 0 0 1 6 0v3"/>'),
   ] },
-  { id: 'restaurantes', etiqueta: 'Restaurantes', familia: 'azul', tareas: ['carta', 'ticket'], icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 2-2.5 5-2.5 8h2.5v10"/>'), categorias: [
-    cat('carta', 'Carta', 'azul', 'carta.restaurante', 'datos', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/>'),
-    cat('ticket', 'Ticket', 'verde', 'restaurante.ticket', 'datos', '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>', { etiqueta_dato: 'ticket' }),
+  { id: 'restaurantes', etiqueta: 'Restaurantes', familia: 'rosa', tareas: ['carta', 'ticket'], icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 2-2.5 5-2.5 8h2.5v10"/>'), categorias: [
+    cat('carta', 'Carta', 'rosa', 'carta.restaurante', 'datos', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/>'),
+    cat('ticket', 'Ticket', 'rosa', 'restaurante.ticket', 'datos', '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>', { etiqueta_dato: 'ticket' }),
   ] },
-  { id: 'supermercado', etiqueta: 'Supermercado', familia: 'verde', tareas: ['precio', 'oferta'], icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>'), categorias: [
+  { id: 'supermercado', etiqueta: 'Supermercado', familia: 'azul', tareas: ['precio', 'oferta'], icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>'), categorias: [
     cat('precio', 'Precio', 'azul', 'supermercado.precios', 'datos', '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="8.5" r="1.2"/>'),
     cat('oferta', 'Oferta', 'rojo', 'supermercado.precios', 'datos', '<path d="M5 19L19 5"/><circle cx="7.5" cy="7.5" r="2.2"/><circle cx="16.5" cy="16.5" r="2.2"/>', { etiqueta_dato: 'oferta' }),
     cat('agotado', 'Agotado', 'rojo', 'incidencia', 'toque', '<path d="M5 8l1.5 11h11L19 8z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9.5 12.5l5 3.5M14.5 12.5l-5 3.5"/>'),
@@ -71,7 +71,7 @@ for (const s of SECTORES) for (const c of s.categorias) c.sector = s.id; // cada
 export const CATEGORIAS = SECTORES.flatMap((s) => s.categorias);
 
 // Colores por familia (degradado suave: propuesta B del issue #6).
-export const COLORES = { naranja: ['#ff8a1f', '#ffb24a', '#c85f00'], verde: ['#19b96a', '#52dc90', '#0c8a4a'], rojo: ['#f0443f', '#ff7a72', '#b52420'], azul: ['#3b82f6', '#6fb0ff', '#1f5bc2'] };
+export const COLORES = { naranja: ['#ff8a1f', '#ffb24a', '#c85f00'], verde: ['#19b96a', '#52dc90', '#0c8a4a'], rojo: ['#f0443f', '#ff7a72', '#b52420'], azul: ['#3b82f6', '#6fb0ff', '#1f5bc2'], violeta: ['#7a5af8', '#a48bff', '#5238cf'], turquesa: ['#0e9fb3', '#3fd0e0', '#0a6f80'], rosa: ['#e0489a', '#ff82c0', '#a82a73'] };
 
 /** Las `fijas` primeras no se mueven; el resto, de más a menos usadas (empate: orden original). Pura. */
 export function ordenar(categorias, uso = {}, fijas = FIJAS) {
