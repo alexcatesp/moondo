@@ -39,3 +39,8 @@ Objetivo: que quien usa la app cerca de un sitio (restaurante, comercio…) pued
 - Retos de sesión (p. ej. «carta + horario de este sitio» con límite de tiempo, estado en local) e insignias locales.
 - Avisos con la app cerrada: Web Push con suscripción por zona gruesa y consentimiento (el nodo guardaría un endpoint por dispositivo: se decidirá con docs/PRIVACIDAD.md) o sincronización periódica en Android.
 - Evitar abuso: límite de tareas por persona y día, y que un punto falso no genere trabajo infinito.
+
+
+## Corroborar volviendo a capturar, y retos de sesión
+
+Un dato naranja (vigente pero con menos confirmaciones de las que pide su módulo) no se confirma con un clic —se podría «confirmar» sin haber mirado—: la ficha ofrece **Volver a capturar**. La captura nueva se compara con la existente (`app/js/comparar.js`): carta/precios/ticket por nombre de producto y precio (≥80 % de coincidencias confirma; >30 % de precios distintos contradice), incidencias por categoría (abierto frente a cerrado contradice), contacto por dígitos del teléfono y dominio de la web. Si el resultado es concluyente y la captura es de otra sesión, la app firma una verificación `corroboracion_independiente` que apunta a la captura nueva. Los **retos** (`app/js/retos.js`) son locales y simbólicos: completar hasta 3 datos del sitio en una hora; cuentan los datos vigentes, no la cantidad, y no hay nada canjeable.

@@ -8,15 +8,18 @@ import { TAREAS } from './trabajos.js';
 /**
  * Ficha de un sitio: para cada dato que se puede tener de él (carta, horario, contacto…), su semáforo.
  *   'ok' verde (vigente y con las confirmaciones que pide su módulo) · 'pend' naranja («1 de 2») · 'cad' rojo (caducado) · 'falta' (sin datos).
- * `tarjetas` son las tarjetas de las evidencias del sitio. Si hay varias del mismo dato manda la más reciente.
+ * `tarjetas` son las tarjetas de las evidencias del sitio. Si hay varias del mismo dato manda la vigente con más confirmaciones.
  */
 export function fichaLugar(tareas, tarjetas, ahora = Date.now()) {
   return (tareas || []).filter((t) => TAREAS[t]).map((tarea) => {
+    const fecha = (x) => Date.parse(x.registro.fecha_observacion) || 0;
     const cubren = (tarjetas || []).filter((t) => t.registro && TAREAS[tarea].cubre(t.registro))
-      .sort((a, b) => (Date.parse(b.registro.fecha_observacion) || 0) - (Date.parse(a.registro.fecha_observacion) || 0));
+      // las vigentes antes que las caducadas; entre ellas la que acumula más confirmaciones (la corroboración cuelga de la evidencia
+      // corroborada, no de la nueva) y, a igualdad, la más reciente
+      .sort((a, b) => ((estadoCompletud(b, ahora) !== 'cad') - (estadoCompletud(a, ahora) !== 'cad')) || ((b.confirman ?? 0) - (a.confirman ?? 0)) || fecha(b) - fecha(a));
     const t = cubren[0];
-    if (!t) return { tarea, estado: 'falta', confirman: 0, minimo: 0, fecha: null };
-    return { tarea, estado: estadoCompletud(t, ahora), confirman: t.confirman ?? 0, minimo: t.modulo?.verificacion?.corroboraciones_minimas ?? 2, fecha: t.registro.fecha_observacion };
+    if (!t) return { tarea, estado: 'falta', confirman: 0, minimo: 0, fecha: null, tarjeta: null };
+    return { tarea, estado: estadoCompletud(t, ahora), confirman: t.confirman ?? 0, minimo: t.modulo?.verificacion?.corroboraciones_minimas ?? 2, fecha: t.registro.fecha_observacion, tarjeta: t };
   });
 }
 

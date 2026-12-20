@@ -301,6 +301,8 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .lugar-huecos { display: flex; flex-direction: column; }
 .hueco { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: .45rem; row-gap: 0; padding: .15rem 0; }
 .hueco i { grid-row: 1 / span 2; width: .7rem; height: .7rem; border-radius: 50%; background: #999; } .hueco b { font-size: .88rem; } .hueco .meta { grid-column: 2; font-size: .75rem; }
+.lugar-reto { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .3rem; padding: .3rem .5rem; border-radius: .6rem; background: var(--suave, #eef3fb); font-size: .82rem; }
+.lugar-reto button { min-height: 30px; padding: .15rem .6rem; font-size: .8rem; }
 .hueco button { grid-column: 3; grid-row: 1 / span 2; min-height: 30px; padding: .15rem .6rem; font-size: .8rem; }
 .hueco.e-ok i { background: #2e9e5b; } .hueco.e-pend i { background: #e8890c; } .hueco.e-cad i { background: #d64545; } .hueco.e-falta i { background: #fff; border: 2px solid #d64545; }
 .lugar-bt button { min-height: 34px; padding: .2rem .7rem; font-size: .85rem; }

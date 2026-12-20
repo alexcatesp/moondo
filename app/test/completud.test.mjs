@@ -38,3 +38,11 @@ test('ficha del lugar: semáforo por dato, el más reciente manda, con «x de y�
   assert.deepEqual([g[0].estado, g[0].confirman, g[0].minimo], ['pend', 1, 2]);
   assert.deepEqual(fichaLugar(undefined, undefined), []);
 });
+
+test('ficha: la corroboración cuelga de la evidencia corroborada, así que manda la vigente con más confirmaciones', () => {
+  const mk = (dias, confirman) => ({ ...t({ confirman }), registro: { tipo: 'carta.restaurante', fecha_observacion: new Date(AHORA - dias * DIA).toISOString(), valido_hasta: new Date(AHORA + 30 * DIA).toISOString() } });
+  const f = fichaLugar(['carta'], [mk(0, 0), mk(1, 1)], AHORA);
+  assert.deepEqual([f[0].estado, f[0].confirman], ['pend', 1], 'la nueva (0) no tapa a la corroborada (1)');
+  const caducada = { ...mk(2, 5), registro: { tipo: 'carta.restaurante', fecha_observacion: new Date(AHORA - 200 * DIA).toISOString(), valido_hasta: new Date(AHORA - DIA).toISOString() } };
+  assert.equal(fichaLugar(['carta'], [caducada, mk(0, 0)], AHORA)[0].estado, 'pend', 'una caducada con muchas confirmaciones no gana a una vigente');
+});

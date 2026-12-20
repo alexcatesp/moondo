@@ -12,6 +12,8 @@ import { sellarImagen } from './sellado.js';
 import { KIND, crearEvento, publicar, publicarMinando, consultar, subirBlob, descargarBlob, esLocal } from './nostr.js';
 import { crearMapa, zoomPara } from './mapa.js';
 import { estadoCompletud, fichaLugar } from './completud.js';
+import { compararDatos } from './comparar.js';
+import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar } from './lugar.js';
 import { RADIO_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
@@ -584,6 +586,7 @@ function reiniciarCaptura() {
   cap.sinFoto = false;
   cap.preelegido = null;
   cap.nombreLugar = null;
+  cap.corroborar = null;
   $('#sitio').value = '';
   nav.categoria = null;
   $('#rapida').hidden = true;
@@ -735,6 +738,7 @@ async function publicarRapida() {
       if (pp) publicarMinando(cfg.relays, pp).catch(() => {});
       aviso(`Publicada en ${ok} de ${res.length} relay(s).`);
     }
+    await corroborarSiProcede(registro);
     decir('¡Gracias! Otras personas la confirmarán o dirán que ya no está.', 'contento');
     cap.ocupado = false;
     cerrarRapida(true);
@@ -833,6 +837,7 @@ async function publicarEvidencia() {
       await programarEnvio({ eventos: destinos.flatMap((n) => [paramsEv, ...(pp ? [pp] : [])].map((p) => ({ destino: { url: n.url, clave: n.clave }, params: p }))) });
       vaciar(out);
       out.append(el('p', { class: 'bien' }, `Programada: se enviará de forma anónima en ${ajustesGuardados().retraso ?? '10 min'} como mucho. Mantén la app abierta o vuelve a abrirla.`), el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)));
+      await corroborarSiProcede(registro);
       nav.sector = null; reiniciarCaptura(); decir('¡Programada! Saldrá sin tu IP ni la hora real.', 'contento'); aviso('Publicación programada.');
       return;
     }
@@ -846,7 +851,7 @@ async function publicarEvidencia() {
       el('ul', {}, res.map((r) => el('li', {}, `${r.relay}: ${r.ok ? 'correcto' : 'falló — ' + r.mensaje}`))),
       el('p', { class: 'mono' }, 'id: ' + idRegistro(registro)),
     );
-    if (ok.length) { nav.sector = null; reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); aviso(`Publicada en ${ok.length} de ${res.length} relay(s).`); }
+    if (ok.length) { await corroborarSiProcede(registro); nav.sector = null; reiniciarCaptura(); decir('¡Publicada! Gracias por ayudar a documentar el mundo.', 'contento'); aviso(`Publicada en ${ok.length} de ${res.length} relay(s).`); }
     else decir('No he podido publicarla en ningún relay.', 'alerta');
   } catch (e) {
     vaciar(out);
@@ -909,6 +914,7 @@ async function cargarExplorar(reintento = false) {
   $('#vacio').hidden = visibles.length > 0 || vis.modo === 'mapa';
   aplicarFiltroLista();
   marcarMapa();
+  if (vis.lugarActual) pintarLugar(); // la ficha del sitio se rehace con los datos recién cargados
 }
 
 /** Issues #4/#5: cada nodo guarda solo ciertas zonas. Si el nodo asignado no cubre lo que se mira, se consultan los que sí. */
@@ -960,7 +966,7 @@ function mostrarTrabajito(t, prog = null) {
     $('#puzzle-relleno').className = 'p' + Math.round((8 * prog.alDia) / prog.total);
     $('#puzzle-txt').textContent = `Tu zona: ${prog.alDia} de ${prog.total} datos al día en ${prog.sitios} sitio(s)`;
     const hoy = new Date().toISOString().slice(0, 10);
-    if (prog.completo && localStorage.getItem('moondo.zona-completa') !== hoy) { localStorage.setItem('moondo.zona-completa', hoy); decir('¡Zona completa! Todo lo de alrededor está al día. Gracias.', 'contento'); }
+    if (prog.completo && localStorage.getItem('moondo.zona-completa') !== hoy) { localStorage.setItem('moondo.zona-completa', hoy); registrarLogro('zona'); decir('¡Zona completa! Todo lo de alrededor está al día. Gracias.', 'contento'); }
   }
   if (!t) { if (hayPuzzle) $('#trabajito-txt').textContent = prog.completo ? '¡Zona completa!' : `Ningún sitio a menos de ${RADIO_M} m: cuando pases cerca de uno, te propondré completar sus datos.`; return; }
   $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
@@ -995,9 +1001,10 @@ function empezarTrabajito() {
   aportarDato(t.poi.nombre, t.tarea);
 }
 /** Empieza a aportar un dato (carta, horario, contacto…) de un sitio: la evidencia lleva su nombre, así queda ligada a él. */
-function aportarDato(nombre, tarea) {
+function aportarDato(nombre, tarea, corroborar = null) {
   ir('capturar');
   reiniciarCaptura();
+  cap.corroborar = corroborar; // si viene una evidencia existente, la captura nueva se COMPARA con ella (corroboración independiente)
   cap.nombreLugar = nombre;
   $('#sitio').value = nombre;
   const c = porId(tarea);
@@ -1056,9 +1063,36 @@ function pintarLugar() {
     const txt = { ok: `${h.confirman} de ${h.minimo} confirmaciones · vigente`, pend: `${h.confirman} de ${h.minimo} confirmaciones`, cad: 'caducado', falta: 'sin datos' }[h.estado];
     $('#lugar-huecos').append(el('div', { class: 'hueco e-' + h.estado },
       el('i', { 'aria-hidden': 'true' }), el('b', {}, porId(h.tarea)?.etiqueta ?? h.tarea), el('span', { class: 'meta' }, txt + (h.fecha ? ` · ${DIAS(h.fecha)}` : '')),
-      h.estado === 'ok' ? null : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea) }, h.estado === 'pend' ? 'Confirmar' : 'Aportar')));
+      h.estado === 'ok' ? null
+        : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea, h.estado === 'pend' ? h.tarjeta : null) }, h.estado === 'pend' ? 'Volver a capturar' : 'Aportar')));
   }
   $('#lugar-fusion').hidden = true;
+  pintarReto(poi?.nombre || $('#lugar-nombre').textContent, poi ?? ds[0]?.registro.ubicacion, fichaLugar(tareas, ds));
+}
+/** Reto de sesión local: completar los datos que faltan de ESTE sitio antes de que acabe la hora. Solo simbólico; nada se canjea. */
+function pintarReto(nombre, poi, ficha) {
+  const caja = $('#lugar-reto'), btn = $('#lugar-reto-btn'), txt = $('#lugar-reto-txt');
+  const reto = leerReto();
+  const mio = reto && reto.poi.nombre === nombre;
+  const e = mio ? estadoReto(reto, ficha) : null;
+  if (mio && e.completo) {
+    guardarReto(null);
+    const nuevas = registrarLogro('reto');
+    registrarLogro({ sitio: `${nombre}|${Math.round((reto.poi.lat ?? 0) * 1000)}|${Math.round((reto.poi.lon ?? 0) * 1000)}` });
+    decir(`¡Reto cumplido en «${nombre}»!${nuevas.length ? ' Insignia: ' + nuevas.map((i) => i.titulo).join(', ') + '.' : ''}`, 'contento');
+    caja.hidden = true; return;
+  }
+  const nuevo = !mio && crearReto({ nombre, lat: poi?.lat, lon: poi?.lon }, ficha);
+  caja.hidden = !(mio || nuevo);
+  if (mio) {
+    btn.hidden = true;
+    txt.textContent = e.vencido ? `Se acabó el tiempo: quedaban ${e.pendientes.map((t) => porId(t)?.etiqueta ?? t).join(', ')}.` : `Reto: ${e.hechas} de ${e.total} · quedan ${Math.ceil(e.quedaMs / 60000)} min · falta ${e.pendientes.map((t) => porId(t)?.etiqueta ?? t).join(', ')}`;
+  } else if (nuevo) {
+    btn.hidden = false;
+    txt.textContent = `Reto de 1 hora: completar ${nuevo.tareas.map((t) => porId(t)?.etiqueta ?? t).join(' + ')}.`;
+    btn.textContent = 'Aceptar';
+    btn.onclick = () => { guardarReto(crearReto({ nombre, lat: nuevo.poi.lat, lon: nuevo.poi.lon }, ficha)); pintarReto(nombre, poi, ficha); };
+  }
 }
 function salirDelLugar() { vis.fichaPoi = null; vis.lugarActual = null; vis.filtroLista = null; vis.celdasExtra = null; vis.i = 0; pintarLugar(); cargarExplorar(); }
 /** Otros lugares cercanos (≤200 m) con otro identificador: candidatos a ser el mismo sitio. */
@@ -1359,8 +1393,11 @@ function pintarTarjeta(t, cfg) {
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))
     : el('div', { class: 'acciones' },
-      el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, r.tipo === 'incidencia' ? 'Sigue igual' : 'Lo confirmo'),
-      el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, r.tipo === 'incidencia' ? 'Ya no está' : 'No es así'));
+      ...(r.tipo === 'incidencia'
+        ? [el('button', { type: 'button', class: t.suya === 'confirma' ? 'activo' : '', onclick: () => verificar(t, 'confirma', cfg) }, 'Sigue igual'),
+          el('button', { type: 'button', class: t.suya === 'contradice' ? 'activo' : 'secundario', onclick: () => verificar(t, 'contradice', cfg) }, 'Ya no está')]
+        // Los datos (carta, precios…) no se confirman con un clic: se vuelve a capturar y se comparan las dos lecturas.
+        : [el('button', { type: 'button', onclick: () => { const tarea = Object.keys(TAREAS).find((k) => TAREAS[k].cubre(r)); tarea ? aportarDato(r.ubicacion?.nombre || '', tarea, t) : aviso('Este tipo de dato aún no se puede corroborar desde aquí.'); } }, 'Volver a capturar')]));
   carta.append(
     el('div', { class: 'cabecera-tarjeta' }, el('h3', {}, t.modulo?.titulo || r.tipo), el('div', { class: 'segmentos mini' }, bFoto, bDatos)),
     caraFoto, caraDatos, chips,
@@ -1438,6 +1475,33 @@ async function retirar(t, cfg) {
   if (ok) cargarExplorar();
 }
 
+/**
+ * Si esta captura se hizo para corroborar otra («Volver a capturar»), se comparan las dos lecturas y se firma una verificación
+ * `corroboracion_independiente` con el resultado (confirma / contradice). Nada de clics de «confirmar»: manda la comparación.
+ */
+async function corroborarSiProcede(registro) {
+  const obj = cap.corroborar;
+  cap.corroborar = null;
+  if (!obj?.registro || !obj.evento) return;
+  try {
+    if (registro.autor === obj.registro.autor) return aviso('Esta captura es de tu misma sesión: no cuenta como corroboración independiente.');
+    const c = compararDatos(registro.tipo, obj.registro.datos, registro.datos);
+    if (c.resultado === 'no_concluyente') return aviso(`No se pudo comparar con claridad (${c.detalle}). Queda como una evidencia más.`);
+    const { sk, pub } = claveVerificacion(obj.id);
+    const v = { version_nucleo: VERSION_NUCLEO, evidencia_sha256: obj.id, verificador: pub, metodo: 'corroboracion_independiente', resultado: c.resultado,
+      evidencia_corroborante_sha256: idRegistro(registro), confianza: Math.max(0.5, c.similitud), detalle: c.detalle, fecha: new Date().toISOString(), version_verificador: VERSION_APP };
+    v.firma = firmarRegistro(v, sk);
+    const err = validar(await esquema('verificacion'), v);
+    if (err.length) throw new Error(err.join('; '));
+    const params = { kind: KIND.verificacion, content: JSON.stringify(v), tags: [['e', obj.evento.id], ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) await enviarProgramado(params, 'Corroboración programada.');
+    else {
+      const { resultados } = await publicarMinando(ajustes().relays, params);
+      if (!resultados.some((x) => x.ok)) throw new Error('Ningún relay aceptó la corroboración.');
+    }
+    aviso(c.resultado === 'confirma' ? `Coincide con lo anterior: corroborado. ${c.detalle}` : `Difiere de lo anterior: se registra la discrepancia. ${c.detalle}`, c.resultado === 'confirma' ? 'info' : 'error');
+  } catch (e) { aviso('No se pudo registrar la corroboración: ' + e.message, 'error'); }
+}
 async function verificar(t, resultado, cfg) {
   try {
     const { sk, pub } = claveVerificacion(t.id); // siempre la misma para esta evidencia: rectificar sustituye, no suma
@@ -1450,7 +1514,7 @@ async function verificar(t, resultado, cfg) {
     const { resultados: res } = await publicarMinando(cfg.relays, params);
     if (!res.some((r) => r.ok)) throw new Error('Ningún relay aceptó la verificación.');
     aviso('Verificación publicada.');
-    cargarExplorar();
+    await cargarExplorar();
   } catch (e) {
     aviso(e.message, 'error');
   }
