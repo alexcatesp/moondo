@@ -8,7 +8,7 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 test('dos niveles: 8 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
   assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'mobiliario', 'naturaleza', 'servicios', 'movilidad', 'negocios', 'restaurantes', 'supermercado']);
   assert.deepEqual(SECTORES.filter((s) => s.oculto).map((s) => s.id), ['negocios', 'restaurantes', 'supermercado']); // fuera de Capturar: se opera desde la ficha del sitio
-  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'accesibilidad']);
+  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'calle_cortada', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'accesibilidad']);
   assert.deepEqual(sectorPorId('naturaleza').categorias.map((c) => c.id), ['arbol', 'planta', 'sendero', 'huerto']);
   assert.deepEqual(sectorPorId('mobiliario').categorias.map((c) => c.id), ['banco', 'farola', 'semaforo_elemento', 'papelera', 'contenedores', 'parque_infantil']);
   assert.deepEqual(sectorPorId('servicios').categorias.map((c) => c.id), ['fuente', 'bano', 'desfibrilador', 'punto_limpio', 'wifi']);

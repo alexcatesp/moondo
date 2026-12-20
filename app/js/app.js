@@ -819,10 +819,11 @@ async function elegirCategoria(c) {
   selTipo.hidden = !c.opciones;
   for (const [v, t] of c.opciones || []) selTipo.append(el('option', { value: v }, t));
   // Un elemento (banco, fuente, farola, contenedor…) se crea con un solo gesto: minimapa con la posición y su precisión, y «Confirmar» cuando baja de 20 m. Sin nombre ni nota: eso se añade después, dentro del elemento.
-  const elemento = c.modulo === 'lugar.publico' || c.modulo === 'contenedor';
+  const elemento = (c.modulo === 'lugar.publico' || c.modulo === 'contenedor') && !c.aviso_temporal; // una calle cortada es un aviso, no un elemento
   $('#rapida-sitio').value = cap.nombreLugar || ''; // desde la ficha de un sitio ya se sabe cuál es
   $('#rapida-sitio').hidden = elemento || !!cap.nombreLugar;
   $('#rapida-nota').hidden = elemento;
+  $('#rapida-nota').placeholder = c.nota_obligatoria ? 'Describe qué pasa (obligatorio)' : 'Nota (opcional)';
   $('#rapida-publicar').textContent = elemento ? 'Confirmar' : 'Publicar';
   $('#rapida-mapa').hidden = !elemento;
   alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
@@ -874,10 +875,11 @@ async function publicarRapida() {
     const ahora = new Date();
     const { sk, pub } = claveParaEvidencia(ahora.getTime());
     const nota = $('#rapida-nota').value.trim();
+    if (rapidaCat.nota_obligatoria && nota.length < 5) throw new Error('Describe el desperfecto en pocas palabras (obligatorio).');
     const registro = {
       version_nucleo: VERSION_NUCLEO, tipo: m.id, esquema_ref: `${m.id}/v${m.version}`, autor: pub,
       creado: ahora.toISOString(), fecha_observacion: ahora.toISOString(),
-      valido_hasta: new Date(ahora.getTime() + m.caducidad_dias * 86400000).toISOString(),
+      valido_hasta: new Date(ahora.getTime() + (rapidaCat.caducidad_dias ?? m.caducidad_dias) * 86400000).toISOString(),
       ubicacion: { ...cap.ubicacion, ...($('#rapida-sitio').value.trim() ? { nombre: $('#rapida-sitio').value.trim().slice(0, 80) } : {}) },
       privacidad: { riesgo: 'bajo', pii_detectado: { caras: 0, matriculas: 0, texto_personal: false }, detector_version: 'ninguno', revision_humana: 'no_necesaria' },
       licencia: cfg.licencia, metodo_obtencion: { metodo: 'manual' },
@@ -889,7 +891,7 @@ async function publicarRapida() {
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
     const params = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
-    const esElemento = m.id === 'lugar.publico' || m.id === 'contenedor';
+    const esElemento = (m.id === 'lugar.publico' || m.id === 'contenedor') && !rapidaCat.aviso_temporal;
     const tLocal = esElemento ? await analizar(crearEvento(params), [], cfg) : null; // para abrir su ficha al instante, aunque el envío sea diferido
     if (!pruebas()) {
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });

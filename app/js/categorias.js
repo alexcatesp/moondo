@@ -16,7 +16,8 @@ const cat = (id, etiqueta, familia, modulo, aporte, icono, extra = {}) => ({ id,
 export const SECTORES = [
   { id: 'urbanismo', etiqueta: 'Urbanismo', familia: 'violeta', tareas: [], icono: T('<path d="M4 20V9l5-3v14"/><path d="M9 20V4l7 3v13"/><path d="M16 20v-9l4 2v7"/><path d="M3 20h18"/>'), categorias: [
     cat('obras', 'Obras', 'violeta', 'incidencia', 'toque', '<path d="M5 20h14"/><path d="M7 20l2-12h6l2 12"/><path d="M8 14h8"/><path d="M9 8l-1-3h8l-1 3"/>'),
-    cat('roto', 'Desperfecto', 'violeta', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>'),
+    cat('calle_cortada', 'Calle cortada', 'violeta', 'lugar.publico', 'toque', '<circle cx="12" cy="12" r="8.5"/><path d="M7 12h10"/>', { aviso_temporal: true, caducidad_dias: 14 }),
+    cat('roto', 'Desperfecto', 'violeta', 'incidencia', 'toque', '<path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>', { nota_obligatoria: true }),
     cat('iluminacion', 'Mala iluminación', 'violeta', 'incidencia', 'toque', '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>', { fuera_captura: true }),
     cat('peligro', 'Peligro', 'violeta', 'incidencia', 'toque', '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/>'),
     cat('obstaculo', 'Obstáculo', 'violeta', 'incidencia', 'toque', '<path d="M4 8h16v5H4z"/><path d="M6 13l-1 7M18 13l1 7"/><path d="M8 8l4 5M13 8l4 5"/>'),
