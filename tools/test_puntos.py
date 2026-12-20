@@ -46,24 +46,66 @@ class Puntos(unittest.TestCase):
         self.assertEqual(l[0]["tareas"], ["carta", "ticket", "horario"])
         self.assertAlmostEqual(l[0]["lat"], 41.65212, places=4)
 
-    def test_un_solo_autor_no_basta_ni_repitiendo(self):
-        self.assertEqual(self.poner(punto("autor-carta")), [])
-        self.assertEqual(self.poner(punto("autor-carta"), punto("autor-carta", dia=20)), [])
+    def test_un_proponente_lista_y_los_validadores_lo_confirman(self):
+        l = self.poner(punto("autor-carta"))
+        self.assertEqual([(p["nombre"], p["validadores"], p["validado"]) for p in l], [("Bar Sol", 0, False)])
+        l = self.poner(punto("autor-carta"), punto("autor-carta", dia=20))
+        self.assertEqual((l[0]["validadores"], l[0]["validado"]), (0, False), "repetir no es validar")
+        l = self.poner(punto("autor-carta"), punto("autor-ruido"))
+        self.assertEqual((l[0]["validadores"], l[0]["validado"]), (1, True))
+
+    def test_minimo_de_autores_configurable(self):
+        ds.EVENTOS[:] = [evento(punto("autor-carta"), 1)]
+        nodo._CACHE_PUNTOS["n"] = -1
+        self.assertEqual(nodo.puntos_red(minimo_autores=2), [])
 
     def test_lejos_o_otro_nombre_no_se_juntan(self):
-        self.assertEqual(self.poner(punto("autor-carta"), punto("autor-ruido", lat=41.66)), [])
-        self.assertEqual(self.poner(punto("autor-carta"), punto("autor-ruido", nombre="Bar Luna")), [])
+        self.assertEqual(len(self.poner(punto("autor-carta"), punto("autor-ruido", lat=41.66))), 2)
+        self.assertEqual(len(self.poner(punto("autor-carta"), punto("autor-ruido", nombre="Bar Luna"))), 2)
 
     def test_firma_o_autor_falsos_se_ignoran(self):
         mala = punto("autor-ruido")
         mala["nombre"] = "Otro nombre"  # invalida la firma
-        self.assertEqual(self.poner(punto("autor-carta"), mala), [])
+        self.assertEqual([p["validadores"] for p in self.poner(punto("autor-carta"), mala)], [0])
         ds.EVENTOS[:] = [evento(punto("autor-carta"), 1), evento(punto("autor-ruido"), 2, pubkey="ab" * 32)]
         nodo._CACHE_PUNTOS["n"] = -1
-        self.assertEqual(nodo.puntos_red(), [])
+        self.assertEqual([p["validadores"] for p in nodo.puntos_red()], [0])
         ds.EVENTOS[:] = [evento(punto("autor-carta", tareas=("../x",)), 1), evento(punto("autor-ruido", tareas=("../x",)), 2)]
         nodo._CACHE_PUNTOS["n"] = -1
         self.assertEqual(nodo.puntos_red(), [])
+
+    # ---- denuncias (kind 7777)
+    def denuncia(self, rol, motivo="cerrado_definitivo", donde=(41.6521, -4.7243), dia=21, nombre="Bar Sol"):
+        r = {"version_nucleo": "0.2", "nombre": nombre, "lat": 41.6521, "lon": -4.7243, "motivo": motivo, "ubicacion_autor": {"lat": donde[0], "lon": donde[1]},
+             "autor": nucleo.pub_ejemplo(rol), "fecha": f"2026-12-{dia}T10:00:00Z"}
+        r["firma"] = nucleo.firmar_registro(r, nucleo.clave_ejemplo(rol))
+        return r
+
+    def con_denuncias(self, props, denuncias):
+        ds.EVENTOS[:] = [evento(r, i + 1) for i, r in enumerate(props)] + \
+                        [{**evento(r, 100 + i), "kind": 7777} for i, r in enumerate(denuncias)]
+        nodo._CACHE_PUNTOS["n"] = -1
+        return nodo.puntos_red()
+
+    def test_dos_denuncias_independientes_retiran_el_sitio_una_no(self):
+        P = [punto("autor-carta")]
+        self.assertEqual(len(self.con_denuncias(P, [self.denuncia("autor-ruido")])), 1, "una sola denuncia no retira")
+        self.assertEqual(self.con_denuncias(P, [self.denuncia("autor-ruido"), self.denuncia("autor-tercero")]), [])
+
+    def test_denuncias_que_no_cuentan(self):
+        P = [punto("autor-carta")]
+        # repetida por la misma persona: rectificar sustituye, no suma
+        self.assertEqual(len(self.con_denuncias(P, [self.denuncia("autor-ruido"), self.denuncia("autor-ruido", dia=22)])), 1)
+        # del propio proponente (no puede tumbar lo suyo con otra identidad: es su propia clave)
+        self.assertEqual(len(self.con_denuncias(P, [self.denuncia("autor-carta"), self.denuncia("autor-ruido")])), 1)
+        # desde lejos (>300 m) o con el nombre de otro sitio
+        self.assertEqual(len(self.con_denuncias(P, [self.denuncia("autor-ruido", donde=(41.66, -4.72)), self.denuncia("autor-tercero", donde=(41.66, -4.72))])), 1)
+        self.assertEqual(len(self.con_denuncias(P, [self.denuncia("autor-ruido", nombre="Bar Luna"), self.denuncia("autor-tercero", nombre="Bar Luna")])), 1)
+        # anteriores a la última propuesta: quien vuelve a proponer reinicia
+        self.assertEqual(len(self.con_denuncias([punto("autor-carta", dia=22)], [self.denuncia("autor-ruido", dia=21), self.denuncia("autor-tercero", dia=21)])), 1)
+        # firma falsa o motivo inventado
+        mala = self.denuncia("autor-ruido"); mala["motivo"] = "me cae mal"
+        self.assertEqual(len(self.con_denuncias(P, [mala, self.denuncia("autor-tercero")])), 1)
 
     def test_puntos_de_los_mezcla_con_los_del_archivo(self):
         self.poner(punto("autor-carta"), punto("autor-ruido"))

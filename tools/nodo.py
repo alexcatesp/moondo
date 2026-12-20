@@ -56,7 +56,7 @@ HEX64 = ds.HEX64
 PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$")  # prefijo de geohash (1 a 8 caracteres)
 MAX_ZONAS = 16
 TIPOS_NODO = ("fijo", "movil")
-KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO = 7772, 7775, 7774, 7776
+KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO, KIND_DENUNCIA_PUNTO = 7772, 7775, 7774, 7776, 7777
 GRACIA_AUDITORIA = 600   # s: un evento más reciente que esto aún puede no haber llegado a un vecino
 MIN_AUDITORIA = 3        # muestras mínimas para juzgar a un vecino
 UMBRAL_AUDITORIA = 0.8   # fracción de la muestra que un vecino debe tener para contar como réplica
@@ -172,7 +172,7 @@ def relevante(ev, zonas, ids_zona):
     (verificaciones y accesos) y SIEMPRE los borrados y retiradas (pequeños; así una réplica parcial nunca resucita lo retirado)."""
     if not zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO):
         return en_zona(ev, zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ids_zona for i in _destino_e(ev))
@@ -314,7 +314,7 @@ def admitir_sync(ev, ids_lote):
     cuelga de lo que ya tiene (o llega en el mismo lote) y los borrados y retiradas."""
     if not E.zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO):
         return en_zona(ev, E.zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ds.IDS or i in ids_lote for i in _destino_e(ev))
@@ -649,29 +649,50 @@ def retransmitir(destino, cuerpo):
 # ------------------------------------------------------------------ HTTP: la app + /nodo*
 # ------------------------------------------------------------------ puntos de interés propuestos por la red (kind 7776)
 RADIO_PUNTO_M = 150
+RADIO_DENUNCIA_M = 300      # una denuncia cuenta si quien denuncia dice estar a ≤300 m del sitio
+MIN_AUTORES = 1             # proponentes que hacen falta para listar un sitio (con 1, `validado` es false hasta que lo propone otra persona)
+DENUNCIAS_MIN = 2           # denuncias independientes que retiran un sitio de la lista de la red
+MOTIVOS_DENUNCIA = {"no_esta_aqui", "cerrado_definitivo", "nombre_incorrecto", "no_es_un_sitio"}
 _CACHE_PUNTOS = {"n": -1, "lista": []}
 
 
-def puntos_red(minimo_autores=2):
+def _punto_valido(ev):
+    try:
+        r = json.loads(ev["content"])
+        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
+                or not (-90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180)
+                or not isinstance(r["tareas"], list) or not all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t) for t in r["tareas"])):
+            return None
+        return r
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _denuncia_valida(ev):
+    try:
+        r = json.loads(ev["content"])
+        u = r["ubicacion_autor"]
+        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
+                or r["motivo"] not in MOTIVOS_DENUNCIA or not isinstance(r["fecha"], str)
+                or not all(isinstance(x, (int, float)) and abs(x) <= 180 for x in (r["lat"], r["lon"], u["lat"], u["lon"]))):
+            return None
+        return r
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def puntos_red(minimo_autores=None, denuncias_min=None):
     """Puntos de interés que la red ha propuesto: registros `punto` con firma válida cuyo autor es el del evento, agrupados por
-    nombre normalizado y cercanía (≤150 m); un grupo vale con ≥2 autores distintos (una sola persona no crea puntos en solitario).
-    Posición = media del grupo; tareas = unión (máx. 6). Cacheado mientras no cambie el número de eventos."""
+    nombre normalizado y cercanía (≤150 m). Un grupo se lista con ≥`MIN_AUTORES` autores (por defecto 1: lo propone una persona
+    que dice estar allí); `validado` es true con ≥2 autores distintos. Un grupo se RETIRA si ≥`DENUNCIAS_MIN` autores distintos,
+    ajenos a los proponentes y que dicen estar a ≤300 m, lo denunciaron después de la última propuesta (kind 7777). Posición =
+    media del grupo; tareas = unión (máx. 6). Cacheado mientras no cambie el número de eventos."""
+    minimo_autores = MIN_AUTORES if minimo_autores is None else minimo_autores
+    denuncias_min = DENUNCIAS_MIN if denuncias_min is None else denuncias_min
     if _CACHE_PUNTOS["n"] == len(ds.EVENTOS):
         return _CACHE_PUNTOS["lista"]
     grupos = []
-    props = []
-    for ev in ds.EVENTOS:
-        if ev["kind"] != KIND_PUNTO:
-            continue
-        try:
-            r = json.loads(ev["content"])
-            if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
-                    or not (-90 <= r["lat"] <= 90 and -180 <= r["lon"] <= 180)
-                    or not isinstance(r["tareas"], list) or not all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,24}", t) for t in r["tareas"])):
-                continue
-        except (ValueError, KeyError, TypeError):
-            continue
-        props.append(r)
+    props = [r for r in (_punto_valido(ev) for ev in ds.EVENTOS if ev["kind"] == KIND_PUNTO) if r]
     for r in sorted(props, key=lambda r: r["fecha"]):
         clave = lugar.normalizar_nombre(r["nombre"])
         if not clave:
@@ -682,14 +703,27 @@ def puntos_red(minimo_autores=2):
                 break
         else:
             grupos.append({"clave": clave, "props": [r]})
+    denuncias = [d for d in (_denuncia_valida(ev) for ev in ds.EVENTOS if ev["kind"] == KIND_DENUNCIA_PUNTO) if d]
     lista = []
     for g in grupos:
         ps = g["props"]
-        if len({p["autor"] for p in ps}) < minimo_autores:
+        autores = {p["autor"] for p in ps}
+        if len(autores) < minimo_autores:
             continue
         lat, lon = sum(p["lat"] for p in ps) / len(ps), sum(p["lon"] for p in ps) / len(ps)
+        ultima = max(p["fecha"] for p in ps)
+        ultimas = {}  # una denuncia por autor (la más reciente): rectificar sustituye, no suma
+        for d in denuncias:
+            if (d["autor"] not in autores and d["fecha"] >= ultima and lugar.normalizar_nombre(d["nombre"]) == g["clave"]
+                    and confianza.distancia_m({"lat": lat, "lon": lon}, d) <= RADIO_PUNTO_M
+                    and confianza.distancia_m({"lat": lat, "lon": lon}, d["ubicacion_autor"]) <= RADIO_DENUNCIA_M
+                    and (d["autor"] not in ultimas or d["fecha"] > ultimas[d["autor"]]["fecha"])):
+                ultimas[d["autor"]] = d
+        if len(ultimas) >= denuncias_min:
+            continue
         tareas = list(dict.fromkeys(t for p in ps for t in p["tareas"]))[:6]
-        lista.append({"nombre": ps[0]["nombre"][:100], "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas, "g": ds._gh(lat, lon, 8)})
+        lista.append({"nombre": ps[0]["nombre"][:100], "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas,
+                      "validadores": len(autores) - 1, "validado": len(autores) >= 2, "g": ds._gh(lat, lon, 8)})
     _CACHE_PUNTOS["n"], _CACHE_PUNTOS["lista"] = len(ds.EVENTOS), lista
     return lista
 
@@ -871,6 +905,7 @@ async def principal(args):
     cargar_clave(ds.DATOS)
     ds.POW["bits"] = max(0, min(args.pow, 32))
     ds.PUNTOS["extra"] = puntos_red
+    globals()["MIN_AUTORES"], globals()["DENUNCIAS_MIN"] = max(1, args.puntos_min_autores), max(1, args.denuncias_min)
     E.curadores = [c.strip() for c in args.curadores.split(",") if c.strip()]
     if args.lista_puntos:
         n = ds.cargar_lista_curada(args.lista_puntos, E.curadores)
@@ -936,6 +971,8 @@ if __name__ == "__main__":
     ap.add_argument("--pow", type=int, default=12, help="dificultad mínima (bits a cero del id, NIP-13) exigida a eventos y subidas; 0 = ninguna")
     ap.add_argument("--teselas", metavar="PLANTILLA", help="fuente de teselas del mapa con {z}/{x}/{y} (por defecto OpenStreetMap, solo pruebas)")
     ap.add_argument("--lista-puntos", metavar="ARCHIVO", help="lista CURADA y firmada de puntos de interés (tools/firmar_lista_puntos.py); solo se carga si su curador está en --curadores")
+    ap.add_argument("--puntos-min-autores", type=int, default=1, help="proponentes necesarios para listar un sitio propuesto por la red (por defecto 1; `validado` exige 2)")
+    ap.add_argument("--denuncias-min", type=int, default=2, help="denuncias independientes que retiran un sitio de la lista de la red (por defecto 2)")
     ap.add_argument("--curadores", default="", help="claves públicas (hex, separadas por comas) de los curadores de listas de puntos a los que este nodo se suscribe")
     ap.add_argument("--puntos", metavar="ARCHIVO", help="lista JSON de puntos de interés (nombre, lat, lon, tareas) para los «trabajitos» por cercanía")
     ap.add_argument("--sin-teselas", action="store_true", help="no sirve teselas del mapa")

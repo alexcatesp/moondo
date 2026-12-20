@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/moondo/schemas/denunciapunto.schema.json",
+  "title": "Denuncia de un punto de interés",
+  "description": "Alguien que está en el lugar dice que un sitio propuesto (`punto`) no debería estar en la lista: no está ahí, cerró para siempre, el nombre es otro o no es un sitio. Es lo contrario de proponerlo. Un nodo retira el sitio cuando recibe `denuncias_min` denuncias de autores distintos (clave distinta por persona y por sitio), que no son quienes lo propusieron y que dicen estar a ≤300 m del sitio. El nombre y la posición identifican el sitio igual que en `punto` (mismo nombre normalizado, ≤150 m).",
+  "type": "object",
+  "required": ["version_nucleo", "nombre", "lat", "lon", "motivo", "ubicacion_autor", "autor", "fecha", "firma"],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {"type": "string", "pattern": "^\\d+\\.\\d+$"},
+    "nombre": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Nombre del sitio denunciado, como figura en la lista."},
+    "lat": {"type": "number", "minimum": -90, "maximum": 90, "description": "Posición del sitio denunciado."},
+    "lon": {"type": "number", "minimum": -180, "maximum": 180},
+    "motivo": {"enum": ["no_esta_aqui", "cerrado_definitivo", "nombre_incorrecto", "no_es_un_sitio"]},
+    "ubicacion_autor": {
+      "type": "object",
+      "required": ["lat", "lon"],
+      "additionalProperties": false,
+      "properties": {"lat": {"type": "number", "minimum": -90, "maximum": 90}, "lon": {"type": "number", "minimum": -180, "maximum": 180}},
+      "description": "Dónde estaba quien denuncia (GPS del móvil, redondeado). Cuenta solo si está a ≤300 m del sitio. No se puede probar, pero obliga a falsificarlo."
+    },
+    "autor": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "fecha": {"type": "string", "format": "date-time"},
+    "firma": {"type": "string", "pattern": "^[a-f0-9]{128}$"}
+  }
+}
