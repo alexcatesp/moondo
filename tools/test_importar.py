@@ -51,7 +51,7 @@ class Importar(unittest.TestCase):
                               {"lat": 41.4, "lon": -4.58, "tags": {"name": "Aparcamiento", "amenity": "parking"}}]}
         p = ip.semilla_puntos.convertir(datos)
         self.assertEqual([x["nombre"] for x in p], ["Museo Local", "Ayuntamiento"])
-        self.assertEqual(p[0]["tareas"], ["horario", "abierto", "contacto"])
+        self.assertEqual(p[0]["tareas"], ["horario", "contacto"])
 
     def test_overpass_con_remark_no_es_un_cero_silencioso(self):
         with self.assertRaises(ValueError):

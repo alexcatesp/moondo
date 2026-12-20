@@ -20,11 +20,11 @@ SUPER = {"supermarket", "convenience", "greengrocer", "butcher", "bakery"}
 def tareas_de(tags):
     a, s, t = tags.get("amenity"), tags.get("shop"), tags.get("tourism")
     if a in COMIDA:
-        return ["carta", "ticket", "horario", "abierto", "contacto"]
+        return ["carta", "ticket", "horario", "contacto"]
     if s in SUPER:
-        return ["precio", "oferta", "horario", "abierto", "contacto"]
+        return ["precio", "oferta", "horario", "contacto"]
     if s or a in OTROS or t in TURISMO:
-        return ["horario", "abierto", "contacto"]
+        return ["horario", "contacto"]
     return []
 
 

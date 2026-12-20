@@ -7,8 +7,8 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 
 test('dos niveles: 4 sectores con sus categorías, ids estables y únicos, etiquetas cortas, iconos y colores', () => {
   assert.deepEqual(SECTORES.map((s) => s.id), ['urbanismo', 'negocios', 'restaurantes', 'supermercado']);
-  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo']);
-  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['abierto', 'cerrado', 'cerrado_def', 'horario', 'contacto', 'cola']);
+  assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'contenedores']);
+  assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['cerrado', 'horario', 'contacto', 'cola']);
   assert.deepEqual(sectorPorId('restaurantes').categorias.map((c) => c.id), ['carta', 'ticket']);
   assert.deepEqual(sectorPorId('supermercado').categorias.map((c) => c.id), ['precio', 'oferta', 'agotado']);
   assert.equal(new Set(CATEGORIAS.map((c) => c.id)).size, CATEGORIAS.length);
@@ -25,10 +25,12 @@ test('dos niveles: 4 sectores con sus categorías, ids estables y únicos, etiqu
 test('la foto es de tercer plano: solo las categorías con datos (carta, precios) la ofrecen, y sus módulos la admiten opcional', () => {
   const m = (f) => JSON.parse(readFileSync(new URL(`../data/modulos/${f}.v1.json`, import.meta.url), 'utf8'));
   const inc = m('incidencia');
-  const permitidas = inc.esquema_datos.properties.categoria.enum;
-  const rapidas = CATEGORIAS.filter((c) => c.aporte === 'toque');
-  assert.ok(rapidas.every((c) => c.modulo === 'incidencia'));
-  assert.deepEqual(rapidas.map((c) => c.id).sort(), [...permitidas].sort());
+  // cada categoría de un toque usa valores que su módulo admite (el módulo publicado conserva valores ya sin botón, p. ej. «abierto»)
+  for (const c of CATEGORIAS.filter((x) => x.aporte === 'toque')) {
+    const permitidas = m(c.modulo).esquema_datos.properties.categoria.enum;
+    for (const v of c.opciones ? c.opciones.map((o) => o[0]) : [c.id]) assert.ok(permitidas.includes(v), `${c.modulo}: ${v}`);
+    assert.equal(m(c.modulo).captura.imagen, 'ausente');
+  }
   assert.equal(inc.captura.imagen, 'ausente');
   for (const c of CATEGORIAS.filter((x) => x.aporte === 'datos')) assert.equal(m(c.modulo).captura.imagen, c.solo_manual ? 'ausente' : 'opcional', c.modulo);
 });
@@ -56,7 +58,7 @@ test('uso: se cuenta solo en el almacén local y tolera datos rotos', () => {
 
 test('«Añadir un sitio»: tipos con tareas válidas para el registro punto y que la app sabe pedir', () => {
   assert.ok(TIPOS_SITIO.length >= 5);
-  const conocidas = new Set(['carta', 'ticket', 'precio', 'oferta', 'horario', 'abierto', 'contacto']);
+  const conocidas = new Set(['carta', 'ticket', 'precio', 'oferta', 'horario', 'contacto']);
   for (const t of TIPOS_SITIO) {
     assert.match(t.id, /^[a-z_]+$/);
     assert.ok(t.tareas.length >= 1 && t.tareas.length <= 6, t.id);

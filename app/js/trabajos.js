@@ -18,8 +18,14 @@ export const TAREAS = {
   precio: { vigencia: 30, cubre: (r) => r.tipo === 'supermercado.precios' },
   oferta: { vigencia: 14, cubre: (r) => r.tipo === 'supermercado.precios' && ((r.etiquetas || []).includes('oferta') || (r.datos?.items || []).some((i) => i.oferta)) },
   horario: { vigencia: 90, cubre: (r) => r.tipo === 'incidencia' && r.datos?.categoria === 'horario' },
-  abierto: { vigencia: 7, cubre: (r) => r.tipo === 'incidencia' && ['abierto', 'cerrado', 'cerrado_def'].includes(r.datos?.categoria) },
 };
+/** «Cerrado por un tiempo» (vacaciones, motivos personales): un aviso que dura una semana, no un dato del semáforo. «Abierto» no se pregunta: lo normal es estarlo. */
+export const CIERRE_DIAS = 7;
+export function cierreVigente(tarjetas, ahora = Date.now()) {
+  const f = (t) => Date.parse(t.registro.fecha_observacion) || 0;
+  return (tarjetas || []).filter((t) => t.registro?.tipo === 'incidencia' && t.registro.datos?.categoria === 'cerrado' && ahora - f(t) <= CIERRE_DIAS * 86400000 && f(t) <= ahora)
+    .sort((a, b) => f(b) - f(a))[0] ?? null;
+}
 
 const rad = (g) => (g * Math.PI) / 180;
 /** Distancia en metros entre dos puntos {lat, lon} (haversine). */
@@ -110,5 +116,4 @@ export const TEXTO_TAREA = {
   ticket: (n) => `¿Has comido en «${n}»? Un ticket ayuda a conocer los precios reales.`,
   oferta: (n) => `¿Hay ofertas hoy en «${n}»?`,
   horario: (n) => `¿Puedes confirmar el horario de «${n}»?`,
-  abierto: (n) => `¿Está abierto «${n}» ahora?`,
 };

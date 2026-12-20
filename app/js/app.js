@@ -16,7 +16,7 @@ import { guardarEnCache, leerDeCache } from './cache.js';
 import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar, normalizarNombre } from './lugar.js';
-import { RADIO_M, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
+import { RADIO_M, cierreVigente, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
 import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, claveDenuncia, secretoLocal } from './anonimato.js';
@@ -1112,6 +1112,9 @@ function pintarLugar() {
       h.estado === 'ok' ? null
         : el('button', { type: 'button', class: 'secundario', onclick: () => aportarDato(poi?.nombre || $('#lugar-nombre').textContent, h.tarea, h.estado === 'pend' ? h.tarjeta : null) }, h.estado === 'pend' ? 'Volver a capturar' : 'Aportar')));
   }
+  const cierre = cierreVigente(ds);
+  $('#lugar-cierre').hidden = !cierre;
+  if (cierre) $('#lugar-cierre').textContent = `Cerrado por un tiempo (vacaciones o motivos personales) · ${DIAS(cierre.registro.fecha_observacion)}`;
   $('#lugar-fusion').hidden = true;
   $('#lugar-denuncia').hidden = true;
   $('#lugar-validar').hidden = !(poi && poi.validado === false); // un sitio propuesto por una sola persona: otra puede validarlo con la foto del rótulo
@@ -1770,6 +1773,9 @@ async function arrancar() {
   $('#lugar-salir').addEventListener('click', salirDelLugar);
   $('#lugar-fusionar').addEventListener('click', ofrecerFusion);
   $('#lugar-denunciar').addEventListener('click', abrirDenuncia);
+  $('#lugar-cerrado').addEventListener('click', () => { const s = sitioActual(); if (s) aportarDato(s.nombre, 'cerrado'); });
+  // «Cerrado definitivamente» es la denuncia con ese motivo: con dos personas distintas cerca, el sitio se retira de la lista
+  $('#lugar-cerrado-def').addEventListener('click', () => { abrirDenuncia(); $('#denuncia-motivo').value = 'cerrado_definitivo'; });
   $('#lugar-validar').addEventListener('click', () => { const poi = vis.fichaPoi; if (!poi) return; ir('capturar'); reiniciarCaptura(); cap.nombreLugar = poi.nombre; cap.validando = poi; iniciarAlta(); });
   $('#denuncia-cancelar').addEventListener('click', () => { $('#lugar-denuncia').hidden = true; });
   $('#denuncia-enviar').addEventListener('click', enviarDenuncia);

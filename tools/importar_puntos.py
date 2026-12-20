@@ -10,7 +10,7 @@ Fuentes:
 
 Ejemplos:
   python tools/importar_puntos.py osm --bbox 41.64,-4.74,41.66,-4.71 -o puntos.json
-  python tools/importar_puntos.py geojson comercios.geojson --nombre-campo NOMBRE --tareas horario,abierto,contacto -o puntos.json
+  python tools/importar_puntos.py geojson comercios.geojson --nombre-campo NOMBRE --tareas horario,contacto -o puntos.json
   python tools/importar_puntos.py csv locales.csv --nombre-campo nombre --lat-campo lat --lon-campo lon -o puntos.json
 
 Buen uso de las fuentes (por defecto): una sola petición por ejecución, caja de ≤0,2° de lado (~20 km), tiempo de espera y tamaño
@@ -126,7 +126,7 @@ def _valido(lat, lon):
     return isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and -90 <= lat <= 90 and -180 <= lon <= 180
 
 
-def desde_geojson(datos, campo_nombre="name", tareas=("horario", "abierto", "contacto")):
+def desde_geojson(datos, campo_nombre="name", tareas=("horario", "contacto")):
     """GeoJSON (FeatureCollection) → puntos. Admite Point y toma el centro de la caja de cualquier otra geometría."""
     campos = [campo_nombre, "name", "nombre", "NOMBRE", "title", "titulo"]
     salida, vistos = [], set()
@@ -156,7 +156,7 @@ def desde_geojson(datos, campo_nombre="name", tareas=("horario", "abierto", "con
     return salida
 
 
-def desde_csv(texto, campo_nombre="nombre", campo_lat="lat", campo_lon="lon", tareas=("horario", "abierto", "contacto")):
+def desde_csv(texto, campo_nombre="nombre", campo_lat="lat", campo_lon="lon", tareas=("horario", "contacto")):
     salida, vistos = [], set()
     muestra = texto[:2000]
     try:
@@ -208,7 +208,7 @@ def main():
     c.add_argument("--lon-campo", default="lon")
     for p in (g, c):
         p.add_argument("--nombre-campo", default="nombre")
-        p.add_argument("--tareas", default="horario,abierto,contacto")
+        p.add_argument("--tareas", default="horario,contacto")
     for p in (o, b, g, c):
         p.add_argument("-o", "--salida", required=True)
     a = ap.parse_args()

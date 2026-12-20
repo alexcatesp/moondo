@@ -5,7 +5,7 @@ import { codificar } from '../js/geohash.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 const AHORA = Date.UTC(2026, 11, 20, 12, 0, 0), DIA = 86400000;
-const bar = { nombre: 'Bar Sol', lat: 41.65215, lon: -4.72435, tareas: ['carta', 'horario', 'abierto'] };
+const bar = { nombre: 'Bar Sol', lat: 41.65215, lon: -4.72435, tareas: ['carta', 'horario'] };
 const reg = (tipo, nombre, dias, datos = {}, lat = 41.6521, lon = -4.7243, extra = {}) => ({ tipo, fecha_observacion: new Date(AHORA - dias * DIA).toISOString(), ubicacion: { lat, lon, nombre }, datos, ...extra });
 
 test('distanciaM: valores conocidos', () => {
@@ -39,7 +39,7 @@ test('tareasCercanas: sin datos, caducado, vigente, lejos, aplazadas y orden', (
   assert.deepEqual(mot(tareasCercanas([bar], pos, [reg('carta.restaurante', 'Bar Sol', 100)], { ahora: AHORA })), [['carta', 'caducado']], '100 días > 90');
   assert.deepEqual(mot(tareasCercanas([bar], pos, [reg('carta.restaurante', 'Bar Sol', 10)], { ahora: AHORA })), [['horario', 'sin datos']], 'la carta vale; falta el horario');
   const todas = [reg('carta.restaurante', 'Bar Sol', 10), reg('incidencia', 'Bar Sol', 40, { categoria: 'horario' }), reg('incidencia', 'Bar Sol', 2, { categoria: 'cerrado' })];
-  assert.deepEqual(tareasCercanas([bar], pos, todas, { ahora: AHORA }), [], 'todo vigente: «cerrado» cubre la tarea «abierto»');
+  assert.deepEqual(tareasCercanas([bar], pos, todas, { ahora: AHORA }), [], 'todo vigente (el cierre temporal no es una tarea)');
   assert.deepEqual(tareasCercanas([bar], { lat: 41.7, lon: -4.7 }, [], { ahora: AHORA }), [], 'lejos');
   assert.equal(RADIO_M, 150);
   // aplazada: no vuelve a salir hasta que pase el plazo
