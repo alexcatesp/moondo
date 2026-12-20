@@ -796,7 +796,7 @@ async function confirmarAlta() {
   if (err && !$('#nuevo-sitio').hidden) aviso(err, 'error');
   else ns.activo = false;
 }
-/** Deslizamiento elástico: el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
+/** Deslizamiento elástico (avanzar = arrastrar el dedo hacia la izquierda, hacia donde apunta la flecha; cancelar o volver = hacia la derecha): el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
 function gestosAlta() {
   const raiz = $('#nuevo-sitio'), cont = $('#ns-contenido'), der = $('#ns-ind-der'), izq = $('#ns-ind-izq');
   const UMBRAL = 90;
@@ -805,7 +805,7 @@ function gestosAlta() {
   const reposo = () => { cont.classList.add('suelta'); cont.style.transform = ''; for (const i of [der, izq]) { i.style.transform = ''; i.style.opacity = ''; i.classList.remove('listo', 'crece'); } };
   const mover = (d) => {
     const el = Math.sign(d) * Math.min(Math.abs(d) * 0.5, 80);
-    cont.classList.remove('suelta'); cont.style.transform = `translateX(${el}px)`;
+    cont.classList.remove('suelta'); cont.style.transform = `translateX(${-el}px)`; // el contenido sigue al dedo: avanzar = arrastrar hacia la izquierda
     const prog = Math.min(1, Math.abs(d) / UMBRAL);
     if (d > 0) {
       der.classList.add('crece');
@@ -826,7 +826,7 @@ function gestosAlta() {
     if (d <= -UMBRAL) return ns.pantalla === 'a' ? cancelarAlta() : pantallaAlta('a');
   };
   raiz.addEventListener('pointerdown', (e) => { if (e.target.closest('input')) return; x0 = e.clientX; dx = 0; id = e.pointerId; });
-  raiz.addEventListener('pointermove', (e) => { if (x0 == null || e.pointerId !== id) return; dx = e.clientX - x0; if (Math.abs(dx) > 8) { try { raiz.setPointerCapture(id); } catch { /* sin captura */ } mover(dx); } });
+  raiz.addEventListener('pointermove', (e) => { if (x0 == null || e.pointerId !== id) return; dx = x0 - e.clientX; if (Math.abs(dx) > 8) { try { raiz.setPointerCapture(id); } catch { /* sin captura */ } mover(dx); } });
   const soltar = (e) => { if (x0 == null || (e && e.pointerId !== id)) return; const d = dx; x0 = null; dx = 0; reposo(); accion(d); };
   raiz.addEventListener('pointerup', soltar); raiz.addEventListener('pointercancel', soltar);
   raiz.addEventListener('keydown', (e) => { if (e.target.closest('input') && e.key !== 'Enter') return; if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); accion(UMBRAL); } else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); accion(-UMBRAL); } });
