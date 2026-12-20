@@ -1733,7 +1733,10 @@ async function eliminarDeVerdad(e) {
   const { sk } = nuevaClave(); // cualquiera sirve: el nodo en modo de pruebas no mira quién firma
   const { resultados: res } = await publicarMinando(cfg.relays, { kind: KIND.borradoPruebas, content: 'borrado de pruebas', tags: [...ids].map((i) => ['e', i]), skHex: sk });
   const ok = res.filter((x) => x.ok).length;
-  if (!ok) { aviso('El nodo no admite borrados de prueba (arráncalo con --modo-pruebas).', 'error'); cargarExplorar(); } // solo si falla: la fila vuelve
+  // Un nodo antiguo (o sin --modo-pruebas) puede «aceptar» el evento sin borrar nada: se comprueba que ya no estén
+  let sigue = !ok;
+  if (ok) { await new Promise((r) => setTimeout(r, 700)); const quedan = await consultar(cfg.relays, { ids: [...ids], limit: 50 }).catch(() => ({ eventos: [] })); sigue = quedan.eventos.some((x) => x.kind !== KIND.borradoPruebas); }
+  if (sigue) { aviso('El nodo no borra en modo de pruebas: arráncalo con la versión actual y --modo-pruebas.', 'error'); cargarExplorar(); } // solo si falla: la fila vuelve
 }
 /** Fila que se desliza a la izquierda para eliminar (solo pruebas): detrás aparece una franja roja con una papelera. */
 function filaBorrable(fila, e) {
