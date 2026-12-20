@@ -49,3 +49,8 @@ Un dato naranja (vigente pero con menos confirmaciones de las que pide su módul
 ## Las listas curadas viajan entre nodos
 
 Un nodo con `--curadores CLAVE` copia, de los vecinos que descubre, las listas firmadas por esos curadores (`GET /nodo/listas`): solo si la firma vale, no está fechada en el futuro y es más reciente que la que ya tenía. Un nodo sin suscripción no adopta nada ni reenvía nada. Así una lista sembrada desde datos abiertos llega a todos los nodos que confían en ese curador sin que cada operador la cargue a mano; quien la firma es responsable de su contenido (revisa antes los nombres que identifiquen a una persona).
+
+
+### Extractos de Geofabrik (`importar_puntos.py pbf`)
+
+Mismos datos de OpenStreetMap que Overpass, sin depender de ese servidor: se descarga el extracto de la región (p. ej. `castilla-y-leon-latest.osm.pbf`, ~180 MB, de https://download.geofabrik.de/europe/spain/) y `python tools/importar_puntos.py pbf extracto.osm.pbf --bbox S,W,N,E -o puntos.json` recorta la caja (requiere `pip install osmium`; unos 4 min para una región entera). Misma atribución ODbL. Comprobado con Castilla y León: Valladolid centro ≈ 2.200 sitios con nombre; **Tudela de Duero casi ninguno (1)**: no es un fallo del importador, es que OpenStreetMap apenas tiene comercios etiquetados allí. Para pueblos así, la lista saldrá de las propias aportaciones (puntos propuestos por 2 personas) o de otra fuente abierta (portal municipal, GeoJSON/CSV).

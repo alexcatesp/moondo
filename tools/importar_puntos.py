@@ -31,21 +31,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import semilla_puntos  # noqa: E402
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
+AMENIDADES = {"restaurant", "bar", "cafe", "fast_food", "pub", "ice_cream", "pharmacy", "bank", "post_office", "library"}
 UA = "moondo-importador/0 (datos abiertos; lectura)"
 MAX_BYTES = 30 * 1024 * 1024
 MAX_LADO_GRADOS = 0.2
-ATRIBUCION = {"osm": "© colaboradores de OpenStreetMap (ODbL)", "geojson": "Datos abiertos del portal de origen: cita su licencia", "csv": "Datos abiertos del portal de origen: cita su licencia"}
+ATRIBUCION = {"osm": "© colaboradores de OpenStreetMap (ODbL)", "pbf": "© colaboradores de OpenStreetMap (ODbL)", "geojson": "Datos abiertos del portal de origen: cita su licencia", "csv": "Datos abiertos del portal de origen: cita su licencia"}
 
 
-def parsear_bbox(texto):
+def parsear_bbox(texto, maximo=MAX_LADO_GRADOS):
     try:
         s, w, n, e = (float(x) for x in texto.split(","))
     except ValueError:
         raise ValueError("--bbox debe ser sur,oeste,norte,este (grados decimales)")
     if not (-90 <= s < n <= 90 and -180 <= w < e <= 180):
         raise ValueError("--bbox fuera de rango o con el orden cambiado (sur<norte, oeste<este)")
-    if n - s > MAX_LADO_GRADOS or e - w > MAX_LADO_GRADOS:
-        raise ValueError(f"--bbox demasiado grande (máx. {MAX_LADO_GRADOS}° de lado): usa un extracto de Geofabrik para zonas grandes")
+    if maximo is not None and (n - s > maximo or e - w > maximo):
+        raise ValueError(f"--bbox demasiado grande (máx. {maximo}° de lado): usa un extracto de Geofabrik para zonas grandes")
     return s, w, n, e
 
 
@@ -75,6 +76,43 @@ def desde_osm(bbox, abrir=urllib.request.urlopen, servidor=OVERPASS):
     puntos = semilla_puntos.convertir(datos)
     # Diagnóstico: distingue «Overpass devolvió 0 elementos» (servidor o zona) de «devolvió elementos pero el filtro los descartó»
     print(f"Overpass devolvió {brutos} elemento(s); {len(puntos)} con nombre y tareas utilizables.", file=sys.stderr)
+    return puntos
+
+
+def desde_pbf(ruta, bbox):
+    """Lee un extracto de OpenStreetMap (.osm.pbf, p. ej. de Geofabrik) y se queda con lo que cae dentro de la caja. Mismos datos y mismo
+    filtro que `osm` (Overpass), sin depender de ese servidor. Necesita `pip install osmium`. Sin límite de tamaño de caja: es local."""
+    try:
+        import osmium
+    except ImportError:
+        raise ValueError("para leer .pbf instala osmium: pip install osmium")
+    s, w, n, e = bbox
+    elementos = []
+
+    class Lector(osmium.SimpleHandler):
+        def _admitir(self, t, lat, lon):
+            if lat is None or not (s <= lat <= n and w <= lon <= e):
+                return
+            tags = {x.k: x.v for x in t}
+            if tags.get("name") and (tags.get("shop") or tags.get("amenity") in AMENIDADES):
+                elementos.append({"tags": tags, "lat": lat, "lon": lon})
+
+        def node(self, o):
+            if o.location.valid():
+                self._admitir(o.tags, o.location.lat, o.location.lon)
+
+        def area(self, o):  # edificios y recintos con tiendas/bares: se usa el centro de su caja
+            try:
+                b = list(o.outer_rings())[0]
+                lats = [x.lat for x in b]
+                lons = [x.lon for x in b]
+                self._admitir(o.tags, sum(lats) / len(lats), sum(lons) / len(lons))
+            except Exception:
+                pass
+
+    Lector().apply_file(str(ruta), locations=True)
+    puntos = semilla_puntos.convertir({"elements": elementos})
+    print(f"El extracto aportó {len(elementos)} elemento(s) en la caja; {len(puntos)} con nombre y tareas utilizables.", file=sys.stderr)
     return puntos
 
 
@@ -157,6 +195,9 @@ def main():
     o = sub.add_parser("osm")
     o.add_argument("--bbox", required=True, help="sur,oeste,norte,este")
     o.add_argument("--servidor", default=OVERPASS, help="otra instancia de Overpass si la principal está saturada (p. ej. https://overpass.kumi.systems/api/interpreter)")
+    b = sub.add_parser("pbf")
+    b.add_argument("archivo", help="extracto .osm.pbf (p. ej. de https://download.geofabrik.de/europe/spain/)")
+    b.add_argument("--bbox", required=True, help="sur,oeste,norte,este (sin límite de tamaño: se lee en local)")
     g = sub.add_parser("geojson")
     g.add_argument("origen", help="archivo o URL")
     c = sub.add_parser("csv")
@@ -166,12 +207,14 @@ def main():
     for p in (g, c):
         p.add_argument("--nombre-campo", default="nombre")
         p.add_argument("--tareas", default="horario,abierto,contacto")
-    for p in (o, g, c):
+    for p in (o, b, g, c):
         p.add_argument("-o", "--salida", required=True)
     a = ap.parse_args()
     try:
         if a.fuente == "osm":
             puntos = desde_osm(parsear_bbox(a.bbox), servidor=a.servidor)
+        elif a.fuente == "pbf":
+            puntos = desde_pbf(a.archivo, parsear_bbox(a.bbox, maximo=None))
         elif a.fuente == "geojson":
             puntos = desde_geojson(json.loads(cargar(a.origen)), a.nombre_campo, validar_tareas(a.tareas))
         else:
