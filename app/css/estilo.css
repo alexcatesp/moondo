@@ -727,3 +727,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 .ns-der.listo, .ns-izq.listo { opacity: 1 !important; }
 @media (prefers-reduced-motion: reduce) { .ns-der.lista .ns-flecha { animation: none; } #nuevo-sitio .ns-contenido.suelta { transition: none; } }
 @media (max-height: 700px) { .ns-pantalla .cat-ico { width: 56px; height: 56px; } .ns-mapa { height: clamp(110px, 30dvh, 200px); } }
+
+.ns-gps.sacude { animation: ns-sacude .35s; }
+#ns-b { justify-content: flex-start; padding-top: 2rem; }
+.ns-der .ns-flecha { display: none !important; } .ns-der .ns-tick { display: block !important; }

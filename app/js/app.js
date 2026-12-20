@@ -730,57 +730,40 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
 /** «Añadir un sitio»: sin foto (la prueba es que nadie lo denuncie); el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
-// Alta de un sitio por gestos, sin botones: (1) mapa con tu posición; con GPS <10 m una flecha invita a deslizar a la derecha; (2) el nombre;
-// otro deslizamiento a la derecha confirma (un tick que crece y se pone verde); a la izquierda, desde la primera pantalla, una X cancela.
-const ns = { pantalla: 'a', gpsListo: false, t0: 0, activo: false };
+// Alta de un sitio por gestos, sin botones: una sola pantalla con el nombre. Arrastrar hacia la izquierda confirma (un tick que crece y se pone
+// verde) y solo si hay nombre y el GPS es bueno (<10 m); hacia la derecha cancela (una X). El GPS se afina en segundo plano.
+const ns = { gpsListo: false, t0: 0, activo: false };
 const PRECISION_ALTA_M = 10;
 function iniciarAlta(tipo) {
   tipo ||= tipoSitioPorId('comercio'); // (la ficha de un sitio sin tipo conocido)
   cap.preelegido = ALTA;
   cap.sinFoto = false;
   cap.altaTipo = tipo.id;
-  Object.assign(ns, { pantalla: 'a', gpsListo: false, t0: Date.now(), activo: true });
+  Object.assign(ns, { gpsListo: false, t0: Date.now(), activo: true });
   $('#inicio-captura').hidden = true;
   const raiz = $('#nuevo-sitio');
-  raiz.hidden = false; raiz.classList.remove('en-b');
-  for (const id of ['ns-ico', 'ns-ico-b']) { const x = Object.assign(tileCategoria(tipo), { id }); $('#' + id).replaceWith(x); }
-  $('#ns-a').hidden = false; $('#ns-b').hidden = true;
+  raiz.hidden = false;
+  $('#ns-ico').replaceWith(Object.assign(tileCategoria(tipo), { id: 'ns-ico' }));
   $('#nuevo-nombre').value = cap.nombreLugar || '';
-  $('#ns-gps').textContent = 'Buscando tu posición…';
-  decir('Ponte en el sitio.', 'feliz');
-  vis.miniMapa?.destruir();
-  const mapa = crearMapa($('#ns-mapa-lienzo'), { urlTesela, centro: { lat: 41.41, lon: -4.59 }, z: 18 });
-  vis.miniMapa = mapa; let centrado = false;
+  $('#ns-gps').textContent = 'Buscando GPS…'; $('#ns-gps').classList.remove('bien');
+  decir('¿Cómo se llama?', 'feliz');
   alPosicion = (p) => {
-    if (!centrado || p.precision <= PRECISION_ALTA_M) { mapa.centrar(p.lat, p.lon, p.precision > 60 ? 17 : 19); centrado = true; }
-    mapa.ponerYo(p);
     ns.gpsListo = p.precision < PRECISION_ALTA_M || (Date.now() - ns.t0 > 30000 && p.precision <= 20); // si no baja de 10 m en 30 s, se admite ≤20 m
-    $('#ns-gps').textContent = `±${Math.round(p.precision)} m`;
+    $('#ns-gps').textContent = `GPS ±${Math.round(p.precision)} m`;
     $('#ns-gps').classList.toggle('bien', ns.gpsListo);
     actualizarAlta();
   };
   if (ultimaPos && Date.now() - ultimaPos.t < 20000 && ultimaPos.precision) alPosicion(ultimaPos);
-  ubicar().catch((e) => { $('#ns-gps').textContent = `Sin posición (${e.message})`; });
+  ubicar().catch((e) => { $('#ns-gps').textContent = `Sin GPS (${e.message})`; });
   actualizarAlta();
   raiz.focus({ preventScroll: true });
 }
 const nombreAlta = () => $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
-/** Qué indicadores se ven en reposo: la flecha (o el tick) solo cuando se puede avanzar. */
-function actualizarAlta() {
-  const puede = ns.pantalla === 'a' ? ns.gpsListo : nombreAlta().length >= 2;
-  const der = $('#ns-ind-der');
-  der.classList.toggle('lista', puede);
-  $('#nuevo-sitio').classList.toggle('en-b', ns.pantalla === 'b');
-}
-function pantallaAlta(cual) {
-  ns.pantalla = cual;
-  $('#ns-a').hidden = cual !== 'a'; $('#ns-b').hidden = cual !== 'b';
-  if (cual === 'a') $('#nuevo-nombre').blur();
-  actualizarAlta();
-  decir(cual === 'a' ? 'Ponte en el sitio.' : '¿Cómo se llama?', 'feliz');
-}
+const puedeConfirmarAlta = () => ns.gpsListo && nombreAlta().length >= 2 && !!cap.ubicacion;
+/** El tick (a la derecha) solo se insinúa en reposo cuando se puede confirmar. */
+function actualizarAlta() { $('#ns-ind-der').classList.toggle('lista', puedeConfirmarAlta()); }
 function cancelarAlta() {
-  ns.activo = false; alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
+  ns.activo = false; alPosicion = null;
   nav.sector = null; reiniciarCaptura();
 }
 async function confirmarAlta() {
@@ -796,23 +779,22 @@ async function confirmarAlta() {
   if (err && !$('#nuevo-sitio').hidden) aviso(err, 'error');
   else ns.activo = false;
 }
-/** Deslizamiento elástico (avanzar = arrastrar el dedo hacia la izquierda, hacia donde apunta la flecha; cancelar o volver = hacia la derecha): el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
+/** Deslizamiento elástico (confirmar = arrastrar el dedo hacia la izquierda, hacia donde apunta el tick; cancelar = hacia la derecha): el contenido sigue al dedo con resistencia y el indicador crece; al soltar pasado el umbral se ejecuta la acción. */
 function gestosAlta() {
   const raiz = $('#nuevo-sitio'), cont = $('#ns-contenido'), der = $('#ns-ind-der'), izq = $('#ns-ind-izq');
   const UMBRAL = 90;
   let x0 = null, dx = 0, id = null;
-  const puedeDer = () => (ns.pantalla === 'a' ? ns.gpsListo : nombreAlta().length >= 2);
   const reposo = () => { cont.classList.add('suelta'); cont.style.transform = ''; for (const i of [der, izq]) { i.style.transform = ''; i.style.opacity = ''; i.classList.remove('listo', 'crece'); } };
-  const mover = (d) => {
+  const mover = (d) => { // d > 0: confirmar; d < 0: cancelar
     const el = Math.sign(d) * Math.min(Math.abs(d) * 0.5, 80);
-    cont.classList.remove('suelta'); cont.style.transform = `translateX(${-el}px)`; // el contenido sigue al dedo: avanzar = arrastrar hacia la izquierda
+    cont.classList.remove('suelta'); cont.style.transform = `translateX(${-el}px)`;
     const prog = Math.min(1, Math.abs(d) / UMBRAL);
     if (d > 0) {
       der.classList.add('crece');
-      const ok = puedeDer();
+      const ok = puedeConfirmarAlta();
       der.style.opacity = String(ok ? 0.45 + 0.55 * prog : 0.3); der.style.transform = `translateY(-50%) scale(${0.8 + (ok ? 0.7 : 0.1) * prog})`;
       der.classList.toggle('listo', ok && prog >= 1);
-    } else if (d < 0 && ns.pantalla === 'a') {
+    } else {
       izq.classList.add('crece');
       izq.style.opacity = String(0.45 + 0.55 * prog); izq.style.transform = `translateY(-50%) scale(${0.8 + 0.7 * prog})`;
       izq.classList.toggle('listo', prog >= 1);
@@ -820,10 +802,12 @@ function gestosAlta() {
   };
   const accion = (d) => {
     if (d >= UMBRAL) {
-      if (!puedeDer()) { if (ns.pantalla === 'b') { $('#nuevo-nombre').classList.add('sacude'); setTimeout(() => $('#nuevo-nombre').classList.remove('sacude'), 400); $('#nuevo-nombre').focus(); } return; }
-      return ns.pantalla === 'a' ? pantallaAlta('b') : confirmarAlta();
+      if (puedeConfirmarAlta()) return confirmarAlta();
+      if (nombreAlta().length < 2) { $('#nuevo-nombre').classList.add('sacude'); setTimeout(() => $('#nuevo-nombre').classList.remove('sacude'), 400); $('#nuevo-nombre').focus(); }
+      else { $('#ns-gps').classList.add('sacude'); setTimeout(() => $('#ns-gps').classList.remove('sacude'), 400); }
+      return;
     }
-    if (d <= -UMBRAL) return ns.pantalla === 'a' ? cancelarAlta() : pantallaAlta('a');
+    if (d <= -UMBRAL) return cancelarAlta();
   };
   raiz.addEventListener('pointerdown', (e) => { if (e.target.closest('input')) return; x0 = e.clientX; dx = 0; id = e.pointerId; });
   raiz.addEventListener('pointermove', (e) => { if (x0 == null || e.pointerId !== id) return; dx = x0 - e.clientX; if (Math.abs(dx) > 8) { try { raiz.setPointerCapture(id); } catch { /* sin captura */ } mover(dx); } });
