@@ -856,7 +856,7 @@ async function marcarAveria(r, titulo, incidencia = 'roto', detalle = '') {
   $('#rapida-nota').value = `Avería: ${titulo}${detalle ? ` · ${detalle}` : ''}`.slice(0, 200);
 }
 /** Qué averías se pueden marcar en cada elemento: [incidencia, texto del botón]. */
-const AVERIAS = { contenedores: [['contenedor', 'Lleno'], ['roto', 'Roto']], farola: [['iluminacion', 'No alumbra'], ['roto', 'Rota']] };
+const AVERIAS = { contenedores: [['contenedor', 'Lleno'], ['roto', 'Roto']], farola: [['iluminacion', 'No alumbra'], ['roto', 'Rota']], semaforo_elemento: [['semaforo', 'No funciona'], ['roto', 'Dañado']] };
 function cerrarRapida(publicada) {
   rapidaCat = null; alPosicion = null; vis.miniMapa?.destruir(); vis.miniMapa = null;
   if (publicada) nav.sector = null; // tras publicar se vuelve al principio; al cancelar, a las categorías del sector
@@ -889,6 +889,8 @@ async function publicarRapida() {
     const errReg = validar(await esquema('evidencia'), registro);
     if (errReg.length) throw new Error('El registro no cumple el esquema: ' + errReg.join('; '));
     const params = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    const esElemento = m.id === 'lugar.publico' || m.id === 'contenedor';
+    const tLocal = esElemento ? await analizar(crearEvento(params), [], cfg) : null; // para abrir su ficha al instante, aunque el envío sea diferido
     if (!pruebas()) {
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
@@ -907,6 +909,7 @@ async function publicarRapida() {
     decir('¡Gracias! Otras personas la confirmarán o dirán que ya no está.', 'contento');
     cap.ocupado = false;
     cerrarRapida(true);
+    if (tLocal?.id) { vis.extra = [tLocal]; vis.abrirId = tLocal.id; vis.modoElegido = true; ir('explorar'); mostrarModo('tarjetas'); } // un elemento recién creado lleva a su ficha: ahí se marca una avería, se confirma, etc.
   } catch (e) {
     out.append(el('p', { class: 'error' }, e.message));
     $('#rapida-publicar').disabled = false;
@@ -1077,6 +1080,7 @@ async function cargarExplorar(reintento = false) {
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
   const visibles = tarjetas.filter((t) => esValida(t));
   const descartadas = tarjetas.filter((t) => !esValida(t));
+  for (const x of vis.extra || []) if (!visibles.some((v) => v.id === x.id)) visibles.unshift(x); // lo que acabas de crear aún puede no estar en el nodo
   vis.todas = visibles;
   vis.canon = await cargarFusiones(visibles, cfg);
   vis.descartadas = descartadas;
@@ -1090,6 +1094,7 @@ async function cargarExplorar(reintento = false) {
   marcarMapa();
   if (!vis.modoElegido && !vis.lugarActual) { vis.modoElegido = true; mostrarModo('mapa'); } // Explorar abre el mapa; las tarjetas, con el botón ☰
   if (vis.lugarActual) pintarLugar(); // la ficha del sitio se rehace con los datos recién cargados
+  if (vis.abrirId) { const k2 = vis.lista.findIndex((t) => t.id === vis.abrirId); vis.abrirId = null; if (k2 >= 0) { vis.modo = 'tarjetas'; vis.detalle = true; vis.i = k2; mostrarTarjeta(); } }
 }
 
 /** Issues #4/#5: cada nodo guarda solo ciertas zonas. Si el nodo asignado no cubre lo que se mira, se consultan los que sí. */

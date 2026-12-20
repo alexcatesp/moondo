@@ -33,7 +33,8 @@
           "arbol",
           "planta",
           "sendero",
-          "huerto"
+          "huerto",
+          "semaforo_elemento"
         ],
         "title": "Tipo de elemento o problema",
         "description": "Identificador estable; la etiqueta, el icono y el grupo viven en app/js/categorias.js."

@@ -10,7 +10,7 @@ test('dos niveles: 8 sectores con sus categorías, ids estables y únicos, etiqu
   assert.deepEqual(SECTORES.filter((s) => s.oculto).map((s) => s.id), ['negocios', 'restaurantes', 'supermercado']); // fuera de Capturar: se opera desde la ficha del sitio
   assert.deepEqual(sectorPorId('urbanismo').categorias.map((c) => c.id), ['obras', 'roto', 'iluminacion', 'peligro', 'obstaculo', 'contenedor', 'semaforo', 'accesibilidad']);
   assert.deepEqual(sectorPorId('naturaleza').categorias.map((c) => c.id), ['arbol', 'planta', 'sendero', 'huerto']);
-  assert.deepEqual(sectorPorId('mobiliario').categorias.map((c) => c.id), ['banco', 'farola', 'papelera', 'contenedores', 'parque_infantil']);
+  assert.deepEqual(sectorPorId('mobiliario').categorias.map((c) => c.id), ['banco', 'farola', 'semaforo_elemento', 'papelera', 'contenedores', 'parque_infantil']);
   assert.deepEqual(sectorPorId('servicios').categorias.map((c) => c.id), ['fuente', 'bano', 'desfibrilador', 'punto_limpio', 'wifi']);
   assert.deepEqual(sectorPorId('movilidad').categorias.map((c) => c.id), ['cargador', 'aparcabicis', 'parada_bus', 'plaza_pmr']);
   assert.deepEqual(sectorPorId('negocios').categorias.map((c) => c.id), ['cerrado', 'horario', 'contacto']);
