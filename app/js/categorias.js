@@ -49,6 +49,20 @@ export const TIPOS_SITIO = [
   { id: 'turismo', etiqueta: 'Museo, monumento o lugar turístico', tareas: ['horario', 'contacto'] },
   { id: 'servicio', etiqueta: 'Servicio público (ayuntamiento, farmacia…)', tareas: ['horario', 'contacto'] },
 ];
+/** Categoría (id de `CATEGORIAS`, o 'sitios' para las altas) a la que pertenece una evidencia; null si no encaja en ninguna. */
+export function categoriaDeEvidencia(r) {
+  switch (r?.tipo) {
+    case 'incidencia': return r.datos?.categoria === 'abierto' || r.datos?.categoria === 'cerrado_def' ? 'cerrado' : r.datos?.categoria ?? null;
+    case 'contenedor': return 'contenedores';
+    case 'horario': return 'horario';
+    case 'negocio.contacto': return 'contacto';
+    case 'carta.restaurante': return 'carta';
+    case 'restaurante.ticket': return 'ticket';
+    case 'supermercado.precios': return (r.etiquetas || []).includes('oferta') ? 'oferta' : 'precio';
+    case 'sitio.alta': return 'sitios';
+    default: return null;
+  }
+}
 export const tipoSitioPorId = (id) => TIPOS_SITIO.find((t) => t.id === id);
 
 for (const s of SECTORES) for (const c of s.categorias) c.sector = s.id; // cada categoría sabe de qué sector es

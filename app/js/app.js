@@ -18,7 +18,7 @@ import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLog
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar, normalizarNombre } from './lugar.js';
 import { RADIO_M, cierreVigente, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
-import { CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
+import { categoriaDeEvidencia, CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, claveDenuncia, secretoLocal } from './anonimato.js';
 
@@ -100,6 +100,7 @@ function ir(pestana) {
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== pestana;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-current', String(b.dataset.ir === pestana));
   if (pestana !== 'capturar') cerrarCamara();
+  if (pestana !== 'explorar') vigilarYo(false);
   if (pestana === 'explorar') cargarExplorar();
   if (pestana === 'ajustes') pintarAjustes();
 }
@@ -999,6 +1000,14 @@ const imgCache = new Map(); // hash -> URL del blob ya descargado y verificado (
 let cargaActual = 0;
 const vis = { lista: [], todas: [], descartadas: [], i: 0, cfg: null, modo: 'tarjetas', modoElegido: false, ver: null, filtroLista: null, mapa: null, vista: null };
 
+/** El desplegable de Explorar filtra por sector («s:negocios») o por categoría («c:horario»). */
+function coincideFiltro(r, filtro) {
+  if (!filtro) return true;
+  const [k, id] = filtro.split(':');
+  const c = categoriaDeEvidencia(r);
+  if (k === 'c') return c === id;
+  return c === 'sitios' ? sectorDeEvidencia(r) === id : !!c && SECTORES.find((s) => s.id === id)?.categorias.some((x) => x.id === c);
+}
 async function cargarExplorar(reintento = false) {
   const estado = $('#estado-lista');
   const cfg = ajustes();
@@ -1042,7 +1051,7 @@ async function cargarExplorar(reintento = false) {
   tarjetas.reverse();
   const filtro = $('#filtro').value;
   const esValida = (t) => t.registro && t.chips.every(([, ok]) => ok);
-  const visibles = tarjetas.filter((t) => esValida(t) && (!filtro || t.registro.tipo === filtro));
+  const visibles = tarjetas.filter((t) => esValida(t) && coincideFiltro(t.registro, filtro));
   const descartadas = tarjetas.filter((t) => !esValida(t));
   vis.todas = visibles;
   vis.canon = await cargarFusiones(visibles, cfg);
@@ -1492,11 +1501,13 @@ function mostrarModo(modo) {
   vis.modo = modo;
   vis.modoElegido = true;
   const m = modo === 'mapa';
-  vigilarYo(m);
+  vigilarYo(true); // en el mapa, tu posición; en la lista, la distancia
+  vis.detalle = false;
   $('#mapa').hidden = !m;
   $('#lista').hidden = m;
+  if (!m && vis.cfg) cargarExplorar(); // la lista pide las últimas evidencias (el mapa solo las de su zona)
   $('#mi-sitio').hidden = !m;
-  $('#ant').hidden = $('#sig').hidden = m;
+  $('#ant').hidden = $('#sig').hidden = true;
   $('#ver-mapa').textContent = m ? '☰' : '🗺';
   $('#ver-mapa').setAttribute('aria-label', m ? 'Ver como tarjetas' : 'Ver en el mapa');
   $('#vacio').hidden = m || (vis.todas?.length ?? 0) > 0;
@@ -1520,7 +1531,6 @@ function mostrarModo(modo) {
     marcarMapa();
     mapaCambio(vis.mapa.vista());
   } else {
-    if (vis.mapa && !vis.filtroLista) vis.filtroLista = enZona(vis.mapa.vista().limites); // «☰» desde el mapa: solo lo que se veía
     aplicarFiltroLista();
   }
 }
@@ -1529,9 +1539,38 @@ function irAMiSitio() {
   navigator.geolocation.getCurrentPosition((p) => vis.mapa?.centrar(p.coords.latitude, p.coords.longitude, 15), (e) => aviso('No pude ubicarte: ' + e.message, 'error'), { timeout: 15000, maximumAge: 60000 });
 }
 
-function mostrarTarjeta() {
+/** Lista de Explorar: filas por distancia a tu última posición (sin foto, no hay nada que ver en una tarjeta hasta que se abre). */
+function mostrarFilas() {
   const cont = $('#lista');
   vaciar(cont);
+  const pos = miPosicion();
+  const dist = (t) => (pos && t.registro?.ubicacion ? distanciaM(pos, t.registro.ubicacion) : Infinity);
+  const filas = vis.lista.filter((t) => !t.descartadas).map((t) => ({ t, d: dist(t) }));
+  if (pos) filas.sort((a, b) => a.d - b.d);
+  if (vis.lista.some((t) => t.descartadas)) filas.push({ t: vis.lista.find((t) => t.descartadas), d: Infinity });
+  const nota = vis.sinConexion ? ' · sin conexión (guardado en este móvil)' : vis.sinRespuesta?.length ? ` · sin respuesta: ${vis.sinRespuesta.length}` : '';
+  $('#estado-lista').textContent = filas.length ? `${filas.length} evidencia(s) · ${pos ? 'por distancia' : 'recientes primero (sin tu posición)'}${nota}` : `Sin evidencias${nota}`;
+  const km = (d) => (d === Infinity ? '' : d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`);
+  const porPagina = Math.max(3, Math.floor((($('#explorar').clientHeight || 600) - 250) / 62));
+  cont.append(paginador(filas, porPagina, ({ t, d }) => {
+    if (t.descartadas) return el('button', { type: 'button', class: 'fila-ev secundario', onclick: () => { vis.detalle = true; vis.i = vis.lista.indexOf(t); mostrarTarjeta(); } }, el('span', { class: 'fe-txt' }, el('b', {}, `Descartadas (${t.descartadas.length})`), el('span', { class: 'meta' }, 'Firma o esquema inválidos')));
+    const r = t.registro, c = porId(categoriaDeEvidencia(r)) || (r.tipo === 'sitio.alta' ? { etiqueta: 'Sitio nuevo', familia: 'verde', icono: ALTA_ICONO } : { etiqueta: r.tipo, familia: 'azul', icono: ALTA_ICONO });
+    const est = estadoCompletud(t);
+    const b = el('button', { type: 'button', class: 'fila-ev secundario e-' + est, onclick: () => { vis.detalle = true; vis.i = vis.lista.indexOf(t); mostrarTarjeta(); } },
+      tileCategoria(c),
+      el('span', { class: 'fe-txt' }, el('b', {}, c.etiqueta + (r.ubicacion?.nombre ? ` · ${r.ubicacion.nombre}` : '')), el('span', { class: 'meta' }, `${haceDias(r.fecha_observacion)}${r.datos?.resumen ? ' · ' + r.datos.resumen : ''}`)),
+      el('span', { class: 'fe-dist' }, km(d)));
+    return b;
+  }));
+}
+const haceDias = (f) => { const d = Math.max(0, Math.round((Date.now() - Date.parse(f)) / 86400000)); return d === 0 ? 'hoy' : `hace ${d} d`; };
+const ALTA_ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>';
+function mostrarTarjeta() {
+  if (vis.modo !== 'mapa' && !vis.detalle) { $('#ant').hidden = $('#sig').hidden = true; return mostrarFilas(); }
+  $('#ant').hidden = $('#sig').hidden = false;
+  const cont = $('#lista');
+  vaciar(cont);
+  if (vis.detalle) cont.append(el('button', { type: 'button', class: 'secundario volver-lista', onclick: () => { vis.detalle = false; mostrarTarjeta(); } }, '‹ Lista'));
   const n = vis.lista.length;
   vis.i = Math.min(Math.max(0, vis.i), Math.max(0, n - 1));
   $('#ant').disabled = vis.i <= 0;
@@ -1990,7 +2029,9 @@ async function arrancar() {
   setInterval(() => buscarTrabajitos(), 5 * 60000);
   $('#mi-sitio').addEventListener('click', irAMiSitio);
   const filtro = $('#filtro');
-  for (const m of (await indice()).modulos.filter((m) => MODULOS_MVP.includes(m.id))) filtro.append(el('option', { value: m.id }, m.titulo));
+  filtro.options[0].textContent = 'Todas las categorías';
+  for (const s of SECTORES) filtro.append(el('optgroup', { label: s.etiqueta }, el('option', { value: 's:' + s.id }, `Todo en ${s.etiqueta}`), ...s.categorias.map((c) => el('option', { value: 'c:' + c.id }, c.etiqueta))));
+  filtro.append(el('option', { value: 'c:sitios' }, 'Sitios nuevos'));
   iniciarAjustes();
   iniciarEnvio();
   const eligiendo = ajustesGuardados().auto !== false ? buscarNodo() : null; // en paralelo con el resto del arranque
