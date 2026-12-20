@@ -69,12 +69,12 @@ export const SECTORES = [
 
 // «Añadir un sitio»: tipos de sitio que se pueden dar de alta con la ubicación actual y un nombre; cada uno dice qué datos se podrán pedir allí.
 export const TIPOS_SITIO = [
-  { id: 'comida', etiqueta: 'Bar, restaurante o cafetería', familia: 'rosa', icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 1.5-3 4-3 7h3v11"/>'), tareas: ['carta', 'ticket', 'horario', 'contacto'] },
-  { id: 'alojamiento', etiqueta: 'Hotel, casa rural o alojamiento', familia: 'violeta', icono: T('<path d="M3 18V8"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>'), tareas: ['horario', 'contacto'] },
-  { id: 'comercio', etiqueta: 'Tienda o negocio', familia: 'turquesa', icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), tareas: ['horario', 'contacto'] },
-  { id: 'supermercado', etiqueta: 'Supermercado o alimentación', familia: 'azul', icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>'), tareas: ['precio', 'oferta', 'horario', 'contacto'] },
-  { id: 'turismo', etiqueta: 'Museo, monumento o lugar turístico', familia: 'naranja', icono: T('<path d="M3 9l9-5 9 5"/><path d="M5 9v9M9 9v9M15 9v9M19 9v9"/><path d="M3 20h18"/>'), tareas: ['horario', 'contacto'] },
-  { id: 'servicio', etiqueta: 'Servicio público (ayuntamiento, farmacia…)', familia: 'verde', icono: T('<path d="M4 20V9l8-5 8 5v11"/><path d="M12 10v6M9 13h6"/><path d="M4 20h16"/>'), tareas: ['horario', 'contacto'] },
+  { id: 'comida', corta: 'Bar o restaurante', etiqueta: 'Bar, restaurante o cafetería', familia: 'rosa', icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 1.5-3 4-3 7h3v11"/>'), tareas: ['carta', 'ticket', 'horario', 'contacto'] },
+  { id: 'alojamiento', corta: 'Alojamiento', etiqueta: 'Hotel, casa rural o alojamiento', familia: 'violeta', icono: T('<path d="M3 18V8"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>'), tareas: ['horario', 'contacto'] },
+  { id: 'comercio', corta: 'Tienda', etiqueta: 'Tienda o negocio', familia: 'turquesa', icono: T('<path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M9 19v-5h6v5"/><path d="M4 10a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0A2.7 2.7 0 0 0 20 10"/>'), tareas: ['horario', 'contacto'] },
+  { id: 'supermercado', corta: 'Supermercado', etiqueta: 'Supermercado o alimentación', familia: 'azul', icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>'), tareas: ['precio', 'oferta', 'horario', 'contacto'] },
+  { id: 'turismo', corta: 'Turismo', etiqueta: 'Museo, monumento o lugar turístico', familia: 'naranja', icono: T('<path d="M3 9l9-5 9 5"/><path d="M5 9v9M9 9v9M15 9v9M19 9v9"/><path d="M3 20h18"/>'), tareas: ['horario', 'contacto'] },
+  { id: 'servicio', corta: 'Servicio público', etiqueta: 'Servicio público (ayuntamiento, farmacia…)', familia: 'verde', icono: T('<path d="M4 20V9l8-5 8 5v11"/><path d="M12 10v6M9 13h6"/><path d="M4 20h16"/>'), tareas: ['horario', 'contacto'] },
 ];
 /** Categoría (id de `CATEGORIAS`, o 'sitios' para las altas) a la que pertenece una evidencia; null si no encaja en ninguna. */
 export function categoriaDeEvidencia(r) {

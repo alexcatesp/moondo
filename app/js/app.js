@@ -698,6 +698,7 @@ function pintarCategorias() { pintarNivel(); }
 function pintarNivel() {
   const cont = $('#categorias');
   vaciar(cont);
+  cont.classList.remove('raiz');
   const sector = nav.sector && sectorPorId(nav.sector), c = nav.categoria && porId(nav.categoria);
   $('#nivel-cab').hidden = !sector;
   $('#como').hidden = !c;
@@ -709,7 +710,12 @@ function pintarNivel() {
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES.filter((z) => !z.oculto)) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
-  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
+  // Nivel raíz: primero lo que se ve en la calle y, debajo, los tipos de sitio que se pueden dar de alta
+  cont.classList.add('raiz');
+  const tit = (t) => el('h4', { class: 'grupo-tit' }, t);
+  cont.prepend(tit('En la calle'));
+  cont.append(tit('Añadir un sitio nuevo'));
+  for (const t of TIPOS_SITIO) cont.append(el('button', { type: 'button', 'aria-label': `Añadir ${t.etiqueta}`, onclick: () => iniciarAlta(t) }, tileCategoria(t), el('span', {}, t.corta || t.etiqueta)));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
@@ -725,7 +731,7 @@ function volverACategorias() { // cancela una aportación con datos (a mano o co
 function datosEtiqueta() { if (cap.preelegido?.etiqueta_dato && !$('#etiquetas').value) $('#etiquetas').value = cap.preelegido.etiqueta_dato; }
 /** «Añadir un sitio»: foto del rótulo con la cámara en directo (geolocalizada) como evidencia; el nombre sale de la pantalla «dónde». */
 const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.alta', aporte: 'datos', sector: null };
-function iniciarAlta() {
+function iniciarAlta(tipo) {
   cap.preelegido = ALTA;
   cap.sinFoto = false;
   $('#inicio-captura').hidden = true;
@@ -734,9 +740,12 @@ function iniciarAlta() {
   vaciar(sel);
   cap.altaTipo = null;
   $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = true;
+  $('#nuevo-tipo').hidden = $('#nuevo-tipo-tit').hidden = !!tipo; // el tipo ya viene elegido de la rejilla principal
+  $('#nuevo-titulo').textContent = tipo ? `Añadir: ${tipo.corta || tipo.etiqueta}` : 'Añadir un sitio';
   const elegir = (t, b) => { cap.altaTipo = t.id; for (const x of sel.children) x.setAttribute('aria-pressed', String(x === b)); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; $('#nuevo-nombre').focus(); listo(); };
   for (const t of TIPOS_SITIO) { const b = el('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': t.etiqueta }, tileCategoria(t), el('span', {}, t.etiqueta)); b.addEventListener('click', () => elegir(t, b)); sel.append(b); }
   $('#nuevo-nombre').value = cap.nombreLugar || '';
+  if (tipo) { const b = [...sel.children].find((x) => x.getAttribute('aria-label') === tipo.etiqueta); b ? b.click() : (cap.altaTipo = tipo.id); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; }
   $('#nuevo-foto').disabled = true;
   $('#nuevo-gps').textContent = 'Obteniendo posición…';
   decir('Ponte en la puerta del sitio, dime cómo se llama y haz una foto donde se lea el nombre.', 'feliz');

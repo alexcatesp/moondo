@@ -693,3 +693,10 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 /* Elemento de un toque: minimapa con la posición y la precisión del GPS */
 #rapida-mapa { width: 100%; position: relative; border-radius: var(--r-l); overflow: hidden; }
 @media (max-height: 700px) { #rapida #rapida-ico { width: 64px; height: 64px; } #rapida-mapa { height: clamp(100px, 20dvh, 150px); } }
+
+/* Capturar, nivel raíz: lo de la calle y, debajo, los tipos de sitio a dar de alta (3 por fila) */
+#inicio-captura .rejilla-cat.raiz { grid-template-columns: repeat(3, 1fr); gap: .8rem .4rem; align-content: center; }
+#inicio-captura .rejilla-cat.raiz .cat-ico { width: 64px; height: 64px; border-radius: 22px; } #inicio-captura .rejilla-cat.raiz .cat-ico svg { width: 36px; height: 36px; }
+#inicio-captura .rejilla-cat.raiz button { font-size: var(--t-s); gap: .3rem; line-height: 1.15; }
+.grupo-tit { grid-column: 1 / -1; margin: .2rem 0 0; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-suave, var(--tinta)); opacity: .75; }
+@media (max-height: 700px) { #inicio-captura .rejilla-cat.raiz { gap: .45rem .3rem; } #inicio-captura .rejilla-cat.raiz .cat-ico { width: 48px; height: 48px; border-radius: 16px; } #inicio-captura .rejilla-cat.raiz .cat-ico svg { width: 28px; height: 28px; } #inicio-captura .rejilla-cat.raiz button { font-size: .68rem; } }
