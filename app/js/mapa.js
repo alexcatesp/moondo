@@ -52,6 +52,9 @@ export function sectorComun(items) {
   return s.size === 1 ? [...s][0] : 'mixto';
 }
 
+/** Metros que mide un píxel a la latitud y el zoom dados (teselas de 256 px). */
+export const metrosPorPixel = (lat, z) => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** z;
+
 export function agrupar(puntos, z, px = 44) {
   const celdas = new Map();
   for (const it of puntos) {
@@ -90,7 +93,7 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
     el('button', { type: 'button', 'aria-label': 'Alejar', class: 'secundario redondo', onclick: () => zoom(-1) }, '−'));
   const attr = el('a', { class: 'mapa-attr', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, '© OpenStreetMap');
   cont.append(lienzo, capaPins, ctl, attr);
-  let c = { ...centro }, zoomAct = z, puntos = [], w = 1, h = 1, tm = null;
+  let c = { ...centro }, zoomAct = z, puntos = [], w = 1, h = 1, tm = null, yo = null;
   const imgs = new Map(), blobs = new Map(); // clave z/x/y -> <img>; url -> objectURL
   const dedo = new Map();
 
@@ -123,6 +126,15 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
   function pins() {
     capaPins.replaceChildren();
     const p0 = proyectar(c.lat, c.lon, zoomAct);
+    if (yo) { // tu posición: punto azul que parpadea y círculo con la incertidumbre del GPS
+      const p = proyectar(yo.lat, yo.lon, zoomAct), x = p.x - p0.x + w / 2, y = p.y - p0.y + h / 2;
+      const radio = Math.max(0, (yo.precision || 0) / metrosPorPixel(yo.lat, zoomAct));
+      if (x > -radio - 30 && y > -radio - 30 && x < w + radio + 30 && y < h + radio + 30) {
+        const r = el('div', { class: 'yo-radio', 'aria-hidden': 'true' }), d = el('div', { class: 'yo-punto', role: 'img', 'aria-label': `Tu posición (precisión ${Math.round(yo.precision || 0)} m)` });
+        for (const [e, t] of [[r, 2 * radio], [d, 0]]) { e.style.left = x + 'px'; e.style.top = y + 'px'; if (t) { e.style.width = t + 'px'; e.style.height = t + 'px'; } }
+        capaPins.append(r, d);
+      }
+    }
     for (const g of agrupar(puntos, zoomAct)) {
       const p = proyectar(g.lat, g.lon, zoomAct);
       const x = p.x - p0.x + w / 2, y = p.y - p0.y + h / 2;
@@ -183,6 +195,7 @@ export function crearMapa(cont, { urlTesela, alCambiar = () => {}, alElegir = ()
   return {
     centrar(lat, lon, nz = zoomAct) { c = { lat, lon }; zoomAct = clamp(nz, Z_MIN, Z_MAX); pintar(); avisar(); },
     marcar(lista) { puntos = lista; pins(); },
+    ponerYo(p) { yo = p; pins(); },
     vista: () => (tam(), { centro: { ...c }, z: zoomAct, limites: limitesVista(c, zoomAct, w, h) }),
     redibujar: () => { pintar(); avisar(); },
     destruir() { ro?.disconnect(); for (const u of blobs.values()) URL.revokeObjectURL(u); cont.replaceChildren(); },

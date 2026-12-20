@@ -107,6 +107,39 @@ class Puntos(unittest.TestCase):
         mala = self.denuncia("autor-ruido"); mala["motivo"] = "me cae mal"
         self.assertEqual(len(self.con_denuncias(P, [mala, self.denuncia("autor-tercero")])), 1)
 
+    # ---- mover el pin (kind 7778)
+    def mover(self, rol, nueva=(41.6524, -4.7240), donde=None, dia=21, nombre="Bar Sol"):
+        r = {"version_nucleo": "0.2", "nombre": nombre, "lat": 41.6521, "lon": -4.7243, "nueva_lat": nueva[0], "nueva_lon": nueva[1],
+             "ubicacion_autor": {"lat": (donde or nueva)[0], "lon": (donde or nueva)[1]}, "autor": nucleo.pub_ejemplo(rol), "fecha": f"2026-12-{dia}T10:00:00Z"}
+        r["firma"] = nucleo.firmar_registro(r, nucleo.clave_ejemplo(rol))
+        return r
+
+    def con_movimientos(self, props, movs):
+        ds.EVENTOS[:] = [evento(r, i + 1) for i, r in enumerate(props)] + [{**evento(r, 100 + i), "kind": 7778} for i, r in enumerate(movs)]
+        nodo._CACHE_PUNTOS["n"] = -1
+        return nodo.puntos_red()
+
+    def test_mover_el_pin_exige_dos_personas_que_coincidan(self):
+        P = [punto("autor-carta")]
+        una = self.con_movimientos(P, [self.mover("autor-ruido")])[0]
+        self.assertAlmostEqual(una["lat"], 41.6521, places=5, msg="con una sola propuesta no se mueve")
+        dos = self.con_movimientos(P, [self.mover("autor-ruido"), self.mover("autor-tercero", nueva=(41.65242, -4.72402))])[0]
+        self.assertAlmostEqual(dos["lat"], 41.65241, places=4)
+
+    def test_mover_el_pin_casos_que_no_cuentan(self):
+        P = [punto("autor-carta")]
+        # misma persona dos veces
+        self.assertAlmostEqual(self.con_movimientos(P, [self.mover("autor-ruido"), self.mover("autor-ruido", dia=22)])[0]["lat"], 41.6521, places=5)
+        # no coinciden (>40 m entre sí)
+        self.assertAlmostEqual(self.con_movimientos(P, [self.mover("autor-ruido"), self.mover("autor-tercero", nueva=(41.6530, -4.7240))])[0]["lat"], 41.6521, places=5)
+        # quien propone estaba lejos (>50 m) de la nueva posición
+        self.assertAlmostEqual(self.con_movimientos(P, [self.mover("autor-ruido", donde=(41.66, -4.72)), self.mover("autor-tercero", donde=(41.66, -4.72))])[0]["lat"], 41.6521, places=5)
+        # anteriores a la última propuesta del sitio
+        self.assertAlmostEqual(self.con_movimientos([punto("autor-carta", dia=22)], [self.mover("autor-ruido"), self.mover("autor-tercero")])[0]["lat"], 41.6521, places=5)
+        # más de 500 m: sería otro sitio
+        lejos = (41.66, -4.7243)
+        self.assertAlmostEqual(self.con_movimientos(P, [self.mover("autor-ruido", nueva=lejos), self.mover("autor-tercero", nueva=lejos)])[0]["lat"], 41.6521, places=5)
+
     def test_puntos_de_los_mezcla_con_los_del_archivo(self):
         self.poner(punto("autor-carta"), punto("autor-ruido"))
         ds.PUNTOS["extra"], lista = nodo.puntos_red, ds.PUNTOS["lista"]
@@ -172,7 +205,7 @@ class Curada(unittest.TestCase):
         puntos = sp.convertir({"elements": [{"type": "node", "lat": 41.65, "lon": -4.72, "tags": {"name": "Súper X", "shop": "supermarket"}}]})
         f, l = self.lista(puntos)
         self.assertEqual(ds.cargar_lista_curada(f, [l["curador"]]), 1)
-        self.assertEqual(ds.PUNTOS["curada"][0]["tareas"], ["precio", "oferta", "horario", "abierto", "contacto"])
+        self.assertEqual(ds.PUNTOS["curada"][0]["tareas"], ["precio", "oferta", "horario", "contacto"])
         import jsonschema
         esquema = json.loads((AQUI.parent / "schemas/listapuntos.schema.json").read_text(encoding="utf-8"))
         jsonschema.validate(l, esquema)

@@ -56,7 +56,7 @@ HEX64 = ds.HEX64
 PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$")  # prefijo de geohash (1 a 8 caracteres)
 MAX_ZONAS = 16
 TIPOS_NODO = ("fijo", "movil")
-KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO, KIND_DENUNCIA_PUNTO = 7772, 7775, 7774, 7776, 7777
+KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO = 7772, 7775, 7774, 7776, 7777, 7778
 GRACIA_AUDITORIA = 600   # s: un evento más reciente que esto aún puede no haber llegado a un vecino
 MIN_AUDITORIA = 3        # muestras mínimas para juzgar a un vecino
 UMBRAL_AUDITORIA = 0.8   # fracción de la muestra que un vecino debe tener para contar como réplica
@@ -172,7 +172,7 @@ def relevante(ev, zonas, ids_zona):
     (verificaciones y accesos) y SIEMPRE los borrados y retiradas (pequeños; así una réplica parcial nunca resucita lo retirado)."""
     if not zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO):
         return en_zona(ev, zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ids_zona for i in _destino_e(ev))
@@ -314,7 +314,7 @@ def admitir_sync(ev, ids_lote):
     cuelga de lo que ya tiene (o llega en el mismo lote) y los borrados y retiradas."""
     if not E.zonas or ev["kind"] in (KIND_BORRADO, KIND_RETIRADA):
         return True
-    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO):
+    if ev["kind"] in (KIND_EVIDENCIA, KIND_FUSION, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO):
         return en_zona(ev, E.zonas)
     if ev["kind"] in (KIND_VERIFICACION, KIND_ACCESO):
         return any(i in ds.IDS or i in ids_lote for i in _destino_e(ev))
@@ -652,6 +652,10 @@ RADIO_PUNTO_M = 150
 RADIO_DENUNCIA_M = 300      # una denuncia cuenta si quien denuncia dice estar a ≤300 m del sitio
 MIN_AUTORES = 1             # proponentes que hacen falta para listar un sitio (con 1, `validado` es false hasta que lo propone otra persona)
 DENUNCIAS_MIN = 2           # denuncias independientes que retiran un sitio de la lista de la red
+RADIO_MOVER_M = 50          # quien propone mover un pin debe estar a ≤50 m de la nueva posición
+COINCIDENCIA_MOVER_M = 40   # dos propuestas coinciden si sus posiciones están a ≤40 m
+MOVER_MIN = 2               # autores distintos que coinciden para mover un pin
+MOVER_MAX_M = 500           # un pin no se desplaza más de 500 m (más sería otro sitio)
 MOTIVOS_DENUNCIA = {"no_esta_aqui", "cerrado_definitivo", "nombre_incorrecto", "no_es_un_sitio"}
 _CACHE_PUNTOS = {"n": -1, "lista": []}
 
@@ -681,6 +685,19 @@ def _denuncia_valida(ev):
         return None
 
 
+def _movimiento_valido(ev):
+    try:
+        r = json.loads(ev["content"])
+        u = r["ubicacion_autor"]
+        if (r["autor"] != ev["pubkey"] or not nucleo.firma_valida(r, r["autor"], r["firma"]) or not 1 <= len(r["nombre"]) <= 100
+                or not isinstance(r["fecha"], str)
+                or not all(isinstance(x, (int, float)) and abs(x) <= 180 for x in (r["lat"], r["lon"], r["nueva_lat"], r["nueva_lon"], u["lat"], u["lon"]))):
+            return None
+        return r
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def puntos_red(minimo_autores=None, denuncias_min=None):
     """Puntos de interés que la red ha propuesto: registros `punto` con firma válida cuyo autor es el del evento, agrupados por
     nombre normalizado y cercanía (≤150 m). Un grupo se lista con ≥`MIN_AUTORES` autores (por defecto 1: lo propone una persona
@@ -704,6 +721,7 @@ def puntos_red(minimo_autores=None, denuncias_min=None):
         else:
             grupos.append({"clave": clave, "props": [r]})
     denuncias = [d for d in (_denuncia_valida(ev) for ev in ds.EVENTOS if ev["kind"] == KIND_DENUNCIA_PUNTO) if d]
+    movimientos = [m for m in (_movimiento_valido(ev) for ev in ds.EVENTOS if ev["kind"] == KIND_MOVER_PUNTO) if m]
     lista = []
     for g in grupos:
         ps = g["props"]
@@ -721,6 +739,22 @@ def puntos_red(minimo_autores=None, denuncias_min=None):
                 ultimas[d["autor"]] = d
         if len(ultimas) >= denuncias_min:
             continue
+        # Mover el pin: la última propuesta de cada autor (posterior a la última propuesta del sitio), hecha desde ≤50 m de la nueva
+        # posición y a ≤500 m de la actual; se mueve si MOVER_MIN autores distintos coinciden (≤40 m entre sí) con la más reciente.
+        mov = {}
+        for m in movimientos:
+            if (m["fecha"] >= ultima and lugar.normalizar_nombre(m["nombre"]) == g["clave"]
+                    and confianza.distancia_m({"lat": lat, "lon": lon}, m) <= RADIO_PUNTO_M
+                    and confianza.distancia_m({"lat": m["nueva_lat"], "lon": m["nueva_lon"]}, m["ubicacion_autor"]) <= RADIO_MOVER_M
+                    and confianza.distancia_m({"lat": lat, "lon": lon}, {"lat": m["nueva_lat"], "lon": m["nueva_lon"]}) <= MOVER_MAX_M
+                    and (m["autor"] not in mov or m["fecha"] > mov[m["autor"]]["fecha"])):
+                mov[m["autor"]] = m
+        for ancla in sorted(mov.values(), key=lambda m: m["fecha"], reverse=True):
+            a = {"lat": ancla["nueva_lat"], "lon": ancla["nueva_lon"]}
+            coinciden = [m for m in mov.values() if confianza.distancia_m(a, {"lat": m["nueva_lat"], "lon": m["nueva_lon"]}) <= COINCIDENCIA_MOVER_M]
+            if len(coinciden) >= MOVER_MIN:
+                lat, lon = sum(m["nueva_lat"] for m in coinciden) / len(coinciden), sum(m["nueva_lon"] for m in coinciden) / len(coinciden)
+                break
         tareas = list(dict.fromkeys(t for p in ps for t in p["tareas"]))[:6]
         lista.append({"nombre": ps[0]["nombre"][:100], "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas,
                       "validadores": len(autores) - 1, "validado": len(autores) >= 2, "g": ds._gh(lat, lon, 8)})

@@ -369,3 +369,22 @@ button.enlace { min-height: 0; padding: .1rem .5rem; font-size: .85rem; border-r
 .carril .fila.fila-franja { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fila-franja input[type="time"], .fila-franja select { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; }
 .fila-franja input[type="time"]::-webkit-date-and-time-value { text-align: center; min-width: 0; }
+
+/* Tu posición en el mapa: punto azul parpadeante y círculo de incertidumbre */
+.yo-radio { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: #2f7bff26; border: 1.5px solid #2f7bff80; pointer-events: none; min-width: 0; }
+.yo-punto { position: absolute; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: #1f6bff; border: 3px solid #fff; box-shadow: 0 0 0 0 #1f6bffaa, 0 1px 4px #0006; animation: yo-late 1.6s ease-out infinite; pointer-events: none; }
+@keyframes yo-late { 0% { box-shadow: 0 0 0 0 #1f6bffb0, 0 1px 4px #0006; } 70%, 100% { box-shadow: 0 0 0 14px #1f6bff00, 0 1px 4px #0006; } }
+@media (prefers-reduced-motion: reduce) { .yo-punto { animation: none; } }
+
+/* Mapa pequeño de la ficha para mover el pin: la mira fija en el centro */
+.mini-mapa { position: relative; height: 200px; border-radius: 14px; overflow: hidden; border: 1px solid var(--linea); }
+.mapa-mini { position: absolute; inset: 0; height: 100%; min-height: 0; }
+.mini-mapa .mira { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); border: 3px solid #e0262c; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 6px #0008; pointer-events: none; }
+.mini-mapa .mira::before, .mini-mapa .mira::after { content: ''; position: absolute; background: #e0262c; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.mini-mapa .mira::before { width: 2px; height: 40px; } .mini-mapa .mira::after { width: 40px; height: 2px; }
+
+/* Paneles de la ficha (mover el pin, denunciar): en columna; el de mover ocupa la ficha entera */
+#lugar-mover-panel, #lugar-denuncia { flex-direction: column; overflow: visible; }
+#lugar-mover-panel .grandes, #lugar-denuncia .grandes { display: flex; gap: .5rem; } #lugar-mover-panel .grandes button, #lugar-denuncia .grandes button { flex: 1; min-height: 44px; font-size: .9rem; }
+.lugar-cab:has(#lugar-mover-panel:not([hidden])) > :not(.lugar-tit):not(#lugar-mover-panel) { display: none; }
+.mapa-mini .pin { pointer-events: none; }

@@ -1262,6 +1262,79 @@ function abrirDenuncia() {
     $('#denuncia-enviar').disabled = d > RADIO_DENUNCIA_M;
   }).catch((e) => { $('#denuncia-gps').textContent = `Necesito tu ubicación (${e.message}).`; });
 }
+const RADIO_MOVER_M = 50; // para proponer una nueva posición hay que estar a menos de esto de ella
+/** Panel «El pin está desplazado»: mapa pequeño centrado en el sitio; se arrastra hasta poner la mira en el lugar correcto. */
+let mapaMover = null;
+function abrirMover() {
+  const s = sitioActual();
+  const panel = $('#lugar-mover-panel');
+  panel.hidden = false;
+  vaciar($('#mover-resultado'));
+  $('#mover-enviar').disabled = true;
+  if (!s) { $('#mover-gps').textContent = 'Este lugar no tiene nombre ni posición propios: no se puede mover.'; return; }
+  mapaMover?.destruir();
+  mapaMover = crearMapa($('#mapa-mover'), { urlTesela, centro: { lat: s.lat, lon: s.lon }, z: 18, alCambiar: comprobarMover });
+  mapaMover.marcar([{ lat: s.lat, lon: s.lon, estado: 'pend', sector: 'mixto', t: null }]); // el pin actual (gris) para ver cuánto se desplaza
+  if (ultimaPos) mapaMover.ponerYo({ lat: ultimaPos.lat, lon: ultimaPos.lon, precision: ultimaPos.precision || 0 });
+  comprobarMover();
+  vigilarYo(true); // si aún no había posición, esperamos a la primera
+  const esperar = setInterval(() => { if (!mapaMover || $('#lugar-mover-panel').hidden) return clearInterval(esperar); const q = miPosicion(); if (q) { mapaMover.ponerYo({ lat: q.lat, lon: q.lon, precision: q.precision || 0 }); comprobarMover(); } }, 1500);
+}
+/** Tu última posición válida (la del GPS vigilado o la de la captura), si es reciente. */
+const miPosicion = () => (ultimaPos && Date.now() - ultimaPos.t < 180000 ? ultimaPos : cap.ubicacion);
+function comprobarMover() {
+  const s = sitioActual();
+  if (!s || !mapaMover) return;
+  const c = mapaMover.vista().centro;
+  const desp = Math.round(distanciaM(c, s));
+  const pos = miPosicion();
+  const yo = pos && Math.round(distanciaM(pos, c));
+  let t = `La marca está a ${desp} m del pin actual.`;
+  let ok = desp >= 3 && desp <= 500;
+  if (desp > 500) t += ' Es demasiado: más de 500 m ya sería otro sitio.';
+  else if (desp < 3) t += ' Mueve el mapa hasta el lugar correcto.';
+  if (yo == null) { t += ' Comprobando tu ubicación…'; ok = false; }
+  else if (yo > RADIO_MOVER_M) { t += ` Tú estás a ${yo} m de la marca: acércate a menos de ${RADIO_MOVER_M} m.`; ok = false; }
+  $('#mover-gps').textContent = t;
+  $('#mover-enviar').disabled = !ok;
+}
+async function enviarMover() {
+  const s = sitioActual();
+  const out = $('#mover-resultado');
+  const pos = miPosicion();
+  if (cap.ocupado || !s || !pos || !mapaMover) return;
+  const c = mapaMover.vista().centro;
+  if (distanciaM(pos, c) > RADIO_MOVER_M) return;
+  vaciar(out);
+  cap.ocupado = true; $('#mover-enviar').disabled = true;
+  try {
+    const cfg = ajustes();
+    const { sk, pub } = claveDenuncia(`mover|${vis.lugarActual || ''}|${s.nombre}`); // una clave por sitio y móvil: rectificar sustituye, no suma
+    const r2 = (x) => Math.round(x * 1e6) / 1e6;
+    const r = { version_nucleo: VERSION_NUCLEO, nombre: String(s.nombre).slice(0, 100), lat: s.lat, lon: s.lon, nueva_lat: r2(c.lat), nueva_lon: r2(c.lon),
+      ubicacion_autor: { lat: Math.round(pos.lat * 1e4) / 1e4, lon: Math.round(pos.lon * 1e4) / 1e4 }, autor: pub, fecha: new Date().toISOString() };
+    r.firma = firmarRegistro(r, sk);
+    const err = validar(await esquema('movimientopunto'), r);
+    if (err.length) throw new Error(err.join('; '));
+    const params = { kind: KIND.moverPunto, content: JSON.stringify(r), tags: [['t', 'mover-punto'], ...etiquetasG(r.nueva_lat, r.nueva_lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
+    if (!pruebas()) {
+      const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
+      if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
+      await programarEnvio({ eventos: destinos.map((n) => ({ destino: { url: n.url, clave: n.clave }, params })) });
+      aviso('Propuesta programada: saldrá de forma anónima.');
+    } else {
+      const { resultados } = await publicarMinando(cfg.relays, params);
+      if (!resultados.some((x) => x.ok)) throw new Error('No se pudo publicar en ningún relay.');
+      aviso('Propuesta publicada.');
+    }
+    $('#lugar-mover-panel').hidden = true; mapaMover?.destruir(); mapaMover = null;
+    decir('Gracias. El pin se moverá cuando otra persona, en el sitio, confirme la misma posición.', 'contento');
+  } catch (e) {
+    out.append(el('p', { class: 'mal' }, e.message));
+  } finally {
+    cap.ocupado = false;
+  }
+}
 async function enviarDenuncia() {
   const s = sitioActual();
   const out = $('#denuncia-resultado');
@@ -1405,10 +1478,21 @@ function mapaCambio(v) {
   const clave = celdasQueCubren(v.limites).celdas.join();
   if (clave !== celdasPedidas) { celdasPedidas = clave; cargarExplorar(); } // otra zona: pide sus evidencias
 }
+/** Mientras se ve el mapa de Explorar, se vigila el GPS para pintar tu posición (punto azul + incertidumbre). */
+let vigiaYo = null;
+function vigilarYo(si) {
+  if (!si || !navigator.geolocation) { if (vigiaYo != null) { navigator.geolocation?.clearWatch(vigiaYo); vigiaYo = null; } return; }
+  if (vigiaYo != null) return;
+  vigiaYo = navigator.geolocation.watchPosition((p) => {
+    ultimaPos = { lat: p.coords.latitude, lon: p.coords.longitude, t: Date.now(), precision: p.coords.accuracy };
+    vis.mapa?.ponerYo({ lat: p.coords.latitude, lon: p.coords.longitude, precision: p.coords.accuracy });
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+}
 function mostrarModo(modo) {
   vis.modo = modo;
   vis.modoElegido = true;
   const m = modo === 'mapa';
+  vigilarYo(m);
   $('#mapa').hidden = !m;
   $('#lista').hidden = m;
   $('#mi-sitio').hidden = !m;
@@ -1890,6 +1974,9 @@ async function arrancar() {
   $('#lugar-salir').addEventListener('click', salirDelLugar);
   $('#lugar-fusionar').addEventListener('click', ofrecerFusion);
   $('#lugar-denunciar').addEventListener('click', abrirDenuncia);
+  $('#lugar-mover').addEventListener('click', abrirMover);
+  $('#mover-enviar').addEventListener('click', enviarMover);
+  $('#mover-cancelar').addEventListener('click', () => { $('#lugar-mover-panel').hidden = true; mapaMover?.destruir(); mapaMover = null; });
   $('#lugar-cerrado').addEventListener('click', () => { const s = sitioActual(); if (s) aportarDato(s.nombre, 'cerrado'); });
   // «Cerrado definitivamente» es la denuncia con ese motivo: con dos personas distintas cerca, el sitio se retira de la lista
   $('#lugar-cerrado-def').addEventListener('click', () => { abrirDenuncia(); $('#denuncia-motivo').value = 'cerrado_definitivo'; });

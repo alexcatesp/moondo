@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/moondo/schemas/movimientopunto.schema.json",
+  "title": "Propuesta de mover un punto de interés",
+  "description": "Alguien que está en el lugar dice que el pin de un sitio (`punto`) está desplazado y propone su posición correcta. Un nodo mueve el sitio cuando dos autores distintos (clave distinta por persona y por sitio), cada uno a ≤50 m de la posición que propone, coinciden en ella (≤40 m entre sí). El sitio se identifica igual que en `denunciapunto` (mismo nombre normalizado, ≤150 m). Mientras no haya confirmación, el pin no se mueve.",
+  "type": "object",
+  "required": ["version_nucleo", "nombre", "lat", "lon", "nueva_lat", "nueva_lon", "ubicacion_autor", "autor", "fecha", "firma"],
+  "additionalProperties": false,
+  "properties": {
+    "version_nucleo": {"type": "string", "pattern": "^\\d+\\.\\d+$"},
+    "nombre": {"type": "string", "minLength": 1, "maxLength": 100},
+    "lat": {"type": "number", "minimum": -90, "maximum": 90, "description": "Posición actual del sitio en la lista."},
+    "lon": {"type": "number", "minimum": -180, "maximum": 180},
+    "nueva_lat": {"type": "number", "minimum": -90, "maximum": 90, "description": "Dónde debería estar."},
+    "nueva_lon": {"type": "number", "minimum": -180, "maximum": 180},
+    "ubicacion_autor": {
+      "type": "object",
+      "required": ["lat", "lon"],
+      "additionalProperties": false,
+      "properties": {"lat": {"type": "number", "minimum": -90, "maximum": 90}, "lon": {"type": "number", "minimum": -180, "maximum": 180}},
+      "description": "Dónde estaba quien propone (GPS del móvil, redondeado). Cuenta solo si está a ≤50 m de la nueva posición."
+    },
+    "autor": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "fecha": {"type": "string", "format": "date-time"},
+    "firma": {"type": "string", "pattern": "^[a-f0-9]{128}$"}
+  }
+}
