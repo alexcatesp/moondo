@@ -707,7 +707,7 @@ function pintarNivel() {
     return decir(`${sector.etiqueta}: elige qué pasa.`, 'feliz');
   }
   for (const x of SECTORES) cont.append(el('button', { type: 'button', 'aria-label': x.etiqueta, onclick: () => { registrarUso(x.id); nav.sector = x.id; pintarNivel(); } }, tileCategoria(x), el('span', {}, x.etiqueta)));
-  cont.append(el('button', { type: 'button', class: 'alta', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
+  cont.append(el('button', { type: 'button', 'aria-label': 'Añadir un sitio', onclick: iniciarAlta }, tileCategoria({ familia: 'verde', icono: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><path d="M12 7.5v5M9.5 10h5"/></svg>' }), el('span', {}, 'Añadir un sitio')));
   decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
@@ -730,19 +730,21 @@ function iniciarAlta() {
   $('#nuevo-sitio').hidden = false;
   const sel = $('#nuevo-tipo');
   vaciar(sel);
-  for (const t of TIPOS_SITIO) sel.append(el('option', { value: t.id }, t.etiqueta));
+  cap.altaTipo = null;
+  $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = true;
+  const elegir = (t, b) => { cap.altaTipo = t.id; for (const x of sel.children) x.setAttribute('aria-pressed', String(x === b)); $('#nuevo-nombre').hidden = $('#nuevo-nombre-tit').hidden = false; $('#nuevo-nombre').focus(); listo(); };
+  for (const t of TIPOS_SITIO) { const b = el('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': t.etiqueta }, tileCategoria(t), el('span', {}, t.etiqueta)); b.addEventListener('click', () => elegir(t, b)); sel.append(b); }
   $('#nuevo-nombre').value = cap.nombreLugar || '';
   $('#nuevo-foto').disabled = true;
   $('#nuevo-gps').textContent = 'Obteniendo posición…';
   decir('Ponte en la puerta del sitio, dime cómo se llama y haz una foto donde se lea el nombre.', 'feliz');
-  const listo = () => { $('#nuevo-foto').disabled = !(cap.ubicacion && $('#nuevo-nombre').value.trim()); };
+  function listo() { $('#nuevo-foto').disabled = !(cap.ubicacion && cap.altaTipo && $('#nuevo-nombre').value.trim()); }
   ubicar().then(() => { $('#nuevo-gps').textContent = $('#estado-gps').textContent; listo(); })
     .catch((e) => { $('#nuevo-gps').textContent = `Necesito tu ubicación (${e.message}). Actívala y vuelve a intentarlo.`; });
   $('#nuevo-nombre').oninput = listo;
 }
 async function fotoDelRotulo() {
   cap.nombreLugar = $('#nuevo-nombre').value.trim().replace(/\s+/g, ' ').slice(0, 80);
-  cap.altaTipo = $('#nuevo-tipo').value;
   $('#nuevo-sitio').hidden = true;
   decir('Encuadra el rótulo para que se lea el nombre.', 'feliz');
   await abrirCamara(false);

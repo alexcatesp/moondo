@@ -639,15 +639,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 #inicio-captura .rejilla-cat button { font-size: var(--t-m); font-weight: 650; gap: .55rem; letter-spacing: -.005em; }
 #inicio-captura .rejilla-cat .cat-ico { width: 92px; height: 92px; border-radius: 30px; }
 #inicio-captura .rejilla-cat button:active .cat-ico { transform: scale(.93); }
-#inicio-captura .rejilla-cat button.alta { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: .75rem; min-height: 64px; padding: .4rem 1.2rem; border-radius: var(--r-l);
-  background: var(--superficie); border: 2px dashed color-mix(in srgb, var(--ok) 55%, var(--linea)); box-shadow: var(--sombra-s); }
-#inicio-captura .rejilla-cat button.alta .cat-ico { width: 44px; height: 44px; border-radius: 15px; } #inicio-captura .rejilla-cat button.alta .cat-ico svg { width: 26px; height: 26px; }
 @media (max-height: 700px) {
   #inicio-captura .rejilla-cat { gap: .9rem .6rem; }
   #inicio-captura .rejilla-cat .cat-ico { width: 64px; height: 64px; border-radius: 21px; } #inicio-captura .rejilla-cat .cat-ico svg { width: 36px; height: 36px; }
   #inicio-captura .rejilla-cat button { font-size: var(--t-s); gap: .35rem; }
   #inicio-captura .rejilla-cat:has(button:nth-child(6)) { grid-template-columns: repeat(3, 1fr); }
-  #inicio-captura .rejilla-cat button.alta { min-height: 52px; } #inicio-captura .rejilla-cat button.alta .cat-ico { width: 38px; height: 38px; }
   #p-donde .dos { display: none; }
 }
 .nivel-cab .redondo { width: 44px; min-height: 44px; font-size: 1.4rem; line-height: 1; color: var(--acento-txt); } .nivel-cab b { font-size: var(--t-l); font-weight: 800; letter-spacing: -.02em; }
@@ -685,3 +681,9 @@ select { appearance: none; -webkit-appearance: none; padding-right: 2.4rem; back
 .cb-acciones button { white-space: nowrap; padding: .2rem .3rem; }
 @media (max-width: 380px) { .cb-acciones button { font-size: .76rem; } }
 .nav-tarjetas .meta { font-size: var(--t-s); font-weight: 650; }
+
+/* Alta de un sitio: tipo de sitio en baldosas (3 por fila) y después el nombre */
+.tipos-sitio { grid-template-columns: repeat(3, 1fr); gap: .6rem .3rem; }
+.tipos-sitio button { font-size: .72rem; font-weight: 600; text-align: center; line-height: 1.15; gap: .3rem; border-radius: var(--r-m); padding: .3rem .1rem; border: 2px solid transparent; }
+.tipos-sitio .cat-ico { width: 54px; height: 54px; border-radius: 18px; } .tipos-sitio .cat-ico svg { width: 30px; height: 30px; }
+.tipos-sitio button[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, transparent); }

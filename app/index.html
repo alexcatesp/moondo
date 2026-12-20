@@ -114,8 +114,10 @@
             <h3>Añadir un sitio</h3>
             <p class="meta"><b>Tienes que estar en el lugar:</b> se usa tu ubicación actual como la del sitio y después harás una foto del rótulo como prueba.</p>
             <p id="nuevo-gps" class="meta" role="status"></p>
-            <select id="nuevo-tipo" aria-label="Tipo de sitio"></select>
-            <input id="nuevo-nombre" type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
+            <p class="meta"><b>1.</b> ¿Qué tipo de sitio es?</p>
+            <div id="nuevo-tipo" class="rejilla-cat tipos-sitio" role="group" aria-label="Tipo de sitio"></div>
+            <p class="meta" id="nuevo-nombre-tit" hidden><b>2.</b> ¿Cómo se llama?</p>
+            <input id="nuevo-nombre" hidden type="text" maxlength="80" placeholder="Nombre del sitio (como en el rótulo)" aria-label="Nombre del sitio" autocomplete="off">
             <p class="meta">Sin nombres de personas ni domicilios.</p>
             <div class="grandes"><button type="button" id="nuevo-foto" disabled>📷 Hacer foto del rótulo</button><button type="button" id="nuevo-cancelar" class="secundario">Cancelar</button></div>
           </div>
