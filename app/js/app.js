@@ -157,7 +157,7 @@ async function avanzar() {
   switch (cap.paso) {
     case 'foto': if (!cap.paginas.length) return fallo('Primero haz una foto con la cámara.'); break;
     case 'revisar':
-      if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras en tu foto…', 'pensando');
+      if (detectandoAlguna() || cap.paginas.some((p) => !p.base)) return decir('Un momento: sigo buscando caras…', 'pensando');
       break;
     case 'tipo':
       if (!cap.modulo) return fallo('Elige qué has fotografiado.');
@@ -248,7 +248,7 @@ async function abrirCamara(extra) {
 
 function alAnalizar(s) {
   if (!camara) return;
-  if (s.error) return decir('El análisis en directo no está disponible (' + s.error + '). Puedes hacer la foto igualmente: las caras se tapan después.', 'alerta');
+  if (s.error) return decir('El análisis en directo no está disponible (' + s.error + '). Puedes seguir igualmente: las caras se tapan después.', 'alerta');
   ultimoAnalisis = s;
   $('#disparar').disabled = false; // nunca se bloquea: las caras se difuminan
   decir(s.mensaje, s.estado);
@@ -274,7 +274,7 @@ async function disparar() {
     if (!camaraExtra) fijarFecha();
     cerrarCamara();
     await procesarArchivo(archivo, camaraExtra, pista);
-  } catch (e) { decir('No pude hacer la foto: ' + e.message, 'alerta'); }
+  } catch (e) { decir('No pude capturar: ' + e.message, 'alerta'); }
 }
 
 async function iniciarCaptura() {
@@ -392,7 +392,7 @@ async function procesarArchivo(archivo, extra, pista) {
   const viva = () => cap.paginas.includes(p); // si se quitó o se reinició, se abandona
   pintarPaginas();
   $('#estado-foto').textContent = `Preparando la ${nombre}…`;
-  decir('Mirando la foto con calma…', 'pensando');
+  decir('Mirando con calma…', 'pensando');
   try {
     const base = await cargarImagen(archivo);
     if (!viva()) return;
@@ -409,7 +409,7 @@ async function procesarArchivo(archivo, extra, pista) {
       $('#estado-foto').textContent = regiones.length
           ? `Se taparon ${regiones.length} cara(s). Revisa el resultado: el detector no ve caras pequeñas, de perfil o tapadas. Tapa a mano esas, y las matrículas, carteles o nombres.`
           : 'No se detectaron caras, pero el detector puede fallar (caras pequeñas, de perfil o tapadas). Revisa la imagen y tapa a mano lo que haga falta, incluidas matrículas, carteles y nombres.';
-      decir(regiones.length ? `He tapado ${regiones.length} cara(s). Revisa la imagen y tapa a mano lo que falte.` : 'Foto lista. Revisa que no se vea nada personal (matrículas, nombres…).', 'feliz');
+      decir(regiones.length ? `He tapado ${regiones.length} cara(s). Revisa y tapa a mano lo que falte.` : 'Listo. Revisa que no se vea nada personal (matrículas, nombres…).', 'feliz');
     } catch (e) {
       if (!viva()) return;
       p.detector = 'manual'; // se declarará tal cual en el registro
@@ -594,7 +594,7 @@ async function extraerHorario() {
   $('#datos').inert = true; $('#extraer').inert = true; document.querySelector('.barra-pasos').inert = true;
   $('#leyendo').hidden = false;
   estado.textContent = 'Leyendo el horario en tu móvil (la primera vez descarga unos 10 MB)…';
-  decir('Leyendo el horario… la foto no sale de tu móvil.', 'pensando');
+  decir('Leyendo el horario… nada sale de tu móvil.', 'pensando');
   try {
     // Todo en el dispositivo (OCR + reglas): la imagen anonimizada no se envía a ningún servidor.
     const lienzo = renderizar(cap.paginas[0].base, cap.paginas[0].regiones);
@@ -721,7 +721,7 @@ function pintarNivel() {
   cont.prepend(tit('En la calle'));
   cont.append(tit('Añadir un sitio nuevo'));
   for (const t of TIPOS_SITIO) cont.append(el('button', { type: 'button', 'aria-label': `Añadir ${t.etiqueta}`, onclick: () => iniciarAlta(t) }, tileCategoria(t), el('span', {}, t.corta || t.etiqueta)));
-  decir('¡Hola! ¿Qué quieres señalar? Un toque basta; la foto solo cuando aporta.', 'feliz');
+  decir('¡Hola! ¿Qué quieres señalar? Un toque basta.', 'feliz');
 }
 const sumarUso = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, (a[k] || 0) * 3 + (b[k] || 0)])); // lo mío pesa más que lo de la zona
 function atrasNivel() {
@@ -891,7 +891,7 @@ async function abrirRapida(c) {
   $('#rapida-etiqueta').textContent = c.etiqueta + (cap.nombreLugar ? ` · ${cap.nombreLugar}` : '');
   vaciar($('#rapida-resultado'));
   $('#rapida-publicar').disabled = true;
-  decir(c.esAlta ? 'Ponte en la puerta del sitio y confirma cuando el GPS afine: no hace falta foto.' : `${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
+  decir(c.esAlta ? 'Ponte en la puerta del sitio y confirma cuando el GPS afine: no hace falta nada más.' : `${c.etiqueta}: te ubico y publicas con un toque.`, 'feliz');
   if (elemento) {
     $('#rapida-mapa-lienzo').dataset.clave = '';
     const mapa = crearMapa($('#rapida-mapa-lienzo'), { urlTesela, centro: { lat: 41.41, lon: -4.59 }, z: 18 });
