@@ -57,7 +57,7 @@
       "primer_plano_persona",
       "menor"
     ],
-    "precision_ubicacion_m": 50
+    "precision_ubicacion_m": 10
   },
   "verificacion": {
     "metodos": [

@@ -1,6 +1,6 @@
 // Service worker mínimo: guarda el cascarón de la app y los recursos propios para uso sin conexión.
 // No intercepta peticiones a relays ni a servidores de imágenes (otros orígenes).
-const VERSION = 'moondo-mvp-85';
+const VERSION = 'moondo-mvp-86';
 const CASCARON = ['./', './index.html', './css/estilo.css', './js/app.js', './js/nucleo.js', './js/esquema.js', './js/nostr.js', './js/imagen.js', './js/formulario.js', './js/red.js', './js/privado.js', './js/anonimato.js', './js/oculto.js', './js/mapa.js', './js/trabajos.js', './js/completud.js', './js/comparar.js', './js/retos.js', './js/cache.js', './js/categorias.js', './js/lugar.js', './js/geohash.js', './js/envio.js', './js/camara.js', './js/escena.js', './js/mascota.js', './js/extraer.js', './js/idiomas.js', './js/documento.js', './vendor/noble.js', './data/indice.json', './manifest.webmanifest', './icono.svg', './icono-180.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CASCARON)).then(() => self.skipWaiting())); });

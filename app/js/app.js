@@ -651,6 +651,7 @@ function reiniciarCaptura() {
   cap.validando = null;
   cap.altaTipo = null; cap.altaSubtipo = null; ns.activo = false;
   $('#sitio').value = '';
+  $('#nuevo-nombre').value = ''; // el nombre del sitio anterior no debe quedar en el siguiente alta
   nav.categoria = null;
   $('#rapida').hidden = true;
   $('#nuevo-sitio').hidden = true;
@@ -759,6 +760,7 @@ const ALTA = { id: 'nuevo_sitio', etiqueta: 'Añadir un sitio', modulo: 'sitio.a
 // Dos botones abajo: ✕ cancela y ✓ confirma (solo activo con nombre y GPS <10 m).
 const ns = { gpsListo: false, t0: 0, activo: false };
 const PRECISION_ALTA_M = 10;
+const PRECISION_PIN_M = 10; // el pin de un sitio nuevo va donde está el GPS (≤10–20 m): redondearlo a 50–100 m lo desplazaba hasta ~70 m
 function iniciarAlta(tipo, subtipo = null) {
   tipo ||= tipoSitioPorId('comercio'); // (la ficha de un sitio sin tipo conocido)
   cap.preelegido = ALTA;
@@ -999,7 +1001,7 @@ async function publicarRapida() {
     const params = { kind: KIND.evidencia, content: JSON.stringify(registro), tags: [['t', registro.tipo], ...etiquetasG(registro.ubicacion.lat, registro.ubicacion.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
     const esElemento = (m.id === 'lugar.publico' || m.id === 'contenedor') && !rapidaCat.aviso_temporal; // (el alta de un sitio no abre ficha de elemento)
     const sectorPunto = rapidaCat.esAlta ? (tipoSitioPorId(cap.altaTipo)?.tareas ?? []) : rapidaCat.sector;
-    const tLocal = esElemento ? await analizar(crearEvento(params), [], cfg) : null; // para abrir su ficha al instante, aunque el envío sea diferido
+    const tLocal = (esElemento || rapidaCat.esAlta) ? await analizar(crearEvento(params), [], cfg) : null; // para abrir su ficha al instante, aunque el envío sea diferido
     if (!pruebas()) {
       const destinos = elegirDiversos(await nodosVivos(), { n: 3 });
       if (!destinos.length) throw new Error('No hay nodos de operadores de confianza a los que enviar de forma anónima.');
@@ -1017,7 +1019,9 @@ async function publicarRapida() {
     await corroborarSiProcede(registro);
     decir('¡Gracias! Otras personas la confirmarán o dirán que ya no está.', 'contento');
     cap.ocupado = false;
+    const poiNuevo = rapidaCat.esAlta ? { nombre: registro.ubicacion.nombre, lat: registro.ubicacion.lat, lon: registro.ubicacion.lon, tareas: sectorPunto } : null;
     cerrarRapida(true);
+    if (poiNuevo && tLocal?.id) { vis.extra = [tLocal]; vis.modoElegido = true; verFichaPoi(poiNuevo); return; } // un sitio recién creado lleva a su ficha: ahí se añaden horario, contacto, carta…
     if (tLocal?.id) { vis.extra = [tLocal]; vis.abrirId = tLocal.id; vis.modoElegido = true; ir('explorar'); mostrarModo('tarjetas'); } // un elemento recién creado lleva a su ficha: ahí se marca una avería, se confirma, etc.
   } catch (e) {
     out.append(el('p', { class: 'error' }, e.message));
@@ -1029,7 +1033,7 @@ function ubicacionManual() {
   const num = (s) => (/^\s*-?\d+([.,]\d+)?\s*$/.test(s) ? parseFloat(s.replace(',', '.')) : NaN);
   const lat = num($('#lat').value), lon = num($('#lon').value);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { cap.ubicacion = null; return; }
-  const prec = cap.modulo?.perfil_privacidad.precision_ubicacion_m ?? 100;
+  const prec = cap.preelegido?.id === 'nuevo_sitio' ? PRECISION_PIN_M : (cap.modulo?.perfil_privacidad.precision_ubicacion_m ?? 100);
   const sitio = ($('#sitio').value.trim() || cap.nombreLugar || '').slice(0, 80);
   cap.ubicacion = { ...redondearUbicacion(lat, lon, prec), ...(sitio ? { nombre: sitio } : {}) };
   $('#publicada').textContent = `Posición publicada: ${cap.ubicacion.lat}, ${cap.ubicacion.lon} (±${prec} m)`;
