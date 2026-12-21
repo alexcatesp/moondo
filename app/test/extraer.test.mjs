@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsearCarta, sanearExtraccion, sanearHorario, parsearHorario } from '../js/extraer.js';
+import { parsearCarta, parsearTicket, sanearExtraccion, sanearHorario, parsearHorario } from '../js/extraer.js';
 
 test('parsearCarta: precios con puntos de relleno, €, coma/punto y secciones', () => {
   const r = parsearCarta('BOCADILLOS\nBocadillo de lomo .......... 5,50 €\nCaña 1,80€\nPOSTRES:\nTarta de queso 4.50');
@@ -109,4 +109,32 @@ test('idiomasDeZona: español e inglés siempre; el resto según las coordenadas
   assert.deepEqual(idiomasDeZona(38.72, -9.14), ['spa', 'eng', 'por'], 'Lisboa');
   assert.deepEqual(idiomasDeZona(48.85, 2.35), ['spa', 'eng', 'fra'], 'París');
   assert.deepEqual(idiomasDeZona(NaN, 0), ['spa', 'eng']);
+});
+
+test('parsearTicket: cantidades, total y sin ruido (texto tal como lo lee el OCR)', () => {
+  const r = parsearTicket('BAR EL PUENTE\nC/ Mayor 12 - Valladolid\nMesa 4\n\n2 Menu del dia          26,00\n1 Agua 50 cl             1,80\n1 Cafe solo               1,50\n1 Flan casero             3,20\n\nTOTAL EUR               32,50\nIVA incluido 10%');
+  assert.deepEqual(r.items, [
+    { nombre: 'Menu del dia', cantidad: 2, precio: 26 },
+    { nombre: 'Agua 50 cl', cantidad: 1, precio: 1.8 },
+    { nombre: 'Cafe solo', cantidad: 1, precio: 1.5 },
+    { nombre: 'Flan casero', cantidad: 1, precio: 3.2 },
+  ]);
+  assert.equal(r.total, 32.5);
+  assert.equal(r.totalLeido, true);
+  assert.equal(r.moneda, 'EUR');
+});
+
+test('parsearTicket: servicio aparte, IVA y forma de pago no son productos, y «2 x 1,30  2,60» toma el importe de la línea', () => {
+  const r = parsearTicket('Fecha: 21/12/2026 13:45\n2 x Caña 1,30  2,60\nTortilla  8,00 €\nSubtotal 10,60\nServicio 1,06\nIVA 10% 0,97\nTOTAL A PAGAR 11,66\nEfectivo 20,00\nCambio 8,34');
+  assert.deepEqual(r.items.map((i) => [i.nombre, i.cantidad, i.precio]), [['Caña', 2, 2.6], ['Tortilla', undefined, 8]]);
+  assert.equal(r.servicio, 1.06);
+  assert.equal(r.total, 11.66);
+});
+
+test('parsearTicket: sin línea de total, se usa la suma; sin nada legible, no inventa', () => {
+  const r = parsearTicket('Bocadillo 4,50\nCerveza 2,00');
+  assert.equal(r.total, 6.5);
+  assert.equal(r.totalLeido, false);
+  const v = parsearTicket('Gracias por su visita\nVuelva pronto');
+  assert.deepEqual(v.items, []);
 });

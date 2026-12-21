@@ -106,7 +106,9 @@
             <div id="como" class="como" hidden>
               <button type="button" id="como-mano">✍ Escribir los datos</button>
               <button type="button" id="como-foto" class="secundario">📷 Con foto de la etiqueta o la carta</button>
-              <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.</p>
+              <button type="button" id="como-digital" class="secundario" hidden>🧾 Subir ticket digital (PDF o captura)</button>
+              <input type="file" id="archivo-digital" accept="application/pdf,image/png,image/jpeg,image/webp" hidden>
+              <p class="meta">Con foto: solo cámara en directo y con tu ubicación (nada de galería). Se anonimiza en tu móvil, se leen los datos y la foto se descarta.<span id="como-digital-nota" hidden> Un ticket digital (PDF o captura) también vale: se marca como «digital» porque no se puede comprobar con la cámara y pesa menos.</span></p>
             </div>
           </div>
           <div id="nuevo-sitio" class="rapida gesto" hidden aria-label="Añadir un sitio">

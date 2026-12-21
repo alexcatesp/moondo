@@ -27,7 +27,8 @@
         "contradicciones": { "type": "integer", "minimum": 0, "description": "Verificadores distintos que contradicen, de cualquier método válido." },
         "caducada": { "type": "boolean" },
         "cumple_minimo_modulo": { "type": "boolean", "description": "Corroboraciones independientes >= 'corroboraciones_minimas' del módulo." },
-        "ignoradas": { "type": "integer", "minimum": 0, "description": "Verificaciones descartadas (firma inválida, autocorroboración, fuente oficial no reconocida...)." }
+        "ignoradas": { "type": "integer", "minimum": 0, "description": "Verificaciones descartadas (firma inválida, autocorroboración, fuente oficial no reconocida...)." },
+        "origen_digital": { "type": "boolean", "description": "La evidencia salió de un documento digital (PDF o captura), no de la cámara en directo: el algoritmo de referencia la pondera a la mitad y no la admite como corroboración de otra." }
       }
     },
     "estado_vigente": { "type": ["string", "null"] },

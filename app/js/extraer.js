@@ -66,6 +66,40 @@ export function parsearCarta(texto) {
   return { moneda, items, descartadas };
 }
 
+// ------------------------------------------------------------ tickets (restaurante.ticket)
+// Líneas de un ticket que llevan un número pero no son un producto: mesa, fecha, teléfono, impuestos, forma de pago…
+const NO_ES_PRODUCTO = /^(mesa|cubiertos?|comensales|camarero|atendido|cajero|caja|fecha|hora|tel|tlf|telefono|cp|c\.p|cif|nif|n[ºo°.]\s|num|factura|ticket|simplificada|sub\s*-?total|base|iva|i\.v\.a|igic|cuota|entregad|efectivo|cambio|tarjeta|visa|mastercard|pagad|devol|descuent|dto|redondeo)/;
+const ES_TOTAL = /^(total|importe|a pagar|neto)/;
+const ES_SERVICIO = /^(servicio|propina|tasa de servicio)/;
+
+/** Texto de OCR (o de un modelo) de UN ticket -> {moneda, items:[{nombre, cantidad?, precio}], total, servicio, descartadas}.
+ * `precio` es el de la línea (la última cifra: «2 x 1,30  2,60» -> 2,60); `total` es el de la línea «TOTAL» (si no sale, la suma). */
+export function parsearTicket(texto) {
+  const moneda = /€|\beur(?:os?)?\b/i.test(texto) || !/[$£]/.test(texto) ? 'EUR' : /£/.test(texto) ? 'GBP' : 'USD';
+  const { fin: PRECIO_FIN } = regexes(/\d\s?[.,]\s?\d{2}\b/.test(texto));
+  const items = [];
+  let total = null, servicio = null, descartadas = 0;
+  for (const l of texto.split(/\r?\n/).map((x) => x.replace(/[.·…_]{2,}/g, ' ').replace(/€\s*(\d)/g, '$1 €').replace(/[\t|]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    const m = PRECIO_FIN.exec(l);
+    const nombreCrudo = m ? l.slice(0, m.index).trim() : '';
+    if (!m || !nombreCrudo) { descartadas++; continue; }
+    const importe = numeros(m[1]).at(-1);
+    if (!precioValido(importe) && !(importe === 0)) { descartadas++; continue; }
+    const clave = sinTildes(nombreCrudo);
+    if (ES_TOTAL.test(clave) && !/\b(iva|base|cuota)\b/.test(clave)) { total = Math.round(importe * 100) / 100; continue; }
+    if (ES_SERVICIO.test(clave)) { servicio = Math.round(importe * 100) / 100; continue; }
+    if (NO_ES_PRODUCTO.test(clave) || !precioValido(importe)) { descartadas++; continue; }
+    let nombre = nombreCrudo, cantidad;
+    const q = /^(\d{1,2})\s*[xX×]?\s+(?=\p{L})/u.exec(nombre);
+    if (q && Number(q[1]) >= 1) { cantidad = Number(q[1]); nombre = nombre.slice(q[0].length); }
+    nombre = nombre.replace(/[\s:;,\-–—./|]+$/u, '').replace(/^[\s\-–—.*•]+/u, '').trim();
+    if (!/\p{L}{2}/u.test(nombre) || nombre.length > 100 || items.length >= MAX_ITEMS) { descartadas++; continue; }
+    items.push({ nombre, ...(cantidad ? { cantidad } : {}), precio: Math.round(importe * 100) / 100 });
+  }
+  const suma = Math.round(items.reduce((t, i) => t + i.precio, 0) * 100) / 100;
+  return { moneda, items, total: total ?? suma, totalLeido: total != null, servicio, descartadas };
+}
+
 /** Limpia lo que devuelva cualquier motor para que cumpla el módulo; lo dudoso se descarta. */
 export function sanearExtraccion(crudo) {
   const r = { moneda: /^[A-Z]{3}$/.test(crudo?.moneda) ? crudo.moneda : 'EUR', items: [] };
@@ -107,8 +141,11 @@ function cargarOcr(progreso, idiomas = ['spa']) {
   return ocrPromesas.get(lang);
 }
 
-function paraOcr(canvas) {
-  const k = Math.min(1.5, 1800 / Math.max(canvas.width, canvas.height));
+function paraOcr(canvas, digital = false) {
+  // Una foto (≤1280 px) se amplía hasta 1800 (como mucho 1,5×). Un documento digital (un ticket en PDF o captura) llega pequeño y nítido:
+  // se amplía hasta 3× para que el OCR no pierda las cifras, y uno grande (un ticket largo, hasta 3200 px) se lee tal cual.
+  const mayor = Math.max(canvas.width, canvas.height);
+  const k = Math.min(digital ? 3 : 1.5, Math.min(3200, Math.max(1800, mayor)) / mayor);
   const c = document.createElement('canvas');
   c.width = Math.round(canvas.width * k);
   c.height = Math.round(canvas.height * k);
@@ -118,11 +155,12 @@ function paraOcr(canvas) {
   return c;
 }
 
-export async function extraerConOcr(canvas, progreso) {
+/** `analizar` convierte el texto en datos: `parsearCarta` (por defecto) o `parsearTicket`. */
+export async function extraerConOcr(canvas, progreso, analizar = parsearCarta, { digital = false } = {}) {
   const w = await cargarOcr(progreso);
   await w.setParameters({ preserve_interword_spaces: '1' });
-  const { data } = await w.recognize(paraOcr(canvas));
-  return { ...parsearCarta(data.text), texto: data.text, motor: 'OCR en el móvil (Tesseract)' };
+  const { data } = await w.recognize(paraOcr(canvas, digital));
+  return { ...analizar(data.text), texto: data.text, motor: 'OCR en el móvil (Tesseract)' };
 }
 
 // ------------------------------------------------------------ modelo de visión (Ollama, opcional)

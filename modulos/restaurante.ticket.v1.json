@@ -91,6 +91,7 @@
     ],
     "formato_original": "imagen_normal",
     "max_imagenes": 1,
+    "admite_digital": true,
     "imagen": "opcional"
   },
   "extraccion": {

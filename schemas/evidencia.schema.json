@@ -189,6 +189,14 @@
         "version_extractor": {
           "type": "string"
         },
+        "origen": {
+          "enum": [
+            "camara_directa",
+            "digital"
+          ],
+          "default": "camara_directa",
+          "description": "De dónde viene la imagen que se leyó: 'camara_directa' (por defecto) o 'digital' (un PDF o una captura de pantalla subidos, p. ej. un ticket que ya se recibió digital). Un origen digital NO se puede comprobar por cámara en directo: el consumidor debe darle menos peso. Solo lo admiten los módulos con 'captura.admite_digital', y exige imagen descartada y extracción por IA."
+        },
         "confianza_extraccion": {
           "type": "number",
           "minimum": 0,

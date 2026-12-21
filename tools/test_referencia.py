@@ -64,6 +64,30 @@ class Integracion(unittest.TestCase):
             d = leer(p); d.pop("medicion"); escribir(p, d)
         self.assertNotEqual(self.correr(m), 0)
 
+    def test_origen_digital_exige_modulo_que_lo_admita(self):
+        def m(r):
+            p = r / "examples/evidencia-carta.json"
+            d = leer(p); d["metodo_obtencion"]["origen"] = "digital"; escribir(p, d)
+        self.assertNotEqual(self.correr(m), 0)  # carta.restaurante no declara captura.admite_digital
+
+    def test_origen_digital_en_modulo_que_lo_admite_es_valido(self):
+        def m(r):
+            pm = r / "modulos/carta.restaurante.v1.json"
+            d = leer(pm); d["captura"]["admite_digital"] = True; escribir(pm, d)
+            p = r / "examples/evidencia-carta.json"
+            d = leer(p); d["metodo_obtencion"]["origen"] = "digital"; d.pop("imagenes_adicionales", None); escribir(p, d)  # el ejemplo lleva páginas sin descartar
+            subprocess.run([sys.executable, str(r / "tools/sincronizar_app.py")], check=True, capture_output=True)
+        self.assertEqual(self.correr(m), 0)
+
+    def test_origen_digital_exige_extraccion_e_imagen_descartada(self):
+        def m(r):
+            pm = r / "modulos/carta.restaurante.v1.json"
+            d = leer(pm); d["captura"]["admite_digital"] = True; escribir(pm, d)
+            p = r / "examples/evidencia-carta.json"
+            d = leer(p); d["metodo_obtencion"] = {"metodo": "manual", "origen": "digital"}; escribir(p, d)
+            subprocess.run([sys.executable, str(r / "tools/sincronizar_app.py")], check=True, capture_output=True)
+        self.assertNotEqual(self.correr(m), 0)
+
     def test_incertidumbre_negativa(self):
         def m(r):
             p = r / "examples/evidencia-ruido.json"
@@ -263,6 +287,29 @@ class Politicas(unittest.TestCase):
             vs.append(firmado(v, rol, "verificador"))
         s = confianza.calcular(self.desp, vs, [], por_id, self.vigentes, mod, AHORA)
         self.assertEqual(s["desglose"]["corroboraciones_independientes"], 1)
+
+    def test_origen_digital_pesa_la_mitad_y_no_corrobora(self):
+        mod = leer(RAIZ / "modulos/urbano.desperfecto.v1.json")
+        base = {"version_nucleo": "0.2", "evidencia_sha256": nucleo.id_registro(self.desp), "verificador": "", "metodo": "comprobacion_maquina",
+                "resultado": "confirma", "fecha": "2026-12-19T00:00:00Z", "firma": ""}
+        v = firmado(base, "verificador", "verificador")
+        normal = confianza.calcular(self.desp, [v], [], {}, self.vigentes, mod, AHORA)
+        self.assertFalse(normal["desglose"]["origen_digital"])
+        # la misma evidencia, declarada digital (se vuelve a firmar: cambia su id, así que la verificación apunta a la nueva)
+        dig = dict(self.desp); dig["metodo_obtencion"] = dict(self.desp["metodo_obtencion"], origen="digital")
+        dig = firmado(dig, "autor-desperfecto", "autor")
+        v2 = firmado(dict(base, evidencia_sha256=nucleo.id_registro(dig)), "verificador", "verificador")
+        digital = confianza.calcular(dig, [v2], [], {}, self.vigentes, mod, AHORA)
+        self.assertTrue(digital["desglose"]["origen_digital"])
+        self.assertAlmostEqual(digital["puntuacion"], normal["puntuacion"] * confianza.FACTOR_DIGITAL, places=4)
+        # y una evidencia digital no sirve de corroboración independiente de otra
+        segunda = leer(RAIZ / "examples/evidencia-desperfecto-corroboracion.json")
+        segunda_dig = firmado(dict(segunda, metodo_obtencion=dict(segunda["metodo_obtencion"], origen="digital")), "autor-desperfecto-2", "autor")
+        for corr, esperadas in ((segunda, 1), (segunda_dig, 0)):
+            c = {"version_nucleo": "0.2", "evidencia_sha256": nucleo.id_registro(self.desp), "verificador": "", "metodo": "corroboracion_independiente",
+                 "resultado": "confirma", "evidencia_corroborante_sha256": nucleo.id_registro(corr), "fecha": "2026-12-19T00:00:00Z", "firma": ""}
+            s = confianza.calcular(self.desp, [firmado(c, "verificador", "verificador")], [], {nucleo.id_registro(corr): corr}, self.vigentes, mod, AHORA)
+            self.assertEqual(s["desglose"]["corroboraciones_independientes"], esperadas)
 
     def test_contradiccion_por_corroboracion_exige_evidencia_valida(self):
         mod = leer(RAIZ / "modulos/urbano.desperfecto.v1.json")

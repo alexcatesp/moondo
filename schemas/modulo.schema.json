@@ -71,6 +71,11 @@
           "default": 1,
           "description": "Imágenes máximas por evidencia (la principal más las adicionales). Por defecto 1."
         },
+        "admite_digital": {
+          "type": "boolean",
+          "default": false,
+          "description": "Si la evidencia puede salir de un documento digital (PDF o captura de pantalla subidos, como un ticket recibido por correo) en lugar de la cámara en directo. Se declara en 'metodo_obtencion.origen = digital' y el consumidor le da menos peso."
+        },
         "imagen": {
           "enum": [
             "obligatoria",

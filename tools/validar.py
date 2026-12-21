@@ -236,6 +236,13 @@ def main():
                     print(f"AVISO {msg}")
         med = m.get("medicion")
         mo = ev["metodo_obtencion"]
+        if mo.get("origen") == "digital":
+            if not m.get("captura", {}).get("admite_digital"):
+                falla(f"{ruta.name}: el módulo {ev['esquema_ref']} no admite origen digital (captura.admite_digital)")
+            if mo["metodo"] != "extraccion_ia":
+                falla(f"{ruta.name}: un origen digital exige metodo 'extraccion_ia' (se lee del documento)")
+            if not imagenes or not all(i.get("descartada") for i in imagenes):
+                falla(f"{ruta.name}: un origen digital exige imagen descartada (solo su huella)")
         if mo["metodo"] == "medicion" and not med:
             falla(f"{ruta.name}: metodo 'medicion' en un módulo sin bloque 'medicion'")
         if med:

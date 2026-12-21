@@ -59,7 +59,7 @@ export const SECTORES = [
   ] },
   { id: 'restaurantes', etiqueta: 'Restaurantes', oculto: true, familia: 'rosa', tareas: ['carta', 'ticket'], icono: T('<path d="M7 3v8a2 2 0 0 0 2 2v8"/><path d="M5 3v6M9 3v6"/><path d="M17 3c-2 2-2.5 5-2.5 8h2.5v10"/>'), categorias: [
     cat('carta', 'Carta', 'rosa', 'carta.restaurante', 'datos', '<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/>'),
-    cat('ticket', 'Ticket', 'rosa', 'restaurante.ticket', 'datos', '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>', { etiqueta_dato: 'ticket' }),
+    cat('ticket', 'Ticket', 'rosa', 'restaurante.ticket', 'datos', '<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6"/>', { etiqueta_dato: 'ticket', digital: true }), // `digital`: además de la foto en directo, admite un PDF o una captura del ticket (módulo con captura.admite_digital)
   ] },
   { id: 'supermercado', etiqueta: 'Supermercado', oculto: true, familia: 'azul', tareas: ['precio', 'oferta'], icono: T('<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>'), categorias: [
     cat('precio', 'Precio', 'azul', 'supermercado.precios', 'datos', '<path d="M20 12l-8 8-9-9V4h7z"/><circle cx="7.5" cy="8.5" r="1.2"/>'),

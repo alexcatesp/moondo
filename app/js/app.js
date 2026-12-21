@@ -3,7 +3,8 @@ import { idRegistro, firmarRegistro, firmaValida, nuevaClave, publicaDe, fecha, 
 import { validar } from './esquema.js';
 import { formularioDatos } from './formulario.js';
 import { idiomasDeZona } from './idiomas.js';
-import { detectarVision, extraerConVision, extraerHorarioConOcr, extraerConOcr, clasificarConVision } from './extraer.js';
+import { tipoDeDocumento, pdfAImagen, LADO_DIGITAL } from './documento.js';
+import { detectarVision, extraerConVision, extraerHorarioConOcr, extraerConOcr, clasificarConVision, parsearTicket } from './extraer.js';
 import { cargarImagen, detectarCaras, renderizar, resumenPii, exportar, DETECTOR_VERSION, DETECTOR_MANUAL } from './imagen.js';
 import { crearMascota, ponerEstado } from './mascota.js';
 import { abrirCamara as abrirCam, camaraDisponible } from './camara.js';
@@ -106,7 +107,7 @@ function ir(pestana) {
 
 // ------------------------------------------------------------ CAPTURAR
 // Una publicación puede tener varias páginas (si el módulo lo admite): cada una con su base, sus zonas tapadas y su detección.
-const cap = { paso: 'foto', mensajeTipo: '', modulo: null, paginas: [], idx: 0, tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, token: 0 };
+const cap = { digital: false, paso: 'foto', mensajeTipo: '', modulo: null, paginas: [], idx: 0, tipoHerramienta: 'matricula', form: null, ubicacion: null, ocupado: false, token: 0 };
 const pag = () => cap.paginas[cap.idx];
 const detectandoAlguna = () => cap.paginas.some((p) => p.detectando);
 const maxImagenes = () => cap.modulo?.captura?.max_imagenes ?? 1;
@@ -170,6 +171,7 @@ async function avanzar() {
       if (cap.preelegido?.id === 'nuevo_sitio' && !cap.ubicacion.nombre) return fallo('Escribe el nombre del sitio tal como sale en el rótulo.');
       break;
     case 'datos': {
+      if (cap.digital && !cap.extractor) return fallo('Pulsa «Rellenar desde la foto» para extraer los datos del ticket digital.');
       if (cap.extractor && !pruebas() && !$('#revisado-ext').checked) return fallo('Marca que has comprobado los datos con la foto.');
       const err = validar(cap.modulo.esquema_datos, cap.form.obtener());
       if (err.length) return fallo('Faltan datos: ' + err[0]);
@@ -290,6 +292,8 @@ async function iniciarCaptura() {
   $('#sitio').addEventListener('input', ubicacionManual);
   $('#como-foto').addEventListener('click', iniciarConFoto);
   $('#como-mano').addEventListener('click', iniciarManual);
+  $('#como-digital').addEventListener('click', () => $('#archivo-digital').click()); // el selector debe abrirse dentro del gesto del toque
+  $('#archivo-digital').addEventListener('change', alElegirDocumento);
   pintarCategorias();
   $('#cerrar-camara').addEventListener('click', () => { cerrarCamara(); decir('Vale. Cuando quieras, abre la cámara.', 'feliz'); });
   $('#disparar').addEventListener('click', disparar);
@@ -394,12 +398,22 @@ async function procesarArchivo(archivo, extra, pista) {
   $('#estado-foto').textContent = `Preparando la ${nombre}…`;
   decir('Mirando con calma…', 'pensando');
   try {
-    const base = await cargarImagen(archivo);
+    const base = await cargarImagen(archivo, cap.digital ? LADO_DIGITAL : undefined);
     if (!viva()) return;
     p.base = base;
     irPaso('revisar');
     if (!extra) $('#estado-tipo').textContent = 'Si hay un modelo de visión, te propondrá opciones cuando acabe de buscar caras.';
     pintar();
+    if (cap.digital) {
+      // Un documento digital (ticket en PDF o captura) no es una foto de gente: el detector confunde columnas de cifras con caras y las pixela sin poder destaparlas.
+      // Solo revisión manual, y así se declara en el registro (`detector_version: manual`).
+      p.detector = 'manual';
+      $('#estado-foto').textContent = 'Es un documento digital: no busco caras (el detector confunde las cifras con caras). Tapa a mano tu nombre, el número de tarjeta, el CIF o cualquier dato personal.';
+      decir('Revisa el ticket y tapa a mano lo personal: nombre, tarjeta, CIF…', 'feliz');
+      p.detectando = false;
+      pintar();
+      return;
+    }
     $('#estado-foto').textContent = `Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.`;
     try {
       const { regiones, primerPlano } = await detectarCaras(base);
@@ -542,7 +556,8 @@ async function extraerDatos() {
     if (caducada()) return;
     if (vision && !esLocal(vision.url) && !confirm(`Las imágenes anonimizadas se enviarán a ${vision.url} para leerlas. ¿Continuar?`)) return;
     const todos = [];
-    let moneda = null, motor = '';
+    let moneda = null, motor = '', totalLeido = null, servicioLeido = null;
+    const esTicket = cap.modulo?.id === 'restaurante.ticket';
     for (const [i, lienzo] of lienzos.entries()) {
       const donde = lienzos.length > 1 ? ` (página ${i + 1} de ${lienzos.length})` : '';
       let r = null;
@@ -552,7 +567,9 @@ async function extraerDatos() {
       }
       if (!r || !r.items.length) {
         estado.textContent = `Leyendo la carta${donde} en tu móvil (la primera vez descarga unos 10 MB)…`;
-        r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo la carta${donde} en tu móvil… ${Math.round(m.progress * 100)} %`; });
+        r = await extraerConOcr(lienzo, (m) => { if (m.status === 'recognizing text') estado.textContent = `Leyendo ${esTicket ? 'el ticket' : 'la carta'}${donde} en tu móvil… ${Math.round(m.progress * 100)} %`; }, esTicket ? parsearTicket : undefined, { digital: cap.digital });
+        if (r.totalLeido) totalLeido = r.total;
+        if (r.servicio != null) servicioLeido = r.servicio;
       }
       if (caducada()) return;
       moneda ||= r.moneda;
@@ -565,7 +582,7 @@ async function extraerDatos() {
     const props = cap.modulo?.esquema_datos?.properties ?? {};
     const permitidos = Object.keys(props.items?.items?.properties ?? { nombre: 1, precio: 1 });
     const lineas = todos.map((it) => Object.fromEntries(Object.entries(it).filter(([k]) => permitidos.includes(k))));
-    cap.form.rellenar({ moneda: moneda || 'EUR', items: lineas, ...('total' in props ? { total: Math.round(todos.reduce((t, i) => t + i.precio, 0) * 100) / 100 } : {}) });
+    cap.form.rellenar({ moneda: moneda || 'EUR', items: lineas, ...('total' in props ? { total: totalLeido ?? Math.round(todos.reduce((t, i) => t + i.precio, 0) * 100) / 100 } : {}), ...(servicioLeido != null && 'propina_o_servicio' in props ? { propina_o_servicio: servicioLeido } : {}) });
     cap.extractor = motor || 'extractor desconocido'; // se anota en metodo_obtencion.version_extractor
     $('#revision-extraccion').hidden = false; $('#revisado-ext').checked = false;
     decir(`Listo: he leído ${todos.length} producto(s). Revísalos antes de publicar.`, 'contento');
@@ -627,6 +644,7 @@ function reiniciarCaptura() {
   cap.modulo = null;
   cap.form = null;
   cap.sinFoto = false;
+  cap.digital = false;
   cap.preelegido = null;
   cap.nombreLugar = null;
   cap.corroborar = null;
@@ -707,6 +725,7 @@ function pintarNivel() {
   const sector = nav.sector && sectorPorId(nav.sector), c = nav.categoria && porId(nav.categoria);
   $('#nivel-cab').hidden = !sector;
   $('#como').hidden = !c;
+  $('#como-digital').hidden = $('#como-digital-nota').hidden = !c?.digital;
   cont.hidden = !!c;
   if (sector) $('#nivel-titulo').textContent = c ? c.etiqueta : sector.etiqueta;
   if (c) return decir(`${c.etiqueta}: ¿escribes los datos o los lees de una foto?`, 'feliz');
@@ -813,11 +832,37 @@ const tareasDePunto = (registro) => registro.tipo === 'sitio.alta' ? (tipoSitioP
 async function iniciarConFoto() {
   cap.preelegido = porId(nav.categoria);
   cap.sinFoto = false;
+  cap.digital = false;
   await abrirCamara(false);
+}
+/** Ticket digital (PDF o captura de pantalla): es el único caso en que se admite un archivo en vez de la cámara en directo.
+ * Sigue exigiendo el GPS, pasa por el mismo anonimizado y lectura, y queda marcado como `origen: digital` (pesa menos). */
+async function alElegirDocumento(e) {
+  const archivo = e.target.files?.[0];
+  e.target.value = ''; // permite volver a elegir el mismo archivo
+  const c = porId(nav.categoria);
+  if (!archivo || !c?.digital) return;
+  const tipo = await tipoDeDocumento(archivo);
+  if (tipo !== 'pdf' && tipo !== 'imagen') return aviso(tipo === 'grande' ? 'El archivo es demasiado grande para un ticket.' : tipo === 'vacio' ? 'El archivo está vacío.' : 'Solo se admite un PDF o una imagen (captura de pantalla).', 'error');
+  cap.preelegido = c; cap.sinFoto = false; cap.digital = true;
+  decir('Un momento: busco tu ubicación…', 'pensando');
+  try { await ubicar(); } catch (err) { cap.digital = false; return decir(`Necesito tu ubicación (${err.message}). Actívala y vuelve a intentarlo.`, 'alerta'); }
+  fijarFecha();
+  let imagen = archivo;
+  if (tipo === 'pdf') {
+    decir('Abriendo el PDF en tu móvil…', 'pensando');
+    try {
+      const r = await pdfAImagen(archivo);
+      imagen = r.blob;
+      if (r.paginas > 1) aviso(`El PDF tiene ${r.paginas} páginas: solo se lee la primera.`);
+    } catch (err) { cap.digital = false; decir('No pude leer el PDF: ' + err.message + '.', 'alerta'); return aviso('No pude leer el PDF: ' + err.message, 'error'); }
+  }
+  await procesarArchivo(imagen, false, null);
+  if (!cap.paginas.length) cap.digital = false; // no se pudo leer la imagen: se vuelve a empezar
 }
 async function iniciarManual() {
   const c = porId(nav.categoria);
-  cap.preelegido = c; cap.sinFoto = true;
+  cap.preelegido = c; cap.sinFoto = true; cap.digital = false;
   $('#inicio-captura').hidden = true;
   await elegirTipo({ id: c.modulo });
   datosEtiqueta();
@@ -1002,6 +1047,7 @@ async function publicarEvidencia() {
   if (!cap.paginas.length && (m.captura?.imagen ?? 'obligatoria') === 'obligatoria') return fallo('Este tipo exige foto.');
   if (cap.paginas.length > maxImagenes()) return fallo(`Este tipo admite ${maxImagenes()} imagen(es) y hay ${cap.paginas.length}: quita las que sobren.`);
   if (!cap.ubicacion) return fallo('Falta la ubicación.');
+  if (cap.digital && !cap.extractor) return fallo('Con un ticket digital hay que pulsar «Rellenar desde la foto» para extraer sus datos (se marca como digital); si prefieres escribirlos a mano, usa «Escribir los datos».');
   if (cap.paginas.length && !pruebas() && !$('#confirmo').checked) return fallo('Marca que has revisado la imagen.');
   const cfg = ajustes();
   if (!cfg.relays.length) return fallo('Configura al menos un relay en Ajustes.');
@@ -1050,7 +1096,7 @@ async function publicarEvidencia() {
         revision_humana: riesgoEfectivo('bajo', m.perfil_privacidad.riesgo_base, pii) === 'bajo' ? 'no_necesaria' : 'pendiente',
       },
       licencia: cfg.licencia,
-      metodo_obtencion: cap.extractor ? { metodo: 'extraccion_ia', version_extractor: cap.extractor.slice(0, 120) } : { metodo: 'manual' },
+      metodo_obtencion: cap.extractor ? { metodo: 'extraccion_ia', version_extractor: cap.extractor.slice(0, 120), ...(cap.digital ? { origen: 'digital' } : {}) } : { metodo: 'manual' },
       datos,
     };
     if (m.caducidad_dias) registro.valido_hasta = new Date(obs.getTime() + m.caducidad_dias * 86400000).toISOString();
@@ -1995,7 +2041,7 @@ function pintarTarjeta(t, cfg) {
   bFoto.addEventListener('click', () => cambiar(false));
   bDatos.addEventListener('click', () => cambiar(true));
 
-  const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)), chipImg);
+  const chips = el('div', { class: 'chips' }, t.chips.map(([n, ok]) => el('span', { class: 'chip ' + (ok ? 'ok' : 'mal') }, `${n} ${ok ? '✓' : '✗'}`)), chipImg, r.metodo_obtencion?.origen === 'digital' ? el('span', { class: 'chip mal', title: 'Se leyó de un PDF o una captura subidos: no se pudo comprobar con la cámara en directo y pesa menos.' }, 'ticket digital · sin cámara') : null);
   const acciones = miClave(r) // sin cuentas: la evidencia es mía si su clave (de sesión) sale de mi secreto
 
     ? el('div', { class: 'acciones' }, el('small', { class: 'meta' }, 'Es tuya.'), el('button', { type: 'button', class: 'secundario', onclick: () => retirar(t, cfg) }, 'Retirar'))

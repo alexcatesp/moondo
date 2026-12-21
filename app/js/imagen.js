@@ -33,9 +33,9 @@ function cargarDetector() {
 }
 
 /** Carga el archivo, reduce y re-codifica (esto elimina EXIF y GPS). */
-export async function cargarImagen(archivo) {
+export async function cargarImagen(archivo, ladoMax = LADO_MAX) {
   const bmp = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
-  const k = Math.min(1, LADO_MAX / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, ladoMax / Math.max(bmp.width, bmp.height));
   const base = document.createElement('canvas');
   base.width = Math.round(bmp.width * k);
   base.height = Math.round(bmp.height * k);

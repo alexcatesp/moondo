@@ -9,7 +9,8 @@ from datetime import timedelta
 
 import nucleo
 
-NOMBRE, VERSION = "referencia", "3"
+NOMBRE, VERSION = "referencia", "4"
+FACTOR_DIGITAL = 0.5  # una evidencia de origen digital (PDF o captura subidos) no se pudo comprobar por cámara en directo: pesa la mitad
 
 # Peso de cada método al confirmar o contradecir.
 PESOS = {
@@ -158,6 +159,10 @@ def estado_vigente(evidencia, estados, modulo, reconocimientos, ahora):
 
 
 # ---------------------------------------------------------------- confianza
+def _digital(ev):
+    return ev.get("metodo_obtencion", {}).get("origen") == "digital"
+
+
 def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimientos, modulo, ahora):
     """'reconocimientos' son listas YA filtradas con listas_vigentes()."""
     ev_id = nucleo.id_registro(evidencia)
@@ -173,7 +178,7 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
             valida = clave_reconocida(v["verificador"], "oficial", evidencia, reconocimientos, nucleo.fecha(v["fecha"]))
         if valida and v["metodo"] == "corroboracion_independiente":
             otra = evidencias_por_id.get(v.get("evidencia_corroborante_sha256"))
-            valida = bool(otra) and otra["tipo"] == evidencia["tipo"] \
+            valida = bool(otra) and otra["tipo"] == evidencia["tipo"] and not _digital(otra) \
                 and otra["autor"] != evidencia["autor"] and otra["autor"] != v["verificador"] \
                 and nucleo.firma_valida(otra, otra["autor"], otra["firma"]) and _cercanas(evidencia, otra)
         if not valida:
@@ -214,6 +219,7 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
         "caducada": False,
         "cumple_minimo_modulo": False,
         "ignoradas": ignoradas,
+        "origen_digital": _digital(evidencia),
     }
     limite = None
     if "valido_hasta" in evidencia:
@@ -231,5 +237,5 @@ def calcular(evidencia, verificaciones, estados, evidencias_por_id, reconocimien
         "desglose": desglose,
         "estado_vigente": vigente,
         "estado_vigente_fuente": fuente,
-        "puntuacion": round(_combinar([p for p, _, _ in conf]) * (1 - _combinar([p for p, _, _ in contra])), 4),
+        "puntuacion": round(_combinar([p for p, _, _ in conf]) * (1 - _combinar([p for p, _, _ in contra])) * (FACTOR_DIGITAL if desglose["origen_digital"] else 1), 4),
     }

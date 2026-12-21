@@ -37,6 +37,7 @@ Algoritmo de referencia (`tools/confianza.py`, no normativo, sin reputación de 
 4. **Puntuación:** `a_favor × (1 − en_contra)`, donde cada término combina sus pesos como «al menos una señal es cierta»: `1 − Π(1 − peso)`.
 5. **`cumple_minimo_modulo`:** corroboraciones independientes ≥ `corroboraciones_minimas` del módulo (2 por defecto).
 6. **`caducada`:** pasado `valido_hasta` (o `fecha_observacion + caducidad_dias`). No modifica la puntuación; el consumidor decide.
+6 bis. **Origen digital** (versión 4): una evidencia con `metodo_obtencion.origen = digital` (un ticket subido como PDF o captura, no fotografiado con la cámara en directo) no se pudo comprobar por cámara. El desglose lo declara (`origen_digital`), la puntuación se multiplica por `FACTOR_DIGITAL` (0,5) y **no vale como corroboración independiente de otra evidencia** (se cuenta en `ignoradas`). Solo la admiten los módulos con `captura.admite_digital` (hoy `restaurante.ticket`) y el validador exige que lleve extracción y solo la huella de la imagen.
 7. **Estado vigente:** entre los estados con firma válida, fecha no futura y valor dentro del vocabulario `estados` del módulo, el de fecha más reciente; en empate, el `oficial` reconocido; si persiste, el de mayor `id`. Decisión de diseño: **el último por fecha manda, incluso frente a un oficial**; el consumidor ve `estado_vigente_fuente` y puede decidir otra cosa.
 
 ## Límites conocidos
