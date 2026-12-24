@@ -1,6 +1,6 @@
 # Revisión de las issues abiertas contra el código
 
-24 de diciembre de 2026. No se ha cerrado ni comentado ninguna issue: aquí solo se propone.
+24 de diciembre de 2026. Con el visto bueno del autor, ese día se cerraron #1, #2, #3, #4 y #6 y se abrieron #8 (retirar el código de fotos selladas y custodios) y #9 (traducir la app). Siguen abiertas #5 y #7.
 
 | Issue | Estado | Propuesta |
 |---|---|---|
