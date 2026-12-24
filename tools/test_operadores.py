@@ -64,7 +64,7 @@ class Operadores(unittest.TestCase):
             f = Path(d) / "c.json"
             f.write_text(json.dumps(ajeno))
             r = subprocess.run([sys.executable, str(AQUI / "nodo.py"), "--datos", str(datos), "--certificado", str(f), "--puerto-app", "18190", "--puerto-relay", "18191", "--puerto-blossom", "18192"],
-                               capture_output=True, text=True, timeout=30)
+                               capture_output=True, text=True, encoding="utf-8", timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"})  # que no dependa de la consola
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("certificado no es válido", r.stderr + r.stdout)
 

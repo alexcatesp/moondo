@@ -324,7 +324,7 @@ class Canonico(unittest.TestCase):
         self.assertEqual(nucleo.canonico({"b": 3.0, "a": [1, 0.5]}), '{"a":[1,0.5],"b":3}')
 
     def test_rechazos(self):
-        for malo in ({"x": 2 ** 53 + 1}, {"x": 1e21}, {"x": 9007199254740994.0}, {"x": float("nan")}, {"x": float("inf")}, {"x": "\ud800"}):
+        for malo in ({"x": 2 ** 53}, {"x": 2 ** 53 + 1}, {"x": 1e21}, {"x": 9007199254740994.0}, {"x": float("nan")}, {"x": float("inf")}, {"x": "\ud800"}):
             with self.assertRaises(ValueError, msg=repr(malo)):
                 nucleo.canonico(malo)
 

@@ -42,7 +42,7 @@ test('JS firma y Python (vía ejemplo) comparten id: una firma JS verifica en JS
 });
 
 test('canonización rechaza lo que no tiene forma única', () => {
-  assert.throws(() => canonico({ x: 2 ** 53 + 2 }));
+  assert.throws(() => canonico({ x: 2 ** 53 }));
   assert.throws(() => canonico({ x: NaN }));
   assert.throws(() => canonico({ x: '\ud800' }));
 });

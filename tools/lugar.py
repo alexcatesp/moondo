@@ -8,7 +8,7 @@ import unicodedata
 
 B32 = "0123456789bcdefghjkmnpqrstuvwxyz"
 LARGO_LUGAR = 8
-PATRON = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{8}:[^:]*$")
+PATRON = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{8}:[^:]*\Z")
 
 
 def normalizar_nombre(s):

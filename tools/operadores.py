@@ -29,8 +29,8 @@ sys.path.insert(0, str(AQUI))
 import bip340  # noqa: E402
 import nucleo  # noqa: E402
 
-HEX64 = re.compile(r"^[a-f0-9]{64}$")
-HEX128 = re.compile(r"^[a-f0-9]{128}$")
+HEX64 = re.compile(r"^[a-f0-9]{64}\Z")
+HEX128 = re.compile(r"^[a-f0-9]{128}\Z")
 MAX_VIGENCIA = 400 * 86400
 MAX_AVALES = 8
 AVALES_NECESARIOS = 2

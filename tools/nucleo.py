@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import bip340
 
 
-MAX_ENTERO_SEGURO = 2 ** 53
+MAX_ENTERO_SEGURO = 2 ** 53 - 1  # con 2^53 incluido, JS lee 2^53+1 como 2^53 y lo daría por bueno; aquí se rechazaría
 
 
 def _normalizar(obj):
@@ -16,19 +16,19 @@ def _normalizar(obj):
 
     Los números se serializan como ECMAScript (Number::toString), que es lo que exige
     RFC 8785. Se RECHAZA (ValueError) lo que no tiene una forma única: enteros que no caben
-    exactos en un double (> 2^53), NaN/infinitos y cadenas con sustitutos UTF-16 aislados.
+    exactos en un double (más allá de ±(2^53-1)), NaN/infinitos y cadenas con sustitutos UTF-16 aislados.
     """
     if isinstance(obj, bool) or obj is None:
         return obj
     if isinstance(obj, int):
         if abs(obj) > MAX_ENTERO_SEGURO:
-            raise ValueError(f"entero fuera de ±2^53, no canonizable: {obj}")
+            raise ValueError(f"entero fuera de ±(2^53-1), no canonizable: {obj}")
         return obj
     if isinstance(obj, float):
         if obj != obj or obj in (float("inf"), float("-inf")):
             raise ValueError("NaN e infinitos no son JSON válido")
         if obj == int(obj) and abs(obj) > MAX_ENTERO_SEGURO:
-            raise ValueError(f"valor entero fuera de ±2^53, no canonizable: {obj!r}")  # JS no distingue 1e21 de un entero
+            raise ValueError(f"valor entero fuera de ±(2^53-1), no canonizable: {obj!r}")  # JS no distingue 1e21 de un entero
         return obj
     if isinstance(obj, str):
         try:
@@ -54,9 +54,7 @@ def sin_claves_duplicadas(pares):
 
 
 def canonico(obj):
-    """JSON canónico: claves ordenadas, sin espacios, UTF-8 y enteros sin '.0'.
-    Aproximación de RFC 8785 válida mientras los números sean enteros o decimales
-    de magnitud ordinaria (sin notación exponencial); ver docs/ARQUITECTURA.md."""
+    """JSON canónico: RFC 8785, menos lo que se rechaza por no tener forma única (ver `_normalizar` y vectores/README.md)."""
     norm = _normalizar(obj)
     return _serializar(norm)
 
@@ -106,8 +104,8 @@ def firmar_registro(registro, sk: bytes, excluir="firma"):
     return bip340.firmar(bytes.fromhex(id_registro(registro, excluir)), sk).hex()
 
 
-_HEX64 = re.compile(r"^[a-f0-9]{64}$")
-_HEX128 = re.compile(r"^[a-f0-9]{128}$")
+_HEX64 = re.compile(r"^[a-f0-9]{64}\Z")  # \Z y no $: en Python, $ también casa antes de un salto de línea final
+_HEX128 = re.compile(r"^[a-f0-9]{128}\Z")
 
 
 def firma_valida(registro, clave_hex, firma_hex, excluir="firma"):
@@ -124,7 +122,7 @@ def firma_valida(registro, clave_hex, firma_hex, excluir="firma"):
 
 def fecha(texto):
     """Fecha RFC 3339 con zona horaria; ValueError si no lo es."""
-    if not isinstance(texto, str) or not re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$", texto):
+    if not isinstance(texto, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})", texto, re.ASCII):
         raise ValueError(f"fecha date-time inválida: {texto!r}")
     texto = re.sub(r"T(\d{2}:\d{2}):60", r"T\1:59", texto)  # segundo intercalar
     d = datetime.fromisoformat(texto.replace("Z", "+00:00"))

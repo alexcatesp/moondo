@@ -65,8 +65,8 @@ def falta_pow(ev):
     return f"pow: {POW['bits']}" if POW["bits"] and ceros_bits(ev["id"]) < POW["bits"] else None
 
 
-HEX64 = re.compile(r"^[a-f0-9]{64}$")
-HEX128 = re.compile(r"^[a-f0-9]{128}$")
+HEX64 = re.compile(r"^[a-f0-9]{64}\Z")
+HEX128 = re.compile(r"^[a-f0-9]{128}\Z")
 MAX_EVENTOS = 50000
 
 

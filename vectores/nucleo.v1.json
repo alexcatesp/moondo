@@ -1,0 +1,679 @@
+{
+ "version": 1,
+ "descripcion": "Vectores de prueba del n\u00facleo de Moondo: JSON can\u00f3nico (RFC 8785 con las restricciones de vectores/README.md), id = SHA-256 y firma BIP-340. Los campos 'json' son TEXTO: hay que pasarlos por el lector de JSON de cada lenguaje. Claves p\u00fablicas de prueba: no usar.",
+ "licencia": "Apache-2.0",
+ "canonico": [
+  {
+   "nombre": "objeto vac\u00edo",
+   "json": "{}",
+   "canonico": "{}",
+   "utf8_hex": "7b7d",
+   "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+  },
+  {
+   "nombre": "lista vac\u00eda",
+   "json": "[ ]",
+   "canonico": "[]",
+   "utf8_hex": "5b5d",
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+   "nombre": "literales",
+   "json": "[ true , false , null ]",
+   "canonico": "[true,false,null]",
+   "utf8_hex": "5b747275652c66616c73652c6e756c6c5d",
+   "sha256": "4d0f18de2133118249c26acc481838d4f6bb6bc1de882d99abbd19ae9397e8df"
+  },
+  {
+   "nombre": "espacios y orden",
+   "json": "{\n  \"b\" : 1,\t\"a\" : [ 1 , 2 ]\r\n}",
+   "canonico": "{\"a\":[1,2],\"b\":1}",
+   "utf8_hex": "7b2261223a5b312c325d2c2262223a317d",
+   "sha256": "94a786c3662bc7beeb598efa7d8cb58d7bea25d6c275ea9785a0230ff1f8c2ba"
+  },
+  {
+   "nombre": "el orden de una lista se conserva",
+   "json": "[3,1,2]",
+   "canonico": "[3,1,2]",
+   "utf8_hex": "5b332c312c325d",
+   "sha256": "51bda7ab4e44726cde71fcb6e4b515357059bb6b6dd5146d1fc50f73f11678c6"
+  },
+  {
+   "nombre": "claves anidadas",
+   "json": "{\"z\":{\"b\":1,\"a\":2},\"a\":[{\"d\":1,\"c\":2}]}",
+   "canonico": "{\"a\":[{\"c\":2,\"d\":1}],\"z\":{\"a\":2,\"b\":1}}",
+   "utf8_hex": "7b2261223a5b7b2263223a322c2264223a317d5d2c227a223a7b2261223a322c2262223a317d7d",
+   "sha256": "30c7456111a655707102c6d377ea8f955daa1e943d1de97412564a9f2336124c"
+  },
+  {
+   "nombre": "claves con aspecto de n\u00famero: orden de texto, no num\u00e9rico",
+   "json": "{\"10\":1,\"9\":2,\"1\":3,\"-1\":4}",
+   "canonico": "{\"-1\":4,\"1\":3,\"10\":1,\"9\":2}",
+   "utf8_hex": "7b222d31223a342c2231223a332c223130223a312c2239223a327d",
+   "sha256": "f1611fafa4a430bd884f3889d766b1eb3fd257f44507c969c2878d38b0553a1e"
+  },
+  {
+   "nombre": "may\u00fasculas antes que min\u00fasculas y prefijo antes que la larga",
+   "json": "{\"ab\":1,\"a\":2,\"B\":3,\"\":4}",
+   "canonico": "{\"\":4,\"B\":3,\"a\":2,\"ab\":1}",
+   "utf8_hex": "7b22223a342c2242223a332c2261223a322c226162223a317d",
+   "sha256": "7800608aa225af3fd183c5205a97fb4eb2feb2575dac7ba2bb69d512344ee7a2"
+  },
+  {
+   "nombre": "orden por unidades UTF-16, no por punto de c\u00f3digo (ejemplo de RFC 8785)",
+   "json": "{\"\\u20ac\":\"Euro\",\"\\r\":\"CR\",\"\\ufb33\":\"Dalet\",\"1\":\"Uno\",\"\\ud83d\\ude00\":\"Cara\",\"\\u0080\":\"Control\",\"\\u00f6\":\"O\"}",
+   "canonico": "{\"\\r\":\"CR\",\"1\":\"Uno\",\"\u0080\":\"Control\",\"\u00f6\":\"O\",\"\u20ac\":\"Euro\",\"\ud83d\ude00\":\"Cara\",\"\ufb33\":\"Dalet\"}",
+   "utf8_hex": "7b225c72223a224352222c2231223a22556e6f222c22c280223a22436f6e74726f6c222c22c3b6223a224f222c22e282ac223a224575726f222c22f09f9880223a2243617261222c22efacb3223a2244616c6574227d",
+   "sha256": "c97f95d15cdc0ee3dadabe8031d58eebd8069c2c96015c077993c79ba9b3f0ed"
+  },
+  {
+   "nombre": "claves especiales de JavaScript",
+   "json": "{\"constructor\":1,\"__proto__\":{\"b\":1,\"a\":2},\"toJSON\":3}",
+   "canonico": "{\"__proto__\":{\"a\":2,\"b\":1},\"constructor\":1,\"toJSON\":3}",
+   "utf8_hex": "7b225f5f70726f746f5f5f223a7b2261223a322c2262223a317d2c22636f6e7374727563746f72223a312c22746f4a534f4e223a337d",
+   "sha256": "664e5ac8e098fc1b5b90aafc8c568ec8a2fe991a0bff7b6c9d453ad276d41df4"
+  },
+  {
+   "nombre": "escapes innecesarios se deshacen",
+   "json": "\"\\u0041\\/\\u00e1\\u20ac\"",
+   "canonico": "\"A/\u00e1\u20ac\"",
+   "utf8_hex": "22412fc3a1e282ac22",
+   "sha256": "cf0c224774a8fbf85e72218b2a369b8440b358e1706ca61b267fa5b9f6a4129e"
+  },
+  {
+   "nombre": "escapes obligatorios",
+   "json": "\"\\u0008\\u0009\\u000a\\u000c\\u000d\\u0022\\u005c\"",
+   "canonico": "\"\\b\\t\\n\\f\\r\\\"\\\\\"",
+   "utf8_hex": "225c625c745c6e5c665c725c225c5c22",
+   "sha256": "d9d048084bea89f5dea8c6d3c6892792c750f65fc2eb29bada768051f0ddaedd"
+  },
+  {
+   "nombre": "otros caracteres de control: \\u00xx en min\u00fasculas",
+   "json": "\"\\u0000\\u001F\\u000B\"",
+   "canonico": "\"\\u0000\\u001f\\u000b\"",
+   "utf8_hex": "225c75303030305c75303031665c753030306222",
+   "sha256": "fec099e4c758be515d3a0e6c20e61e396119f5a77a268933b449f94a7edcc292"
+  },
+  {
+   "nombre": "U+007F, U+2028 y U+2029 van tal cual",
+   "json": "\"\\u007f\\u2028\\u2029\"",
+   "canonico": "\"\u007f\u2028\u2029\"",
+   "utf8_hex": "227fe280a8e280a922",
+   "sha256": "95df0b63167be5cce73c768a4dd6b0005aa196870fdc24ca85e0a03c1dd7a6c0"
+  },
+  {
+   "nombre": "no se normaliza Unicode: precompuesta",
+   "json": "\"\\u00e9\"",
+   "canonico": "\"\u00e9\"",
+   "utf8_hex": "22c3a922",
+   "sha256": "f2886017e9c7abacf804b54d64787dce2b611c9544ba21f3affdd126a6e50086"
+  },
+  {
+   "nombre": "no se normaliza Unicode: descompuesta (otro id que la anterior)",
+   "json": "\"e\\u0301\"",
+   "canonico": "\"e\u0301\"",
+   "utf8_hex": "2265cc8122",
+   "sha256": "3d68ce21f2899a475713cdbe7562ba9bdb6b1dfde8af1f221bdff4a0935b53b2"
+  },
+  {
+   "nombre": "fuera del plano b\u00e1sico",
+   "json": "\"\\ud83c\\uddea\\ud83c\\uddf8 \\ud835\\udd38\"",
+   "canonico": "\"\ud83c\uddea\ud83c\uddf8 \ud835\udd38\"",
+   "utf8_hex": "22f09f87aaf09f87b820f09d94b822",
+   "sha256": "1abb5af98e79661fde105541b9b20227b5bfb3648a8b8ac4ed50e7606bc7a22c"
+  },
+  {
+   "nombre": "texto con aspecto de n\u00famero sigue siendo texto",
+   "json": "[\"1.0\",\"1e2\"]",
+   "canonico": "[\"1.0\",\"1e2\"]",
+   "utf8_hex": "5b22312e30222c22316532225d",
+   "sha256": "38b51295d37eb21a83b412c881f83d885759b570eea6d8ff8085a7f874bccdaa"
+  }
+ ],
+ "numeros": [
+  {
+   "json": "0",
+   "ieee754_hex": "0000000000000000",
+   "canonico": "0"
+  },
+  {
+   "json": "-0",
+   "ieee754_hex": "0000000000000000",
+   "canonico": "0"
+  },
+  {
+   "json": "-0.0",
+   "ieee754_hex": "8000000000000000",
+   "canonico": "0"
+  },
+  {
+   "json": "0e10",
+   "ieee754_hex": "0000000000000000",
+   "canonico": "0"
+  },
+  {
+   "json": "1.0",
+   "ieee754_hex": "3ff0000000000000",
+   "canonico": "1"
+  },
+  {
+   "json": "3.50",
+   "ieee754_hex": "400c000000000000",
+   "canonico": "3.5"
+  },
+  {
+   "json": "1E2",
+   "ieee754_hex": "4059000000000000",
+   "canonico": "100"
+  },
+  {
+   "json": "1e+2",
+   "ieee754_hex": "4059000000000000",
+   "canonico": "100"
+  },
+  {
+   "json": "100e-2",
+   "ieee754_hex": "3ff0000000000000",
+   "canonico": "1"
+  },
+  {
+   "json": "-1.5",
+   "ieee754_hex": "bff8000000000000",
+   "canonico": "-1.5"
+  },
+  {
+   "json": "0.1",
+   "ieee754_hex": "3fb999999999999a",
+   "canonico": "0.1"
+  },
+  {
+   "json": "0.30000000000000004",
+   "ieee754_hex": "3fd3333333333334",
+   "canonico": "0.30000000000000004"
+  },
+  {
+   "json": "9.95",
+   "ieee754_hex": "4023e66666666666",
+   "canonico": "9.95"
+  },
+  {
+   "json": "41.652",
+   "ieee754_hex": "4044d374bc6a7efa",
+   "canonico": "41.652"
+  },
+  {
+   "json": "-4.724",
+   "ieee754_hex": "c012e5604189374c",
+   "canonico": "-4.724"
+  },
+  {
+   "json": "0.000001",
+   "ieee754_hex": "3eb0c6f7a0b5ed8d",
+   "canonico": "0.000001"
+  },
+  {
+   "json": "0.0000001",
+   "ieee754_hex": "3e7ad7f29abcaf48",
+   "canonico": "1e-7"
+  },
+  {
+   "json": "1.5e-7",
+   "ieee754_hex": "3e8421f5f40d8376",
+   "canonico": "1.5e-7"
+  },
+  {
+   "json": "0.00000012345",
+   "ieee754_hex": "3e8091b5aeffdb8e",
+   "canonico": "1.2345e-7"
+  },
+  {
+   "json": "1e-27",
+   "ieee754_hex": "3a53ce9a36f23c10",
+   "canonico": "1e-27"
+  },
+  {
+   "json": "5e-324",
+   "ieee754_hex": "0000000000000001",
+   "canonico": "5e-324"
+  },
+  {
+   "json": "4.9406564584124654e-324",
+   "ieee754_hex": "0000000000000001",
+   "canonico": "5e-324"
+  },
+  {
+   "json": "2.2250738585072014e-308",
+   "ieee754_hex": "0010000000000000",
+   "canonico": "2.2250738585072014e-308"
+  },
+  {
+   "json": "1e-400",
+   "ieee754_hex": "0000000000000000",
+   "canonico": "0"
+  },
+  {
+   "json": "333333333.33333329",
+   "ieee754_hex": "41b3de4355555555",
+   "canonico": "333333333.3333333"
+  },
+  {
+   "json": "2251799813685249.5",
+   "ieee754_hex": "4320000000000003",
+   "canonico": "2251799813685249.5"
+  },
+  {
+   "json": "4503599627370497.5",
+   "ieee754_hex": "4330000000000002",
+   "canonico": "4503599627370498"
+  },
+  {
+   "json": "123456789012.345678",
+   "ieee754_hex": "423cbe991a14587e",
+   "canonico": "123456789012.34567"
+  },
+  {
+   "json": "0.1000000000000000055511151231257827",
+   "ieee754_hex": "3fb999999999999a",
+   "canonico": "0.1"
+  },
+  {
+   "json": "9007199254740991",
+   "ieee754_hex": "433fffffffffffff",
+   "canonico": "9007199254740991"
+  },
+  {
+   "json": "-9007199254740991",
+   "ieee754_hex": "c33fffffffffffff",
+   "canonico": "-9007199254740991"
+  },
+  {
+   "json": "9007199254740991.0",
+   "ieee754_hex": "433fffffffffffff",
+   "canonico": "9007199254740991"
+  },
+  {
+   "json": "9.007199254740991e15",
+   "ieee754_hex": "433fffffffffffff",
+   "canonico": "9007199254740991"
+  }
+ ],
+ "invalidos": [
+  {
+   "nombre": "entero 2^53",
+   "json": "{\"x\":9007199254740992}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "entero 2^53+1: un double lo lee como 2^53",
+   "json": "{\"x\":9007199254740993}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "entero -2^53",
+   "json": "{\"x\":-9007199254740992}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "2^53 escrito como decimal",
+   "json": "{\"x\":9007199254740992.0}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "1e21: RFC 8785 lo admite, Moondo no",
+   "json": "{\"x\":1e21}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "entero enorme",
+   "json": "{\"x\":123456789012345678901234567890}",
+   "motivo": "entero_no_seguro"
+  },
+  {
+   "nombre": "desborda a infinito",
+   "json": "{\"x\":1e400}",
+   "motivo": "numero_no_finito"
+  },
+  {
+   "nombre": "NaN",
+   "json": "{\"x\":NaN}",
+   "motivo": "numero_no_finito"
+  },
+  {
+   "nombre": "Infinity",
+   "json": "{\"x\":-Infinity}",
+   "motivo": "numero_no_finito"
+  },
+  {
+   "nombre": "sustituto alto aislado en un valor",
+   "json": "{\"x\":\"a\\ud800\"}",
+   "motivo": "utf16_aislado"
+  },
+  {
+   "nombre": "sustituto bajo aislado en un valor",
+   "json": "{\"x\":\"\\udc00a\"}",
+   "motivo": "utf16_aislado"
+  },
+  {
+   "nombre": "sustitutos en orden inverso",
+   "json": "{\"x\":\"\\ude00\\ud83d\"}",
+   "motivo": "utf16_aislado"
+  },
+  {
+   "nombre": "sustituto aislado en una clave",
+   "json": "{\"\\ud800\":1}",
+   "motivo": "utf16_aislado"
+  },
+  {
+   "nombre": "sustituto aislado en una clave anidada",
+   "json": "[{\"a\":{\"\\udfff\":1}}]",
+   "motivo": "utf16_aislado"
+  },
+  {
+   "nombre": "clave duplicada",
+   "json": "{\"a\":1,\"a\":2}",
+   "motivo": "clave_duplicada"
+  },
+  {
+   "nombre": "clave duplicada escrita con escapes",
+   "json": "{\"a\":1,\"\\u0061\":2}",
+   "motivo": "clave_duplicada"
+  },
+  {
+   "nombre": "clave duplicada anidada",
+   "json": "{\"x\":{\"a\":1,\"a\":1}}",
+   "motivo": "clave_duplicada"
+  },
+  {
+   "nombre": "coma final",
+   "json": "{\"a\":1,}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "cero a la izquierda",
+   "json": "{\"a\":01}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "signo m\u00e1s",
+   "json": "{\"a\":+1}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "decimal sin parte entera",
+   "json": "{\"a\":.5}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "decimal sin fracci\u00f3n",
+   "json": "{\"a\":1.}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "comillas simples",
+   "json": "{'a':1}",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "salto de l\u00ednea sin escapar",
+   "json": "\"a\nb\"",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "basura detr\u00e1s",
+   "json": "{\"a\":1} x",
+   "motivo": "json_invalido"
+  },
+  {
+   "nombre": "texto vac\u00edo",
+   "json": "",
+   "motivo": "json_invalido"
+  }
+ ],
+ "bip340": [
+  {
+   "clave_secreta": "0000000000000000000000000000000000000000000000000000000000000003",
+   "clave_publica": "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+   "aux": "0000000000000000000000000000000000000000000000000000000000000000",
+   "mensaje": "0000000000000000000000000000000000000000000000000000000000000000",
+   "firma": "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0"
+  },
+  {
+   "clave_secreta": "b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef",
+   "clave_publica": "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659",
+   "aux": "0000000000000000000000000000000000000000000000000000000000000001",
+   "mensaje": "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89",
+   "firma": "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a"
+  }
+ ],
+ "registros": [
+  {
+   "nombre": "m\u00ednimo",
+   "json": "{\"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\"x\":1}",
+   "excluir": "firma",
+   "canonico": "{\"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\"x\":1}",
+   "id": "c006ae5233211c2ff94469e356a0f946d5d06b46a63c5878a16adc235120593a",
+   "clave_secreta": "3a196a08f17b0eb640cc5328e48718bc338d8533a28783cdc3806ce076e540eb",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firmas": [
+    {
+     "aux": "0000000000000000000000000000000000000000000000000000000000000000",
+     "firma": "0215ee9b842d5dd71c6da09a70f848463223d2683fcc2ac66f2f3eed51ea6bcb2f071bc59488f71967906bb6fb14b55b44c2352425bfba821b77fb13e8daf39a"
+    },
+    {
+     "aux": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+     "firma": "5533e5ba0194ea70d400965610644423c3c5be86f85d87eae18a3e05b5819b027bfdae3db43a83042a384cc6a1712029e0eae55c356c2d669e843e69b020cb20"
+    }
+   ],
+   "json_firmado": "{\"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"x\": 1, \"firma\": \"0215ee9b842d5dd71c6da09a70f848463223d2683fcc2ac66f2f3eed51ea6bcb2f071bc59488f71967906bb6fb14b55b44c2352425bfba821b77fb13e8daf39a\"}"
+  },
+  {
+   "nombre": "completo, desordenado y con Unicode",
+   "json": "{ \"version_nucleo\":\"0.2\", \"tipo\":\"carta.restaurante\", \"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\n  \"ubicacion\":{\"nombre\":\"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\",\"lon\":-4.7240,\"lat\":41.652,\"precision_m\":1.0e2},\n  \"datos\":{\"moneda\":\"EUR\",\"items\":[{\"precio\":3.50,\"nombre\":\"Helado\"},{\"nombre\":\"\\\"Agua\\\" 50 cl\",\"precio\":1.0}]},\n  \"etiquetas\":[], \"\\ufb33\":1, \"\\ud83d\\ude00\":2 }",
+   "excluir": "firma",
+   "canonico": "{\"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\"datos\":{\"items\":[{\"nombre\":\"Helado\",\"precio\":3.5},{\"nombre\":\"\\\"Agua\\\" 50 cl\",\"precio\":1}],\"moneda\":\"EUR\"},\"etiquetas\":[],\"tipo\":\"carta.restaurante\",\"ubicacion\":{\"lat\":41.652,\"lon\":-4.724,\"nombre\":\"Caf\u00e9 \ud83c\udf66 del Ni\u00f1o\",\"precision_m\":100},\"version_nucleo\":\"0.2\",\"\ud83d\ude00\":2,\"\ufb33\":1}",
+   "id": "9837373c83aba16a1c916adc960d117eb47abdbec86e2cac7a26c8005d8308b2",
+   "clave_secreta": "3a196a08f17b0eb640cc5328e48718bc338d8533a28783cdc3806ce076e540eb",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firmas": [
+    {
+     "aux": "0000000000000000000000000000000000000000000000000000000000000000",
+     "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64"
+    },
+    {
+     "aux": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+     "firma": "f6053c39ad0e85e036eeef32ae5d509a6ad5c7b820159b326fb4815035b10e363b13bcf377c2ba8fe137b8653d60870b6fec42162d65cd7decd693f89fc74b50"
+    }
+   ],
+   "json_firmado": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2, \"firma\": \"47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64\"}"
+  },
+  {
+   "nombre": "campo firma anidado",
+   "json": "{\"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\"datos\":{\"firma\":\"esta NO se quita: solo la del primer nivel\"}}",
+   "excluir": "firma",
+   "canonico": "{\"autor\":\"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\",\"datos\":{\"firma\":\"esta NO se quita: solo la del primer nivel\"}}",
+   "id": "be400dc7fda192991b531919fb62a3962dad12ec8e635caabf70b6484d4fe8e7",
+   "clave_secreta": "3a196a08f17b0eb640cc5328e48718bc338d8533a28783cdc3806ce076e540eb",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firmas": [
+    {
+     "aux": "0000000000000000000000000000000000000000000000000000000000000000",
+     "firma": "e0b623cb0609e69b98a99813f816c7c857c9c0b93daf41265bf440468a20e578bec52fcfb0d854909ea9da1b5fdbb7871088acc7384d592dd098b317ce42b40d"
+    },
+    {
+     "aux": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+     "firma": "7be0435d56efc4a8f7b046107cd2599c9f70fba7da2d04e8fa190707ef5eb11ed246c7536298b2f9d1bd531277587da4513d9d6a32645d65c790b8d4c22d743b"
+    }
+   ],
+   "json_firmado": "{\"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"datos\": {\"firma\": \"esta NO se quita: solo la del primer nivel\"}, \"firma\": \"e0b623cb0609e69b98a99813f816c7c857c9c0b93daf41265bf440468a20e578bec52fcfb0d854909ea9da1b5fdbb7871088acc7384d592dd098b317ce42b40d\"}"
+  },
+  {
+   "nombre": "retirada: se excluye 'emisores', no 'firma'",
+   "json": "{\"motivo\":\"error\",\"firma\":\"x\",\"fecha\":\"2026-12-20T10:00:00Z\"}",
+   "excluir": "emisores",
+   "canonico": "{\"fecha\":\"2026-12-20T10:00:00Z\",\"firma\":\"x\",\"motivo\":\"error\"}",
+   "id": "99ec4d052cf8cd14621dec930e286dc0c3bfa7bd1278fd8fb20db8c7c9b4d97a",
+   "clave_secreta": "3a196a08f17b0eb640cc5328e48718bc338d8533a28783cdc3806ce076e540eb",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firmas": [
+    {
+     "aux": "0000000000000000000000000000000000000000000000000000000000000000",
+     "firma": "02e051571e7db7d6fa0634da95bc23caa408758df4e9b242000d6689d8e7179411df9f9500501a6f45eca3adadc63283bbc31f51ae596444ebd0d007771d2022"
+    },
+    {
+     "aux": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+     "firma": "75c73f5d5ef44800a892e83d4bf38496a2c6b0511dccdfa7fe268b45fca0224f6223392dc3555fe2ff7ddab4f2a52a26b81e4eda085fdcaa62c85e9b8129d61c"
+    }
+   ],
+   "json_firmado": "{\"motivo\": \"error\", \"firma\": \"x\", \"fecha\": \"2026-12-20T10:00:00Z\", \"emisores\": [{\"clave\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"firma\": \"02e051571e7db7d6fa0634da95bc23caa408758df4e9b242000d6689d8e7179411df9f9500501a6f45eca3adadc63283bbc31f51ae596444ebd0d007771d2022\"}]}"
+  }
+ ],
+ "firmas": [
+  {
+   "nombre": "v\u00e1lida",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": true
+  },
+  {
+   "nombre": "v\u00e1lida con otro aux: la firma cambia, el id no",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "f6053c39ad0e85e036eeef32ae5d509a6ad5c7b820159b326fb4815035b10e363b13bcf377c2ba8fe137b8653d60870b6fec42162d65cd7decd693f89fc74b50",
+   "valida": true
+  },
+  {
+   "nombre": "v\u00e1lida: el campo 'firma' que lleve el registro no cuenta",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2, \"firma\": \"cualquier cosa\"}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": true
+  },
+  {
+   "nombre": "un dato cambiado",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [\"x\"], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "clave de otra persona",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "bae986aa56533cf62cabca80dfa745f3e75b95d2df9017c9beee978c43aad050",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "firma del registro CON el campo firma dentro",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "77d3bab5f96cc2eae325041393bf6c06e51f2d03a501e5420471e7c7df2f61a4dc1e0d42a7dd7a16045c9836a70038ea43cebe18e1d943fd31af1347067f9234",
+   "valida": false
+  },
+  {
+   "nombre": "s negada (N - s)",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e7c7864eadcd025ecff8eb8843c203215cb6fcc780e903d6b07d972fcc2d1681dd",
+   "valida": false
+  },
+  {
+   "nombre": "s = 0",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e70000000000000000000000000000000000000000000000000000000000000000",
+   "valida": false
+  },
+  {
+   "nombre": "s >= N (s + N no cabe; se usa N)",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e7fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+   "valida": false
+  },
+  {
+   "nombre": "r = 0",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "00000000000000000000000000000000000000000000000000000000000000003879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "r >= P",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f3879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "clave que no est\u00e1 en la curva",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "0000000000000000000000000000000000000000000000000000000000000005",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "clave >= P",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc30",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "hex en may\u00fasculas en la clave: una sola codificaci\u00f3n por clave",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "F31529B42D5A0CCFCD8F757CA4C6AD6D28AA3AF5E45E4F7BDBB1F10517550F0C",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "hex en may\u00fasculas en la firma",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47B3AE3DF66A069ECAC29DE0276C11382E961B7DFB909F8DACC77BDEE65491E73879B15232FDA130071477BC3DFCDEA203B21565C644C98B423B2EC0A31FBF64",
+   "valida": false
+  },
+  {
+   "nombre": "salto de l\u00ednea tras la clave",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\n",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "salto de l\u00ednea tras la firma",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64\n",
+   "valida": false
+  },
+  {
+   "nombre": "espacio tras la firma",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64 ",
+   "valida": false
+  },
+  {
+   "nombre": "clave comprimida de 33 bytes",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "02f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf64",
+   "valida": false
+  },
+  {
+   "nombre": "firma de 63 bytes",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "47b3ae3df66a069ecac29de0276c11382e961b7dfb909f8dacc77bdee65491e73879b15232fda130071477bc3dfcdea203b21565c644c98b423b2ec0a31fbf",
+   "valida": false
+  },
+  {
+   "nombre": "firma vac\u00eda",
+   "json": "{\"version_nucleo\": \"0.2\", \"tipo\": \"carta.restaurante\", \"autor\": \"f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c\", \"ubicacion\": {\"nombre\": \"Caf\\u00e9 \\ud83c\\udf66 del Ni\\u00f1o\", \"lon\": -4.724, \"lat\": 41.652, \"precision_m\": 100.0}, \"datos\": {\"moneda\": \"EUR\", \"items\": [{\"precio\": 3.5, \"nombre\": \"Helado\"}, {\"nombre\": \"\\\"Agua\\\" 50 cl\", \"precio\": 1.0}]}, \"etiquetas\": [], \"\\ufb33\": 1, \"\\ud83d\\ude00\": 2}",
+   "clave_publica": "f31529b42d5a0ccfcd8f757ca4c6ad6d28aa3af5e45e4f7bdbb1f10517550f0c",
+   "firma": "",
+   "valida": false
+  }
+ ]
+}

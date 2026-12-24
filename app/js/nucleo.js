@@ -2,7 +2,7 @@
 // Debe producir EXACTAMENTE los mismos ids y firmas que tools/nucleo.py (ver app/test/).
 import { schnorr, sha256, bytesToHex, hexToBytes } from '../vendor/noble.js';
 
-const MAX_ENTERO_SEGURO = 2 ** 53;
+const AISLADO = /\p{Surrogate}/u; // con la marca u, una pareja bien formada es UN carácter: solo casa el sustituto suelto
 const HEX64 = /^[a-f0-9]{64}$/;
 const HEX128 = /^[a-f0-9]{128}$/;
 const enc = new TextEncoder();
@@ -11,11 +11,11 @@ function normalizado(v) {
   if (v === null || typeof v === 'boolean') return v;
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) throw new Error('NaN e infinitos no son JSON válido');
-    if (Number.isInteger(v) && Math.abs(v) > MAX_ENTERO_SEGURO) throw new Error('entero fuera de ±2^53');
+    if (Number.isInteger(v) && !Number.isSafeInteger(v)) throw new Error('entero fuera de ±(2^53-1)');
     return v;
   }
   if (typeof v === 'string') {
-    if (v.isWellFormed && !v.isWellFormed()) throw new Error('cadena con sustituto UTF-16 aislado');
+    if (AISLADO.test(v)) throw new Error('cadena con sustituto UTF-16 aislado');
     return v;
   }
   if (Array.isArray(v)) return v.map(normalizado);
@@ -23,6 +23,7 @@ function normalizado(v) {
     const o = Object.create(null); // sin prototipo: '__proto__' es una clave más, no un setter
     for (const k of Object.keys(v)) {
       if (v[k] === undefined) continue; // como JSON.stringify: sin clave
+      if (AISLADO.test(k)) throw new Error('clave con sustituto UTF-16 aislado');
       Object.defineProperty(o, k, { value: normalizado(v[k]), enumerable: true, writable: true, configurable: true });
     }
     return o;
