@@ -17,7 +17,7 @@ import { guardarEnCache, leerDeCache } from './cache.js';
 import { crearReto, estadoReto, leerReto, guardarReto, registrar as registrarLogro } from './retos.js';
 import { etiquetasG, celdasQueCubren, prefijoComun, codificar } from './geohash.js';
 import { idLugar, lugarDe, celdasDeLugar, esIdLugar, fusionar, mismoLugar, normalizarNombre } from './lugar.js';
-import { RADIO_M, cierreVigente, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, TEXTO_TAREA } from './trabajos.js';
+import { RADIO_M, cierreVigente, RADIO_DENUNCIA_M, RADIO_PUZZLE_M, MARGEN_PUNTO_M, TAREAS, esDelPunto, progresoZona, distanciaM, celdasParaRadio, tareasCercanas, claveTarea, leerPospuestas, posponer, leerAvisos, registrarAviso, registrarPropio, ordenarPuntos, TEXTO_TAREA } from './trabajos.js';
 import { categoriaDeEvidencia, CATEGORIAS, SECTORES, COLORES, ordenar, leerUso, registrarUso, porId, sectorPorId, TIPOS_SITIO, tipoSitioPorId } from './categorias.js';
 import { almacenIDB, programar, procesar, emitirSenuelos, VENTANAS } from './envio.js';
 import { claveParaEvidencia, miClave, claveVerificacion, claveDenuncia, secretoLocal } from './anonimato.js';
@@ -1223,17 +1223,18 @@ async function relaysDeZona(cfg, celdas) {
 }
 
 // Un sitio con nombre en un sector con tareas (negocio, restaurante, supermercado) se propone para la lista de «trabajitos»:
-// registro `punto` firmado con la misma clave de sesión; la red lo acepta cuando lo proponen 2 personas distintas (docs/TRABAJOS.md).
+// registro `punto` firmado con la misma clave de sesión; se lista con una persona y queda validado cuando lo propone otra (docs/TRABAJOS.md).
 async function paramsPunto(ubic, sectorOTareas, sk, pub) {
   const tareas = Array.isArray(sectorOTareas) ? sectorOTareas : sectorPorId(sectorOTareas)?.tareas ?? []; // un sector (al publicar una aportación) o una lista de tareas («Añadir un sitio»)
   if (!tareas.length || !ubic?.nombre) return null;
   const r = { version_nucleo: VERSION_NUCLEO, nombre: ubic.nombre, lat: ubic.lat, lon: ubic.lon, tareas, autor: pub, fecha: new Date().toISOString() };
   r.firma = firmarRegistro(r, sk);
   if (validar(await esquema('punto'), r).length) return null;
+  registrarPropio(r); // solo en este móvil: que no se nos pida validar lo que hemos propuesto
   return { kind: KIND.punto, content: JSON.stringify(r), tags: [['t', 'punto'], ...etiquetasG(r.lat, r.lon), ['moondo', VERSION_NUCLEO]], skHex: sk };
 }
 
-// ------------------------------------------------------------ «trabajitos» por cercanía (fase 1, local; docs/TRABAJOS.md)
+// ------------------------------------------------------------ «trabajitos» por cercanía (docs/TRABAJOS.md)
 let trabajito = null, ultimaBusqueda = 0, usoZona = {};
 // Contador agregado por zona (sin identidad): cuánto se aporta de cada categoría cerca; ordena las categorías que no son fijas.
 async function cargarUsoZona(base, pos) {
@@ -1263,6 +1264,7 @@ function mostrarTrabajito(t, prog = null) {
   if (!t) return;
   $('#trabajito-txt').textContent = `${TEXTO_TAREA[t.tarea](t.poi.nombre)} (a ${t.distancia} m${t.motivo === 'caducado' ? ', datos viejos' : ''})`;
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+    registrarAviso(t); // gasta presupuesto del día y alarga la espera de ese sitio: sin esto, el mismo aviso volvía cada 5 minutos
     navigator.serviceWorker.ready.then((r) => r.showNotification('Moondo: un trabajito cerca', { body: TEXTO_TAREA[t.tarea](t.poi.nombre), tag: 'trabajito', icon: './icono.svg' })).catch(() => {});
   }
 }
@@ -1276,13 +1278,14 @@ async function buscarTrabajitos(forzar = false) {
     if (!pos || !base) return mostrarTrabajito(null);
     cargarUsoZona(base, pos);
     const r = await fetch(`${base}/puntos?g=${celdasParaRadio(pos.lat, pos.lon, RADIO_PUZZLE_M, 6).join(',')}`, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
-    const cercanos = (r.ok ? (await r.json()).puntos : []).filter((p) => distanciaM(pos, p) <= RADIO_PUZZLE_M).sort((a, b) => distanciaM(pos, a) - distanciaM(pos, b)).slice(0, 40); // los 40 más cercanos
+    const todos = (r.ok ? (await r.json()).puntos : []).filter((p) => distanciaM(pos, p) <= RADIO_PUZZLE_M);
+    const cercanos = ordenarPuntos(todos, pos).slice(0, 40); // los 40 más cercanos, con los validados por delante
     if (!cercanos.length) return mostrarTrabajito(null);
     const celdas = [...new Set(cercanos.flatMap((p) => celdasParaRadio(p.lat, p.lon, MARGEN_PUNTO_M, 6)))];
     const ev = await consultar(ajustes().relays, { kinds: [KIND.evidencia], '#g': celdas, limit: 300 });
     const registros = [];
     for (const e of ev.eventos) { try { const x = JSON.parse(e.content); if (x.autor === e.pubkey && firmaValida(x, x.autor, x.firma)) registros.push(x); } catch { /* ajeno */ } }
-    mostrarTrabajito(tareasCercanas(cercanos, pos, registros, { ignoradas: leerPospuestas(), max: 1 })[0] || null, progresoZona(cercanos, pos, registros));
+    mostrarTrabajito(tareasCercanas(cercanos, pos, registros, { ignoradas: leerPospuestas(), avisos: leerAvisos(), max: 1 })[0] || null, progresoZona(cercanos, pos, registros));
   } catch { mostrarTrabajito(null); }
 }
 function empezarTrabajito() {
@@ -1290,6 +1293,7 @@ function empezarTrabajito() {
   if (!t) return;
   posponer(claveTarea(t.poi, t.tarea), undefined, undefined, 6 * 3600000); // si lo deja a medias, no insistimos hasta dentro de 6 h
   mostrarTrabajito(null);
+  if (t.tarea === 'validar') return verFichaPoi(t.poi); // allí se confirma que existe o se denuncia
   aportarDato(t.poi.nombre, t.tarea);
 }
 /** Empieza a aportar un dato (carta, horario, contacto…) de un sitio: la evidencia lleva su nombre, así queda ligada a él. */

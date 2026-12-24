@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { progresoZona, distanciaM, celdasParaRadio, esDelPunto, tareasCercanas, claveTarea, leerPospuestas, posponer, TAREAS, RADIO_M } from '../js/trabajos.js';
+import { progresoZona, distanciaM, celdasParaRadio, esDelPunto, tareasCercanas, claveTarea, leerPospuestas, posponer, TAREAS, RADIO_M, leerAvisos, registrarAviso, registrarPropio, ordenarPuntos, MAX_AVISOS_DIA } from '../js/trabajos.js';
 import { codificar } from '../js/geohash.js';
 
 const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
@@ -85,4 +85,66 @@ test('progresoZona: cuenta datos al día (no aportes), por sitio y tarea, y avis
   assert.deepEqual(progresoZona([bar2], pos, todo, { ahora: AHORA }), { total: 2, alDia: 2, sitios: 1, completo: true });
   assert.equal(progresoZona([bar2], pos, [reg('carta.restaurante', 'Bar Sol', 200)], { ahora: AHORA }).alDia, 0, 'caducado no cuenta');
   assert.equal(progresoZona([], pos, [], { ahora: AHORA }).total, 0);
+});
+
+// ---- freno al abuso (docs/TRABAJOS.md)
+const pos0 = { lat: 41.6522, lon: -4.7244 };
+const sitio = (nombre, extra = {}) => ({ nombre, lat: 41.65215, lon: -4.72435, tareas: ['carta', 'horario'], ...extra });
+const pedir = (puntos, registros, a, ahora, max = 1) => tareasCercanas(puntos, pos0, registros, { ahora, max, avisos: leerAvisos(a, ahora) });
+
+test('presupuesto: no más de MAX_AVISOS_DIA al día, y al día siguiente vuelve a haber', () => {
+  const a = mem(), muchos = Array.from({ length: 12 }, (_, i) => sitio(`Bar ${i}`));
+  let n = 0;
+  for (let i = 0; i < 12; i++) { const [t] = pedir(muchos, [], a, AHORA + i * 1000); if (t) { n++; registrarAviso(t, a, AHORA + i * 1000); } }
+  assert.equal(n, MAX_AVISOS_DIA);
+  assert.equal(pedir(muchos, [], a, AHORA + 1.01 * DIA).length, 1);
+});
+
+test('un sitio que nunca se resuelve pide cada vez menos: 6 avisos en 131 días, no uno cada 5 minutos', () => {
+  const a = mem(), dias = [];
+  for (let d = 0; d <= 200; d += 0.25) { const [t] = pedir([sitio('Fantasma')], [], a, AHORA + d * DIA); if (t) { dias.push(d); registrarAviso(t, a, AHORA + d * DIA); } }
+  assert.deepEqual(dias, [0, 1, 4, 11, 41, 131]);
+});
+
+test('si alguien aporta algo tras el aviso, la espera vuelve a la más corta', () => {
+  const a = mem();
+  for (const d of [0, 1, 4]) registrarAviso(pedir([bar], [], a, AHORA + d * DIA)[0], a, AHORA + d * DIA);
+  const regs = [reg('carta.restaurante', 'Bar Sol', -4.5)]; // medio día después del último aviso
+  assert.equal(pedir([bar], [], a, AHORA + 5.1 * DIA).length, 0, 'sin respuesta: toca esperar 7 días');
+  const [t] = pedir([bar], regs, a, AHORA + 5.1 * DIA);
+  assert.deepEqual([t.tarea, t.atendido], ['horario', true]);
+  assert.equal(registrarAviso(t, a, AHORA + 5.1 * DIA).sitios[claveTarea(bar, '').slice(0, -1)].n, 1);
+});
+
+test('sitio sin validar: solo se pide comprobar que existe, una vez, uno al día y nunca a quien lo propuso', () => {
+  const a = mem(), falsos = Array.from({ length: 5 }, (_, i) => sitio(`Falso ${i}`, { validado: false }));
+  const [t] = pedir(falsos, [], a, AHORA, 3);
+  assert.equal(t.tarea, 'validar');
+  registrarAviso(t, a, AHORA);
+  assert.deepEqual(pedir(falsos, [], a, AHORA + 1000, 3), [], 'el segundo del día no');
+  assert.deepEqual(pedir([t.poi], [], a, AHORA + 20 * DIA), [], 'por el mismo no se insiste');
+  registrarPropio(falsos[1], a, AHORA);
+  assert.deepEqual(pedir([falsos[1]], [], a, AHORA + 2 * DIA), [], 'lo propuse yo');
+  assert.equal(pedir([{ ...falsos[1], validado: true }], [], a, AHORA + 2 * DIA)[0].tarea, 'carta', 'ya validado, sus datos sí se piden');
+});
+
+test('una nube de sitios falsos no tapa a los de verdad ni bloquea el puzzle', () => {
+  const falsos = Array.from({ length: 60 }, (_, i) => ({ ...sitio(`Falso ${i}`, { validado: false }), lat: pos0.lat, lon: pos0.lon }));
+  assert.equal(ordenarPuntos([...falsos, bar], pos0)[0].nombre, 'Bar Sol');
+  assert.equal(tareasCercanas([...falsos, bar], pos0, [], { ahora: AHORA, max: 1 })[0].poi.nombre, 'Bar Sol');
+  assert.equal(progresoZona([...falsos, bar], pos0, [], { ahora: AHORA }).total, 2);
+});
+
+test('un dato fechado en el futuro no hace pasar el sitio por vigente', () => {
+  assert.equal(tareasCercanas([bar], pos0, [reg('carta.restaurante', 'Bar Sol', -400)], { ahora: AHORA })[0].tarea, 'carta');
+  assert.equal(progresoZona([bar], pos0, [reg('carta.restaurante', 'Bar Sol', -400)], { ahora: AHORA }).alDia, 0);
+});
+
+test('avisos: datos rotos, reloj atrasado y almacenamiento lleno no rompen nada', () => {
+  const a = mem();
+  for (const roto of ['no json', 'null', '[]', '{"sitios":[1],"n":"x"}', '{"sitios":{"k":null}}']) { a.setItem('moondo.trabajos-avisos', roto); assert.equal(leerAvisos(a, AHORA).n, 0, roto); }
+  registrarAviso({ poi: bar, tarea: 'carta' }, a, AHORA + 1000 * DIA); // el reloj estaba adelantado y se corrige
+  assert.equal(pedir([bar], [], a, AHORA + 2 * DIA).length, 0);
+  assert.ok(leerAvisos(a, AHORA).sitios[claveTarea(bar, '').slice(0, -1)].t <= AHORA, 'la espera se cuenta desde ahora, no desde el futuro');
+  assert.doesNotThrow(() => registrarAviso({ poi: bar, tarea: 'carta' }, { getItem: () => null, setItem: () => { throw new Error('lleno'); } }, AHORA));
 });

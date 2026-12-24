@@ -33,6 +33,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from datetime import datetime, timezone
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -53,7 +54,7 @@ MAX_CANDIDATOS = 200
 MAX_JSON = 2 * 1024 * 1024
 FALLOS_PARA_OLVIDAR = 3
 HEX64 = ds.HEX64
-PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$")  # prefijo de geohash (1 a 8 caracteres)
+PREFIJO_G = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}\Z")  # prefijo de geohash (1 a 8 caracteres)
 MAX_ZONAS = 16
 TIPOS_NODO = ("fijo", "movil")
 KIND_VERIFICACION, KIND_FUSION, KIND_ACCESO, KIND_PUNTO, KIND_DENUNCIA_PUNTO, KIND_MOVER_PUNTO = 7772, 7775, 7774, 7776, 7777, 7778
@@ -137,7 +138,7 @@ def _anuncio(ahora):
 
 
 def _url_ok(u):
-    return isinstance(u, str) and len(u) <= 200 and re.match(r"^https?://[^\s/?#]+(:\d+)?$", u) is not None
+    return isinstance(u, str) and len(u) <= 200 and re.fullmatch(r"https?://[^\s/?#]+(:\d+)?", u) is not None
 
 
 # ------------------------------------------------------------------ zonas (geohash): qué guarda cada nodo
@@ -668,6 +669,7 @@ RADIO_MOVER_M = 50          # quien propone mover un pin debe estar a ≤50 m de
 COINCIDENCIA_MOVER_M = 40   # dos propuestas coinciden si sus posiciones están a ≤40 m
 MOVER_MIN = 2               # autores distintos que coinciden para mover un pin
 MOVER_MAX_M = 500           # un pin no se desplaza más de 500 m (más sería otro sitio)
+MAX_SIN_VALIDAR = 60         # sitios sin validar que se listan por celda de geohash 6 (~1 km): los más antiguos; validado, un sitio no gasta cupo
 MOTIVOS_DENUNCIA = {"no_esta_aqui", "cerrado_definitivo", "nombre_incorrecto", "no_es_un_sitio"}
 _CACHE_PUNTOS = {"n": -1, "lista": []}
 
@@ -685,7 +687,28 @@ def _base_registro(ev):
             and isinstance(r.get("nombre"), str) and 1 <= len(r["nombre"]) <= 100 and isinstance(r.get("fecha"), str) and len(r["fecha"]) <= 40
             and _num(r.get("lat"), 90) and _num(r.get("lon"), 180)):
         return None
+    # El orden temporal decide denuncias y movimientos: una fecha futura (o que no sea una fecha) ganaría siempre a todas las demás.
+    if nucleo.fecha(r["fecha"]) > datetime.now(timezone.utc) + confianza.TOLERANCIA_RELOJ:
+        return None
     return r if nucleo.firma_valida(r, r["autor"], r["firma"]) else None
+
+
+def _instante(r):
+    return nucleo.fecha(r["fecha"])  # como instante, no como texto: «…T10:00+02:00» es anterior a «…T09:00Z»
+
+
+def _retirado(primeras, denuncias, minimo):
+    """¿Queda retirado el sitio? Se recorre la historia en orden: cada denunciante distinto suma una denuncia y cada persona NUEVA
+    que lo propone compensa UNA (la más antigua), no todas. Repetir con la misma clave, denunciando o proponiendo, no cambia nada.
+    Así, volver a proponer sin parar un sitio falso no borra de golpe lo que otros denunciaron."""
+    historia = sorted([(t, 0, a) for a, t in primeras.items()] + [(_instante(d), 1, d["autor"]) for d in denuncias])
+    activas = []
+    for _, es_denuncia, autor in historia[1:]:  # la primera entrada es la propuesta que crea el sitio (ver puntos_red)
+        if es_denuncia and autor not in activas:
+            activas.append(autor)
+        elif not es_denuncia and activas:
+            activas.pop(0)
+    return len(activas) >= minimo
 
 
 def _punto_valido(ev):
@@ -726,16 +749,17 @@ def _movimiento_valido(ev):
 def puntos_red(minimo_autores=None, denuncias_min=None):
     """Puntos de interés que la red ha propuesto: registros `punto` con firma válida cuyo autor es el del evento, agrupados por
     nombre normalizado y cercanía (≤150 m). Un grupo se lista con ≥`MIN_AUTORES` autores (por defecto 1: lo propone una persona
-    que dice estar allí); `validado` es true con ≥2 autores distintos. Un grupo se RETIRA si ≥`DENUNCIAS_MIN` autores distintos,
-    ajenos a los proponentes y que dicen estar a ≤300 m, lo denunciaron después de la última propuesta (kind 7777). Posición =
-    media del grupo; tareas = unión (máx. 6). Cacheado mientras no cambie el número de eventos."""
+    que dice estar allí); `validado` es true con ≥2 autores distintos. Un grupo se RETIRA si quedan ≥`DENUNCIAS_MIN` denuncias
+    (kind 7777) sin compensar de autores distintos, ajenos a los proponentes y que dicen estar a ≤300 m (ver `_retirado`).
+    Posición = media de la primera propuesta de cada autor; tareas = unión (máx. 6). Los validados van primero y los que no lo
+    están tienen un cupo por zona (`MAX_SIN_VALIDAR`). Cacheado mientras no cambie el número de eventos."""
     minimo_autores = MIN_AUTORES if minimo_autores is None else minimo_autores
     denuncias_min = DENUNCIAS_MIN if denuncias_min is None else denuncias_min
     if _CACHE_PUNTOS["n"] == len(ds.EVENTOS):
         return _CACHE_PUNTOS["lista"]
     grupos = []
     props = [r for r in (_punto_valido(ev) for ev in ds.EVENTOS if ev["kind"] == KIND_PUNTO) if r]
-    for r in sorted(props, key=lambda r: r["fecha"]):
+    for r in sorted(props, key=_instante):
         clave = lugar.normalizar_nombre(r["nombre"])
         if not clave:
             continue
@@ -753,28 +777,28 @@ def puntos_red(minimo_autores=None, denuncias_min=None):
         autores = {p["autor"] for p in ps}
         if len(autores) < minimo_autores:
             continue
-        lat, lon = sum(p["lat"] for p in ps) / len(ps), sum(p["lon"] for p in ps) / len(ps)
-        ultima = max(p["fecha"] for p in ps)
-        ultimas = {}  # una denuncia por autor (la más reciente): rectificar sustituye, no suma
-        for d in denuncias:
-            if (d["autor"] not in autores and d["fecha"] >= ultima and lugar.normalizar_nombre(d["nombre"]) == g["clave"]
-                    and confianza.distancia_m({"lat": lat, "lon": lon}, d) <= RADIO_PUNTO_M
-                    and confianza.distancia_m({"lat": lat, "lon": lon}, d["ubicacion_autor"]) <= RADIO_DENUNCIA_M
-                    and (d["autor"] not in ultimas or d["fecha"] > ultimas[d["autor"]]["fecha"])):
-                ultimas[d["autor"]] = d
-        if len(ultimas) >= denuncias_min:
+        unicas = {}  # la primera propuesta de cada autor: repetirla no desplaza el pin ni reinicia nada
+        for p in ps:
+            unicas.setdefault(p["autor"], p)
+        lat, lon = sum(p["lat"] for p in unicas.values()) / len(unicas), sum(p["lon"] for p in unicas.values()) / len(unicas)
+        primeras = {k: _instante(p) for k, p in unicas.items()}
+        inicio, ultima = min(primeras.values()), max(primeras.values())
+        cuentan = [d for d in denuncias if d["autor"] not in autores and _instante(d) >= inicio and lugar.normalizar_nombre(d["nombre"]) == g["clave"]
+                   and confianza.distancia_m({"lat": lat, "lon": lon}, d) <= RADIO_PUNTO_M
+                   and confianza.distancia_m({"lat": lat, "lon": lon}, d["ubicacion_autor"]) <= RADIO_DENUNCIA_M]
+        if _retirado(primeras, cuentan, denuncias_min):
             continue
         # Mover el pin: la última propuesta de cada autor (posterior a la última propuesta del sitio), hecha desde ≤50 m de la nueva
         # posición y a ≤500 m de la actual; se mueve si MOVER_MIN autores distintos coinciden (≤40 m entre sí) con la más reciente.
         mov = {}
         for m in movimientos:
-            if (m["fecha"] >= ultima and lugar.normalizar_nombre(m["nombre"]) == g["clave"]
+            if (_instante(m) >= ultima and lugar.normalizar_nombre(m["nombre"]) == g["clave"]
                     and confianza.distancia_m({"lat": lat, "lon": lon}, m) <= RADIO_PUNTO_M
                     and confianza.distancia_m({"lat": m["nueva_lat"], "lon": m["nueva_lon"]}, m["ubicacion_autor"]) <= RADIO_MOVER_M
                     and confianza.distancia_m({"lat": lat, "lon": lon}, {"lat": m["nueva_lat"], "lon": m["nueva_lon"]}) <= MOVER_MAX_M
-                    and (m["autor"] not in mov or m["fecha"] > mov[m["autor"]]["fecha"])):
+                    and (m["autor"] not in mov or _instante(m) > _instante(mov[m["autor"]]))):
                 mov[m["autor"]] = m
-        for ancla in sorted(mov.values(), key=lambda m: m["fecha"], reverse=True):
+        for ancla in sorted(mov.values(), key=_instante, reverse=True):
             a = {"lat": ancla["nueva_lat"], "lon": ancla["nueva_lon"]}
             coinciden = [m for m in mov.values() if confianza.distancia_m(a, {"lat": m["nueva_lat"], "lon": m["nueva_lon"]}) <= COINCIDENCIA_MOVER_M]
             if len(coinciden) >= MOVER_MIN:
@@ -783,12 +807,18 @@ def puntos_red(minimo_autores=None, denuncias_min=None):
         tareas = list(dict.fromkeys(t for p in ps for t in p["tareas"]))[:6]
         lista.append({"nombre": ps[0]["nombre"][:100], "lat": round(lat, 6), "lon": round(lon, 6), "tareas": tareas,
                       "validadores": len(autores) - 1, "validado": len(autores) >= 2, "g": ds._gh(lat, lon, 8)})
+    cupo, sin_validar = {}, []
+    for p in (p for p in lista if not p["validado"]):  # `lista` va por antigüedad: una avalancha de sitios falsos no echa a los que ya estaban
+        cupo[p["g"][:6]] = cupo.get(p["g"][:6], 0) + 1
+        if cupo[p["g"][:6]] <= MAX_SIN_VALIDAR:
+            sin_validar.append(p)
+    lista = [p for p in lista if p["validado"]] + sin_validar  # `ds.puntos_de` recorta por el final
     _CACHE_PUNTOS["n"], _CACHE_PUNTOS["lista"] = len(ds.EVENTOS), lista
     return lista
 
 
 LIMITE_MCP = mcp.Limite()
-PREFIJO_USO = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{3,6}$")
+PREFIJO_USO = re.compile(r"^[0-9bcdefghjkmnpqrstuvwxyz]{3,6}\Z")
 
 
 def uso_de(prefijo, maximo=5000):

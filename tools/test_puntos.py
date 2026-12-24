@@ -176,6 +176,41 @@ class Puntos(unittest.TestCase):
         mala = self.denuncia("autor-ruido"); mala["motivo"] = "me cae mal"
         self.assertEqual(len(self.con_denuncias(P, [mala, self.denuncia("autor-tercero")])), 1)
 
+    # ---- abuso: un sitio falso no puede sostenerse sin fin (docs/TRABAJOS.md)
+    def test_las_fechas_futuras_o_que_no_son_fechas_no_cuentan(self):
+        futuro = {**punto("autor-carta"), "fecha": "2099-01-01T00:00:00Z"}
+        futuro["firma"] = nucleo.firmar_registro(futuro, nucleo.clave_ejemplo("autor-carta"))
+        texto = {**punto("autor-carta"), "fecha": "zzzz"}
+        texto["firma"] = nucleo.firmar_registro(texto, nucleo.clave_ejemplo("autor-carta"))
+        self.assertEqual(self.poner(futuro, texto), [])
+        D = [self.denuncia("autor-ruido"), self.denuncia("autor-tercero")]
+        self.assertEqual(self.con_denuncias([punto("autor-carta"), futuro], D), [], "una propuesta de 2099 no blinda el sitio")
+
+    def test_repetir_la_propuesta_no_borra_las_denuncias(self):
+        D = [self.denuncia("autor-ruido", dia=20), self.denuncia("autor-tercero", dia=21)]
+        self.assertEqual(self.con_denuncias([punto("autor-carta"), punto("autor-carta", dia=22)], D), [], "la misma clave no reinicia")
+
+    def test_cada_persona_nueva_compensa_una_sola_denuncia(self):
+        D = [self.denuncia("d1", dia=20), self.denuncia("d2", dia=20)]
+        P = [punto("autor-carta")]
+        self.assertEqual(len(self.con_denuncias(P + [punto("p2", dia=21)], D)), 1, "otra persona puede devolverlo a la lista")
+        self.assertEqual(self.con_denuncias(P + [punto("p2", dia=21)], D + [self.denuncia("d3", dia=22)]), [], "y una denuncia más vuelve a retirarlo")
+        # las validaciones ANTERIORES no acumulan crédito: un sitio muy validado que cierra se retira igual, con dos denuncias
+        self.assertEqual(self.con_denuncias(P + [punto(f"v{i}") for i in range(6)], D), [])
+
+    def test_repetir_no_desplaza_el_pin(self):
+        l = self.poner(punto("autor-carta"), punto("autor-ruido"), *[punto("autor-ruido", lat=41.6531, dia=20 + i) for i in range(3)])
+        self.assertAlmostEqual(l[0]["lat"], 41.6521, places=5)
+
+    def test_cupo_de_sitios_sin_validar_por_zona(self):
+        antes, nodo.MAX_SIN_VALIDAR = nodo.MAX_SIN_VALIDAR, 3
+        try:
+            falsos = [punto("autor-carta", nombre=f"Falso {i}", dia=10 + i) for i in range(6)]
+            l = self.poner(*falsos, punto("autor-carta", dia=20), punto("autor-ruido", dia=21))
+            self.assertEqual([p["nombre"] for p in l], ["Bar Sol", "Falso 0", "Falso 1", "Falso 2"], "el validado, primero y fuera del cupo")
+        finally:
+            nodo.MAX_SIN_VALIDAR = antes
+
     # ---- mover el pin (kind 7778)
     def mover(self, rol, nueva=(41.6524, -4.7240), donde=None, dia=21, nombre="Bar Sol"):
         r = {"version_nucleo": "0.2", "nombre": nombre, "lat": 41.6521, "lon": -4.7243, "nueva_lat": nueva[0], "nueva_lon": nueva[1],
