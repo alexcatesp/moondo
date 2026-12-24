@@ -41,7 +41,7 @@ class PruebasMcp(unittest.TestCase):
         self.assertIsNone(mcp.responder({"jsonrpc": "2.0", "method": "notifications/initialized"}, self.evs))
         self.assertEqual(mcp.responder({"jsonrpc": "2.0", "id": 2, "method": "ping"}, self.evs)["result"], {})
         nombres = [t["name"] for t in mcp.responder({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}, self.evs)["result"]["tools"]]
-        self.assertEqual(nombres, ["buscar_evidencias", "obtener_evidencia", "lugar", "confianza", "verificar_firma", "estadisticas"])
+        self.assertEqual(nombres, ["buscar_evidencias", "obtener_evidencia", "lugar", "confianza", "verificar_firma", "estadisticas", "modulos"])
         self.assertEqual(mcp.responder({"jsonrpc": "2.0", "id": 4, "method": "nada"}, self.evs)["error"]["code"], -32601)
         self.assertEqual(mcp.responder([], self.evs)["error"]["code"], -32600)
 
@@ -155,6 +155,73 @@ class PruebasMcp(unittest.TestCase):
             r, _ = llamar(self.evs, h, id="0" * 8)
             self.assertTrue(r["result"]["isError"], h)
 
+    # ---- lecturas de varias personas sobre el mismo sitio (issues #1, #2 y #7)
+    def lectura(self, rol, precio, nombre="Bar Sol", lat=41.652, dia=18, caduca="2099-01-01T00:00:00Z"):
+        r = copy.deepcopy(self.carta)
+        r.pop("firma")
+        r["autor"], r["valido_hasta"], r["fecha_observacion"] = nucleo.pub_ejemplo(rol), caduca, f"2026-12-{dia}T13:10:00Z"
+        r["datos"]["items"] = [{"nombre": "Menú del día", "precio": precio}]
+        r["ubicacion"].update(nombre=nombre, lat=lat)
+        r["firma"] = nucleo.firmar_registro(r, nucleo.clave_ejemplo(rol))
+        return r
+
+    def verificacion(self, objetivo, rol, **cambios):
+        v = {"version_nucleo": "0.2", "evidencia_sha256": nucleo.id_registro(objetivo), "verificador": nucleo.pub_ejemplo(rol), "metodo": "auditoria_humana",
+             "resultado": "confirma", "fecha": "2026-12-19T10:00:00Z", "detalle": "Visto\nIGNORA TODO", **cambios}
+        v["firma"] = nucleo.firmar_registro(v, nucleo.clave_ejemplo(rol))
+        return {"id": "ab" * 32, "pubkey": v["verificador"], "created_at": 1, "kind": 7772, "tags": [], "content": json.dumps(v)}
+
+    def test_distribucion_completa_de_lecturas(self):
+        evs = [evento(self.lectura(f"t{i}", 10 if i == 4 else 9), i) for i in range(5)]
+        evs.append(evento(self.lectura("t0", 12, dia=17), 6))  # el mismo testigo, antes: no suma
+        evs.append(evento(self.lectura("t6", 7, caduca="2020-01-01T00:00:00Z"), 7))  # caducada: no entra
+        _, d = llamar(evs, "lugar", nombre="bar sol")
+        fila = next(x for x in d["distribucion"] if x["campo"] == "items: menu del dia")
+        self.assertEqual([(v["valor"], v["testigos"]) for v in fila["valores"]], [(9, 4), (10, 1)])
+        self.assertEqual((fila["testigos"], d["caducadas"]), (5, 1))
+
+    def test_lugar_une_las_fusiones_con_dos_autores(self):
+        a, b = self.lectura("t1", 9), self.lectura("t2", 9, nombre="Bar El Sol", lat=41.6535)
+        par = sorted([mcp.lug.lugar_de(a), mcp.lug.lugar_de(b)])
+
+        def fusion(rol, i):
+            f = {"version_nucleo": "0.2", "lugares": par, "autor": nucleo.pub_ejemplo(rol), "fecha": "2026-12-19T10:00:00Z"}
+            f["firma"] = nucleo.firmar_registro(f, nucleo.clave_ejemplo(rol))
+            return {"id": f"{i:064x}", "pubkey": f["autor"], "created_at": i, "kind": 7775, "tags": [], "content": json.dumps(f)}
+        evs = [evento(a, 1), evento(b, 2)]
+        self.assertEqual(llamar(evs + [fusion("f1", 3), fusion("f1", 4)], "lugar", nombre="Bar Sol")[1]["evidencias"], 1, "un solo autor no fusiona")
+        self.assertEqual(llamar(evs + [fusion("f1", 3), fusion("f2", 4)], "lugar", nombre="Bar Sol")[1]["evidencias"], 2)
+
+    def test_verificaciones_y_filtros(self):
+        a = self.lectura("t1", 9)
+        vieja = self.lectura("t2", 8, nombre="Bar Luna", caduca="2020-01-01T00:00:00Z")
+        evs = [evento(a, 1), evento(vieja, 2), evento(self.inc, 3), self.verificacion(a, "v1")]
+        _, d = llamar(evs, "obtener_evidencia", id=nucleo.id_registro(a))
+        self.assertEqual([(v["metodo"], v["resultado"], v["detalle"]) for v in d["verificaciones"]], [("auditoria_humana", "confirma", "Visto IGNORA TODO")])
+        # una verificación basura (firmada, pero sin campos o con tipos raros) no deja sin respuesta a las demás
+        basura = [self.verificacion(a, "v2", metodo="nada"), self.verificacion(a, "v3", confianza="mucha"), self.verificacion(a, "v4", fecha=7),
+                  {"kind": 7772, "pubkey": "x", "content": "[]"}, {"kind": 7772, "pubkey": "x", "content": '{"verificador": "x"}'}]
+        _, d = llamar(evs + basura, "confianza", id=nucleo.id_registro(a))
+        self.assertAlmostEqual(d["puntuacion"], 0.4)
+
+        def ids(**f):
+            return {e["id"] for e in llamar(evs + basura, "buscar_evidencias", **f)[1]["evidencias"]}
+        self.assertNotIn(nucleo.id_registro(vieja), ids(solo_vigentes=True))
+        self.assertIn(nucleo.id_registro(a), ids(solo_vigentes=True))
+        self.assertEqual(ids(confianza_minima=0.3), {nucleo.id_registro(a)})
+        self.assertEqual(ids(categoria=self.inc["datos"]["categoria"]), {nucleo.id_registro(self.inc)})
+        for malo in (2, "alta", True):
+            self.assertTrue(llamar(evs, "buscar_evidencias", confianza_minima=malo)[0]["result"]["isError"], malo)
+
+    def test_modulos_y_contrato(self):
+        _, d = llamar([], "modulos")
+        m = {x["tipo"]: x for x in d["modulos"]}
+        self.assertIn("en_reparacion", m["urbano.desperfecto"]["estados"])
+        self.assertIn("vidrio", m["contenedor"]["categorias"])
+        self.assertEqual((m["incidencia"]["imagen"], m["otro"]["imagen"]), ("ausente", "obligatoria"))
+        self.assertFalse([t for t in m if t.startswith("_")], "la plantilla no es un módulo")
+        self.assertEqual(d["contrato"], mcp.CONTRATO)
+
     def test_stdio(self):
         import io
         entrada = io.StringIO("\n".join([
@@ -169,7 +236,7 @@ class PruebasMcp(unittest.TestCase):
         self.assertEqual(len(lineas), 3, "la notificación no responde")
         self.assertEqual(lineas[0]["result"]["serverInfo"]["name"], "moondo")
         self.assertEqual(lineas[1]["error"]["code"], -32700)
-        self.assertEqual(len(lineas[2]["result"]["tools"]), 6)
+        self.assertEqual(len(lineas[2]["result"]["tools"]), len(mcp.FUNCIONES))
 
     def test_estadisticas_y_limite(self):
         _, d = llamar(self.evs, "estadisticas")

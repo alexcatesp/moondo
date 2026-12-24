@@ -16,13 +16,14 @@ import confianza
 import lugar as lug
 import nucleo
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 MODULOS = Path(__file__).resolve().parent.parent / "modulos"
 
 VERSION_PROTOCOLO = "2025-03-26"
 VERSIONES_ADMITIDAS = ("2025-06-18", "2025-03-26", "2024-11-05")
-KIND_EVIDENCIA, KIND_VERIFICACION = 7771, 7772
+KIND_EVIDENCIA, KIND_VERIFICACION, KIND_FUSION = 7771, 7772, 7775
+CONTRATO = "1.1"  # formato de las respuestas: sube el segundo número al añadir campos y el primero si algo cambia o desaparece (docs/MCP.md)
 MAX_CUERPO = 16 * 1024
 MAX_TEXTO = 300
 LIMITE_POR_MIN = 60
@@ -38,12 +39,15 @@ HERRAMIENTAS = [
     {
         "name": "buscar_evidencias",
         "description": "Busca evidencias de Moondo (las más recientes primero). Filtra por tipo de módulo, zona (prefijo de geohash), "
-                       "texto libre y fecha mínima. Devuelve fichas breves con id corto, fecha, lugar y datos resumidos.",
+                       "categoría, texto libre, fecha mínima, vigencia y confianza mínima. Devuelve fichas breves con id corto, fecha, lugar y datos resumidos.",
         "inputSchema": {"type": "object", "properties": {
             "tipo": {"type": "string", "description": "Módulo: carta.restaurante, supermercado.precios, incidencia, urbano.desperfecto, otro…"},
             "texto": {"type": "string", "maxLength": 100, "description": "Palabras a buscar en nombre del lugar, etiquetas y datos"},
             "zona": {"type": "string", "pattern": "^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$", "description": "Prefijo de geohash (más largo = zona más pequeña)"},
+            "categoria": {"type": "string", "maxLength": 40, "description": "Valor de `datos.categoria` (obras, vidrio, fuente…); la lista está en la herramienta `modulos`"},
             "desde": {"type": "string", "description": "Fecha ISO mínima de observación, p. ej. 2026-12-01"},
+            "solo_vigentes": {"type": "boolean", "default": False, "description": "true = descarta las caducadas"},
+            "confianza_minima": {"type": "number", "minimum": 0, "maximum": 1, "description": "Puntuación mínima del algoritmo de referencia (0 a 1). Una evidencia sin corroborar puntúa 0: con más de 0 solo salen las confirmadas por alguien"},
             "limite": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
             "pagina": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1, "description": "Página de resultados (de `limite` en `limite`); si `hay_mas` es true, pide la siguiente"},
         }, "additionalProperties": False},
@@ -55,7 +59,8 @@ HERRAMIENTAS = [
     },
     {
         "name": "lugar",
-        "description": "Evidencias de un mismo sitio (mismo nombre normalizado en celdas vecinas) con cuántos testigos distintos hay: varias fotos de una misma persona en una hora cuentan como un testigo.",
+        "description": "Evidencias de un mismo sitio (mismo nombre normalizado en celdas vecinas, más los lugares que al menos dos autores distintos han declarado el mismo) con cuántos testigos distintos hay: varias fotos de una misma persona en una hora cuentan como un testigo. "
+                       "`distribucion` dice, dato a dato, cuántos testigos leyeron cada valor (p. ej. 4 leen 9 € y 1 lee 10 €): no te quedes solo con el más votado.",
         "inputSchema": {"type": "object", "properties": {
             "nombre": {"type": "string", "maxLength": 100, "description": "Nombre del sitio, p. ej. «Bar Sol»"},
             "zona": {"type": "string", "pattern": "^[0-9bcdefghjkmnpqrstuvwxyz]{1,8}$", "description": "Prefijo de geohash para acotar (opcional)"},
@@ -74,6 +79,11 @@ HERRAMIENTAS = [
     {
         "name": "estadisticas",
         "description": "Cuántas evidencias hay por tipo en este nodo y la fecha de la más reciente. Útil para saber qué se puede preguntar.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "modulos",
+        "description": "Tipos de evidencia (módulos) que existen, con sus categorías, su vocabulario de estados, los días que tardan en caducar y las corroboraciones mínimas que piden. Úsalo para saber qué valores admiten `tipo` y `categoria`.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]
@@ -106,6 +116,40 @@ def _registro(ev):
         return r
     except Exception:
         return None
+
+
+def _verificaciones(eventos):
+    """Verificaciones bien formadas y firmadas por quien publica el evento. Lo mal formado se salta aquí: si llegara a
+    `confianza.calcular`, una sola verificación basura dejaría sin respuesta a todas las evidencias."""
+    out = []
+    for ev in eventos:
+        if ev.get("kind") != KIND_VERIFICACION:
+            continue
+        try:
+            v = json.loads(ev["content"])
+            peso = v.get("confianza", 1.0)
+            if (v["verificador"] == ev["pubkey"] and isinstance(v["evidencia_sha256"], str) and v["metodo"] in confianza.PESOS
+                    and v["resultado"] in ("confirma", "contradice", "no_concluyente") and nucleo.fecha(v["fecha"])
+                    and type(peso) in (int, float) and 0 <= peso <= 1 and nucleo.firma_valida(v, v["verificador"], v["firma"])):
+                out.append(v)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
+    return out
+
+
+def _fusiones(eventos):
+    """Fusiones de lugares firmadas por quien publica el evento (`lugar.fusionar` exige dos autores distintos)."""
+    out = []
+    for ev in eventos:
+        if ev.get("kind") != KIND_FUSION:
+            continue
+        try:
+            f = json.loads(ev["content"])
+            if f["autor"] == ev["pubkey"] and isinstance(f["lugares"], list) and nucleo.firma_valida(f, f["autor"], f["firma"]):
+                out.append(f)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
+    return out
 
 
 def _corto(r):
@@ -142,6 +186,12 @@ def buscar_evidencias(eventos, args):
     if desde and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", desde):
         raise ValueError("desde debe ser AAAA-MM-DD")
     palabras = [p for p in re.split(r"\s+", str(args.get("texto", "")).lower().strip()) if p][:6]
+    categoria = args.get("categoria")
+    vigentes = args.get("solo_vigentes") is True
+    minima = args.get("confianza_minima")
+    if minima is not None and (type(minima) not in (int, float) or not 0 <= minima <= 1):
+        raise ValueError("confianza_minima debe estar entre 0 y 1")
+    ahora, contexto = datetime.now(timezone.utc), None
     limite = max(1, min(20, int(args.get("limite", 8))))
     pagina = max(1, min(50, int(args.get("pagina", 1))))
     saltar = (pagina - 1) * limite
@@ -155,6 +205,17 @@ def buscar_evidencias(eventos, args):
         if palabras:
             t = _texto(r)
             if not all(p in t for p in palabras):
+                continue
+        if categoria and (not isinstance(r.get("datos"), dict) or r["datos"].get("categoria") != categoria):
+            continue
+        if vigentes and _caducada(r, ahora):
+            continue
+        if minima:
+            contexto = contexto or _contexto(eventos)
+            try:
+                if _calcular(r, contexto, ahora)["puntuacion"] < minima:
+                    continue
+            except (KeyError, TypeError, ValueError):
                 continue
         if saltar > 0:
             saltar -= 1
@@ -180,15 +241,9 @@ def obtener_evidencia(eventos, args):
     if len(encontrados) > 1:
         return {"encontrada": False, "motivo": "id ambiguo: da más caracteres"}
     ev, r = encontrados[0]
-    verifs = []
-    for v in eventos:
-        if v.get("kind") == KIND_VERIFICACION and any(t[:2] == ["e", ev["id"]] for t in v.get("tags", [])):
-            try:
-                x = json.loads(v["content"])
-                if x.get("autor") == v.get("pubkey") and nucleo.firma_valida(x, x["autor"], x["firma"]):
-                    verifs.append(limpiar({k: x.get(k) for k in ("resultado", "fecha", "motivo", "nivel") if k in x}))
-            except Exception:
-                pass
+    idr = nucleo.id_registro(r)
+    campos = ("resultado", "metodo", "fecha", "confianza", "detalle", "evidencia_corroborante_sha256")
+    verifs = [limpiar({k: v[k] for k in campos if k in v}) for v in _verificaciones(eventos) if v["evidencia_sha256"] == idr]
     return {"encontrada": True, "ficha": _ficha(r), "verificaciones": verifs[:20], "registro_firmado": r,
             "como_verificar": "id = SHA-256 del JSON canónico (RFC 8785) del registro sin `firma`; firma BIP-340 de ese id con la clave `autor`."}
 
@@ -219,6 +274,26 @@ def _unica(eventos, args):
     return hallados[0]
 
 
+def _caducada(r, ahora):
+    """Misma regla que `confianza.calcular`: `valido_hasta` o, si falta, la caducidad del módulo."""
+    try:
+        if "valido_hasta" in r:
+            return ahora > nucleo.fecha(r["valido_hasta"])
+        dias = _modulo(r).get("caducidad_dias")
+        return bool(dias) and ahora > nucleo.fecha(r["fecha_observacion"]) + timedelta(days=dias)
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
+def _contexto(eventos):
+    por_id = {nucleo.id_registro(x): x for ev in eventos if (x := _registro(ev))}
+    return _verificaciones(eventos), por_id
+
+
+def _calcular(r, contexto, ahora):
+    return confianza.calcular(r, contexto[0], [], contexto[1], [], _modulo(r), ahora)
+
+
 def _modulo(r):
     ref = str(r.get("esquema_ref", ""))
     m = re.fullmatch(r"([a-z][a-z0-9_.]*)[/@ ]?v?(\d+)?", ref)
@@ -235,37 +310,79 @@ def lugar(eventos, args):
     zona = str(args.get("zona", ""))
     if zona and not re.fullmatch(r"[0-9bcdefghjkmnpqrstuvwxyz]{1,8}", zona):
         raise ValueError("zona inválida")
-    cand = []
+    canonico = lug.fusionar(_fusiones(eventos))
+    todos, cand = [], []
     for ev in eventos:
         r = _registro(ev)
-        if r and lug.lugar_de(r) and lug.lugar_de(r).split(":", 1)[1] == nombre and (not zona or any(g.startswith(zona) for g in _g_de(ev))):
-            cand.append(r)
+        l = lug.lugar_de(r) if r else None
+        if l:
+            todos.append((canonico(l), r))
+            if l.split(":", 1)[1] == nombre and (not zona or any(g.startswith(zona) for g in _g_de(ev))):
+                cand.append((canonico(l), l, r))
     if not cand:
         return {"encontrado": False}
-    # un lugar = nombre igual y celdas vecinas: nos quedamos con el grupo de la evidencia más reciente
-    base = lug.lugar_de(max(cand, key=lambda r: r.get("fecha_observacion", "")))
+    # un lugar = nombre igual y celdas vecinas (partimos de la evidencia más reciente), más lo que se haya fusionado con él
+    base = max(cand, key=lambda c: c[2].get("fecha_observacion", ""))[1]
     celdas = set(lug.celdas_de_lugar(base))
-    grupo = [r for r in cand if lug.lugar_de(r).split(":")[0] in celdas]
+    unidos = {c for c, l, _ in cand if l.split(":")[0] in celdas}
+    grupo = [r for c, r in todos if c in unidos]
+    ahora = datetime.now(timezone.utc)
+    vigentes = [r for r in grupo if not _caducada(r, ahora)]
     return {"encontrado": True, "lugar": limpiar(base), "evidencias": len(grupo), "testigos_distintos": len({r["autor"] for r in grupo}),
             "tipos": sorted({limpiar(r["tipo"]) for r in grupo}), "ultima_observacion": limpiar(max(r.get("fecha_observacion", "") for r in grupo)),
+            "caducadas": len(grupo) - len(vigentes), "distribucion": distribucion(vigentes),
             "fichas": [_ficha(r) for r in sorted(grupo, key=lambda r: r.get("fecha_observacion", ""), reverse=True)[:8]]}
+
+
+def _lecturas(datos):
+    """Aplana los datos de UNA lectura en pares (campo, valor). Las líneas con nombre (carta, precios, ticket) dan un campo por producto."""
+    for campo, v in datos.items():
+        if isinstance(v, list):
+            if v and all(isinstance(i, dict) and lug.normalizar_nombre(i.get("nombre")) for i in v):
+                for i in v:
+                    if "precio" in i:
+                        yield f"{campo}: {lug.normalizar_nombre(i['nombre'])}", i["precio"]
+            else:
+                yield campo, sorted(v, key=nucleo.canonico)
+        else:
+            yield campo, v
+
+
+def distribucion(registros, max_campos=60, max_valores=10):
+    """Issue #1: TODAS las lecturas de cada dato, no solo la más votada. Cada testigo (clave de sesión) cuenta una vez por
+    dato, con su lectura más reciente. Entran las evidencias que se le pasen: quien llama ya ha quitado las caducadas."""
+    ultima = {}
+    for r in sorted(registros, key=lambda r: str(r.get("fecha_observacion", ""))):
+        if not isinstance(r.get("datos"), dict):
+            continue
+        for campo, valor in _lecturas(r["datos"]):
+            ultima[(r["tipo"], campo, r["autor"])] = (nucleo.canonico(valor), valor, str(r.get("fecha_observacion", "")))
+    campos = {}
+    for (tipo, campo, _), (clave, valor, f) in ultima.items():
+        v = campos.setdefault((tipo, campo), {}).setdefault(clave, {"valor": limpiar(valor), "testigos": 0, "ultima_observacion": ""})
+        v["testigos"] += 1
+        v["ultima_observacion"] = limpiar(max(v["ultima_observacion"], f))
+    orden = sorted(campos.items(), key=lambda c: (-sum(v["testigos"] for v in c[1].values()), c[0]))
+    return [{"tipo": limpiar(tipo), "campo": limpiar(campo), "testigos": sum(v["testigos"] for v in vs.values()),
+             "valores": sorted(vs.values(), key=lambda v: (-v["testigos"], str(v["valor"])))[:max_valores]}
+            for (tipo, campo), vs in orden[:max_campos]]
+
+
+def modulos(eventos, args):
+    out = []
+    for f in sorted(MODULOS.glob("[!_]*.json")):
+        m = json.loads(f.read_text(encoding="utf-8"))
+        cat = m.get("esquema_datos", {}).get("properties", {}).get("categoria", {})
+        out.append({"tipo": m["id"], "version": m["version"], "titulo": m["titulo"], "categorias": cat.get("enum", []), "estados": m.get("estados", []),
+                    "caducidad_dias": m.get("caducidad_dias"), "corroboraciones_minimas": m.get("verificacion", {}).get("corroboraciones_minimas", 2),
+                    "imagen": m.get("captura", {}).get("imagen", "obligatoria")})
+    return {"modulos": out}
 
 
 def confianza_de(eventos, args):
     _, r = _unica(eventos, args)
-    verifs, por_id = [], {}
-    for ev in eventos:
-        if ev.get("kind") == KIND_EVIDENCIA and (x := _registro(ev)):
-            por_id[nucleo.id_registro(x)] = x
-        elif ev.get("kind") == KIND_VERIFICACION:
-            try:
-                x = json.loads(ev["content"])
-                if x.get("verificador") == ev.get("pubkey"):
-                    verifs.append(x)
-            except Exception:
-                pass
     try:
-        salida = confianza.calcular(r, verifs, [], por_id, [], _modulo(r), datetime.now(timezone.utc))
+        salida = _calcular(r, _contexto(eventos), datetime.now(timezone.utc))
     except (KeyError, TypeError, ValueError):
         raise ValueError("no se pudo calcular la confianza (datos incompletos)")
     salida["nota"] = "Algoritmo de referencia sin reconocimientos de oficiales/moderadores ni estados: no hay listas suscritas en el MCP."
@@ -279,7 +396,7 @@ def verificar_firma(eventos, args):
 
 
 FUNCIONES = {"buscar_evidencias": buscar_evidencias, "obtener_evidencia": obtener_evidencia, "lugar": lugar, "confianza": confianza_de,
-             "verificar_firma": verificar_firma, "estadisticas": estadisticas}
+             "verificar_firma": verificar_firma, "estadisticas": estadisticas, "modulos": modulos}
 
 
 # ------------------------------------------------------------------ JSON-RPC
@@ -301,7 +418,7 @@ def responder(msg, eventos):
         return {"jsonrpc": "2.0", "id": id_, "result": {
             "protocolVersion": pedida if pedida in VERSIONES_ADMITIDAS else VERSION_PROTOCOLO,
             "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "moondo", "version": "0.1"}, "instructions": INSTRUCCIONES}}
+            "serverInfo": {"name": "moondo", "version": CONTRATO}, "instructions": INSTRUCCIONES}}
     if metodo == "ping":
         return {"jsonrpc": "2.0", "id": id_, "result": {}}
     if metodo == "tools/list":
@@ -314,7 +431,7 @@ def responder(msg, eventos):
         if not isinstance(args, dict):
             return _error(id_, -32602, "arguments inválido")
         try:
-            res = f(eventos, args)
+            res = {"contrato": CONTRATO, **f(eventos, args)}
             return {"jsonrpc": "2.0", "id": id_, "result": {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}], "isError": False}}
         except (ValueError, TypeError) as e:
             return {"jsonrpc": "2.0", "id": id_, "result": {"content": [{"type": "text", "text": f"Error: {e}"}], "isError": True}}
@@ -366,7 +483,7 @@ def leer_relay(url, limite=2000, espera=15):
     async def pedir():
         eventos = []
         async with websockets.connect(url, max_size=8 * 1024 * 1024, open_timeout=espera) as ws:
-            await ws.send(json.dumps(["REQ", "mcp", {"kinds": [KIND_EVIDENCIA, KIND_VERIFICACION], "limit": limite}]))
+            await ws.send(json.dumps(["REQ", "mcp", {"kinds": [KIND_EVIDENCIA, KIND_VERIFICACION, KIND_FUSION], "limit": limite}]))
             while True:
                 m = json.loads(await asyncio.wait_for(ws.recv(), espera))
                 if m[0] == "EVENT":
