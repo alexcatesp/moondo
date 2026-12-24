@@ -36,8 +36,8 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 ## Identificadores y firma
 
 - **`id` del registro:** SHA-256 del JSON canónico (RFC 8785) del registro sin el campo `firma`. No se almacena. Verificaciones, estados y retiradas lo referencian como `evidencia_sha256` / `objetivo_sha256`. El hash de la imagen (`imagen.hash_sha256`) es otra cosa: identifica el blob.
-- **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Se firma el `id` (32 bytes). Las retiradas firman el `id` del registro sin `emisores`. `tools/bip340.py` es una implementación de referencia, comprobada con el vector 0 del BIP-340, solo para ejemplos.
-- **JSON canónico:** claves ordenadas por unidades UTF-16 y números como `Number::toString` de ECMAScript (RFC 8785). `tools/nucleo.py` coincide con `JSON.stringify` de Node en la prueba de regresión (si hay Node) y **rechaza** lo que no tiene forma única: enteros fuera de ±2^53, NaN/infinitos, sustitutos UTF-16 aislados y claves JSON duplicadas. Sigue pendiente publicar vectores de prueba compartidos entre lenguajes.
+- **Claves y firmas:** secp256k1 x-only y firma Schnorr (BIP-340), compatibles con Nostr. Se firma el `id` (32 bytes). Las retiradas firman el `id` del registro sin `emisores`. `tools/bip340.py` es una implementación de referencia, comprobada con los vectores 0 y 1 del BIP-340, solo para ejemplos.
+- **JSON canónico:** claves ordenadas por unidades UTF-16 y números como `Number::toString` de ECMAScript (RFC 8785). `tools/nucleo.py` coincide con `JSON.stringify` de Node en la prueba de regresión (si hay Node) y **rechaza** lo que no tiene forma única: enteros fuera de ±(2^53 − 1), NaN/infinitos, sustitutos UTF-16 aislados y claves JSON duplicadas. **Vectores de prueba** para cualquier lenguaje, comprobados desde Python y JavaScript: `vectores/`.
 - **Hex canónico:** claves y firmas se aceptan solo en minúsculas y con la longitud exacta (64 y 128).
 - **Estado vigente:** el de `fecha` más reciente con firma válida y fecha no futura, oficial o ciudadano; empate, gana `oficial` y, si persiste, el `id` mayor. Debe estar en el vocabulario `estados` del módulo de la evidencia. Un `oficial` cuenta solo si su clave está reconocida para esa evidencia en la fecha del estado.
 - **Vigencia de claves:** `desde`/`hasta` de un reconocimiento se evalúan en la **fecha del registro** (lo firmado mientras la clave era válida sigue valiendo), y ningún registro puede fecharse en el futuro (tolerancia de 10 min).
@@ -49,7 +49,7 @@ Estrategia: primer módulo real acotado (planificado: contaminación lumínica /
 **En el móvil**
 1. Captura en la app (sin galería), firmada (atestación + C2PA).
 2. El usuario elige el tipo de módulo.
-3. Detección local: caras, matrículas, texto personal, personas en primer plano / menores.
+3. Detección local de caras; matrículas y texto personal, a mano (`CARAS-MATRICULAS.md`).
 4. Rechazo (primer plano, menor) o difuminado fuerte, tapando ante la duda.
 5. Vista previa; la edición se declara en C2PA; el original no sale del móvil.
 6. Publicación de imagen anonimizada + registro firmado.

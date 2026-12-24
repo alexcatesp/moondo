@@ -33,5 +33,6 @@ con etiquetas `['l', <lugar>]` por cada lugar, y se consulta con `#l`.
 
 Hecho: identificador, vecinas, fusión y agrupado (JS y Python), esquema, ejemplos firmados (las dos evidencias del
 desperfecto caen en celdas vecinas y las declaran sus dos autoras), botón «Ver el lugar» en la tarjeta.
-Pendiente: pantalla para **declarar** una fusión desde la app (hoy solo se leen), y la «página de lugar» con estado
-vigente e historial.
+También hecho: **declarar** una fusión desde la ficha del sitio («Es el mismo sitio que…», candidatos a ≤200 m; `declararFusion`
+en `app.js`), la **página de lugar** con testigos y el estado de cada dato (`pintarLugar`) y la herramienta `lugar` del MCP, que
+une las fusiones con dos autores. Pendiente: historial de valores anteriores en la página de lugar.

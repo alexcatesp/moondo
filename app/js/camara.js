@@ -1,4 +1,4 @@
-// Cámara en directo con análisis en el dispositivo (MediaPipe): caras y personas (se difuminan en directo; no bloquean),
+// Cámara en directo con análisis en el dispositivo (MediaPipe): caras y personas (solo avisa; no bloquean),
 // vehículos (aviso) y una pista de tipo (clasificador ImageNet). Nada sale del móvil.
 import { mediapipe } from './imagen.js';
 import { evaluarEscena, pistaDeClases, suavizarCaras } from './escena.js';

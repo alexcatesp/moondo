@@ -1,15 +1,15 @@
-// Lógica pura (sin DOM) del análisis en directo de la cámara: qué avisar (las caras se difuminan, no se bloquea) y qué pista
+// Lógica pura (sin DOM) del análisis en directo de la cámara: qué avisar (las caras se tapan en la foto, no se bloquea) y qué pista
 // de tipo da lo que se ve. Se prueba en Node (app/test/escena.test.mjs).
 
 export const UMBRAL_CARA = 0.3;       // confianza mínima de una cara en la vista previa (igual que el detector de la foto final)
-export const RETENCION_CARA_MS = 600; // una cara perdida un instante se sigue difuminando este tiempo (evita parpadeos)
+export const RETENCION_CARA_MS = 600; // una cara perdida un instante se sigue dando por vista este tiempo (evita parpadeos)
 export const UMBRAL_PERSONA = 0.5;    // idem para una persona de cuerpo entero (COCO)
 const VEHICULOS = new Set(['car', 'truck', 'bus', 'motorcycle']);
 
 /**
  * caras:   [{x,y,w,h,score}]  (px del fotograma)
  * objetos: [{categoria,score,x,y,w,h}] (COCO)
- * Nunca bloquea: las caras se difuminan en directo y se tapan al hacer la foto (bloqueo queda siempre null).
+ * Nunca bloquea: las caras se tapan en la foto ya hecha (bloqueo queda siempre null).
  * Devuelve {bloqueo: null, estado: 'feliz'|'mirando', mensaje, avisos[]}.
  */
 export function evaluarEscena({ caras = [], objetos = [] }) {

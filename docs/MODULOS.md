@@ -19,6 +19,7 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 - **Espacios de nombres:** `dominio.subtipo`. Para colisiones, gana el primero que entra en `modulos/` de este repositorio (hasta que exista un registro de esquemas); el resto elige otro subtipo.
 - **Sin dominio, no hay módulo:** lo que aún no encaja usa el tipo genérico `otro` con etiquetas. Cuando un patrón se repite, se promociona a módulo.
 - **El módulo no puede relajar el núcleo:** no puede desactivar la anonimización, la firma ni la retirada. Solo puede endurecerlas o ajustar parámetros declarados (p. ej. precisión de ubicación).
+- **¿Lleva imagen?** Lo declara `captura.imagen`: `obligatoria` (por defecto), `opcional` o `ausente`.
 - **Varias imágenes:** por defecto una evidencia lleva una imagen. Un módulo puede admitir más con `captura.max_imagenes` (1-10; la principal `imagen` más hasta 9 en `imagenes_adicionales`), p. ej. las páginas de una carta. Añadir o subir ese máximo es compatible con lo ya publicado.
 - **Los consumidores (ayuntamientos, asociaciones, agentes de IA) no son módulos:** son clientes con filtros sobre los mismos datos.
 
@@ -26,7 +27,15 @@ El núcleo no cambia cuando aparece un dominio nuevo (baldosas rotas, cartas de 
 
 | id | Para qué | Estado |
 |---|---|---|
-| `carta.restaurante` | Precios de cartas y menús | borrador |
+| `carta.restaurante` | Precios de cartas y menús (foto opcional) | borrador |
+| `restaurante.ticket` | Lo que costó una comida (foto opcional; admite ticket digital) | borrador |
+| `supermercado.precios` | Precios y ofertas (foto opcional) | borrador |
+| `horario` | Horario por tramos de días (foto opcional) | borrador |
+| `negocio.contacto` | Teléfono, web, correo o dirección del local (sin foto) | borrador |
+| `sitio.alta` | Dar de alta un sitio (foto opcional; la app no la pide) | borrador |
+| `incidencia` | Aviso de un toque: obras, peligro, cierre temporal… (sin foto) | borrador |
+| `lugar.publico` | Banco, fuente, baño, parada, árbol… (sin foto) | borrador |
+| `contenedor` | Contenedor y su tipo (sin foto) | borrador |
 | `urbano.desperfecto` | Baldosas rotas, baches, señales... con ciclo de vida | borrador |
 | `ambiente.ruido` | Nivel sonoro medido (con incertidumbre y calibración) | borrador |
 | `otro` | Tipo genérico (descripción libre + etiquetas) | borrador |

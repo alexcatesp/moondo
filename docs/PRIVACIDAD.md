@@ -27,11 +27,11 @@
 
 ## Análisis en directo en la cámara
 
-La app analiza el vídeo en el propio móvil con MediaPipe (caras, personas, vehículos) y **difumina en directo las caras** que ve (vista previa); la foto se hace igualmente y la imagen final se anonimiza con el detector, sin bloquear nunca el disparador. Es una capa extra, **no** sustituye a la anonimización de la imagen ya hecha: un detector en directo falla con caras pequeñas, de perfil o tapadas. El fotograma se toma de un canvas (sin metadatos) y ningún fotograma ni resultado del análisis sale del dispositivo.
+La app analiza el vídeo en el propio móvil con MediaPipe (caras, personas, vehículos) y **avisa** de lo que ve (ya no pixela la vista previa: molestaba); la foto se hace igualmente, sin bloquear nunca el disparador, y las caras se tapan en la imagen al revisarla. Ahí el detector mira también por recortes para ver caras más pequeñas (`docs/CARAS-MATRICULAS.md`); las matrículas se tapan a mano. Es una capa extra, **no** sustituye a la anonimización de la imagen ya hecha: un detector en directo falla con caras pequeñas, de perfil o tapadas. El fotograma se toma de un canvas (sin metadatos) y ningún fotograma ni resultado del análisis sale del dispositivo.
 
 ## Riesgos de diseño abiertos (revisión 0.2)
 
-- **Seguimiento por clave persistente:** la misma clave de autor con ubicación fina y hora exacta permite reconstruir los desplazamientos de una persona; con ubicación a 100 m y horas repetidas se puede inferir su domicilio. Mitigaciones por diseñar: rotar la clave por evidencia o por sesión, redondear la hora y no publicar `orientacion_camara_grados` ni `dispositivo` salvo necesidad.
+- **Seguimiento por clave persistente:** la misma clave de autor con ubicación fina y hora exacta permite reconstruir los desplazamientos de una persona; con ubicación a 100 m y horas repetidas se puede inferir su domicilio. Hecho: la clave rota por sesión de 1 hora. Por diseñar: redondear la hora y no publicar `orientacion_camara_grados` ni `dispositivo` salvo necesidad.
 - **Huella del dispositivo:** `captura.firma_dispositivo` y campos libres como `dispositivo` pueden ser identificadores únicos en un registro público.
 - **Denuncias públicas e inmutables:** sin límite ni autenticación, pueden ser spam o citar los datos que denuncian. Por eso `explicacion` pide no repetirlos y se limita a 1000 caracteres; el contacto y la respuesta van por el canal del nodo, no por el registro.
 - **Perfiles:** no hay unicidad de seudónimos (suplantación posible) y publicar uno más reciente no borra el anterior en una red de solo añadir.
@@ -67,7 +67,7 @@ nunca sale, imagen limitada a 1280 px) y *después* (retirada).
 la imagen por hash (no la vuelve a aceptar ni a replicar), y los vecinos replican la propia retirada, así que se propaga. Límites:
 un nodo malicioso puede ignorarla, y quien ya copió la imagen la conserva; la retirada pide, no garantiza.
 
-**Modo privado** (casilla «Enviar en privado» en el paso del tipo; `app/js/privado.js`). La imagen se cifra en el móvil con
+**Modo privado — RETIRADO de la app** (quedan el código `app/js/privado.js` y sus pruebas; se conserva la descripción por compatibilidad). La imagen se cifra en el móvil con
 AES-256-GCM y el texto cifrado se reparte en 7 trozos con un código Reed-Solomon (cualesquiera 4 recomponen): cada trozo va a un
 nodo distinto. Ningún nodo tiene la clave, la imagen ni el texto cifrado completo. La clave y la lista de trozos viajan solo en el
 fragmento `#` del enlace, que el navegador no envía a ningún servidor. Se exigen 7 nodos distintos o no se envía nada. Tolera la
@@ -85,11 +85,11 @@ caída de 3 nodos.
 ## Anonimato de quien sube: sin cuentas, claves de un solo uso
 
 Moondo no tiene cuentas ni identidad pública. Con la ubicación y la hora exactas de cada observación, una clave fija dibujaría
-la trayectoria de una persona; por eso **cada evidencia y cada verificación se firman con una clave distinta** (`app/js/anonimato.js`).
+la trayectoria de una persona; por eso no hay clave fija (`app/js/anonimato.js`): las **evidencias** se firman con una clave de sesión que dura 1 hora (ver «Clave de sesión») y cada **verificación**, con una clave propia.
 - El móvil guarda un único *secreto del dispositivo* que nunca se publica. De él se derivan las claves
-  (`sha256(dominio ‖ etiqueta ‖ secreto)`): la de una evidencia sale del hash de su imagen y la de una verificación, del `id` de la
+  (`sha256(dominio ‖ etiqueta ‖ secreto)`): la de una evidencia sale del inicio de su sesión (antes de la issue #3, del hash de su imagen) y la de una verificación, del `id` de la
   evidencia verificada. Así el móvil recuerda sus claves sin guardar nada por registro: con ellas **retira** lo suyo (kind 5) y
-  **rectifica** una verificación (misma clave → sustituye, no suma). Quien lea la red no puede enlazar dos registros por su firma.
+  **rectifica** una verificación (misma clave → sustituye, no suma). Quien lea la red no puede enlazar por la firma registros de sesiones distintas.
 - Las autorizaciones de subida a los nodos (Blossom) llevan una clave desechable nueva cada vez.
 - Perder el secreto = no poder retirar lo propio (los moderadores sí). Copia de seguridad en Ajustes → Identidad.
 - **Spam sin cuentas:** prueba de trabajo NIP-13 en cada evento y cada subida (la app mina 12 bits por defecto; el nodo la pide con
@@ -126,8 +126,10 @@ En una red abierta no se puede *impedir* que una persona monte varios nodos; se 
   clave de la imagen no depende de los nodos sino de custodios con umbral.
 
 
-## Imágenes selladas (siempre) y custodios
-Decisión del proyecto: **las fotos no son públicas**. Lo público es el resultado (los datos extraídos, firmados) y el hash de la foto, que
+## Imágenes selladas y custodios (HISTÓRICO: la app ya no sella imágenes)
+> Desde la issue #1 la foto se descarta (ver «Minimización»). Esta sección describe cómo se abren las evidencias selladas antiguas.
+
+Decisión de entonces: **las fotos no son públicas**. Lo público es el resultado (los datos extraídos, firmados) y el hash de la foto, que
 la compromete sin revelarla. Las personas y los agentes de IA consumen datos; la foto solo se abre con orden judicial o auditoría.
 - **Sellado en el móvil** (`app/js/sellado.js`, `privado.js`): la foto anonimizada se cifra con AES-256-GCM y el texto cifrado se reparte en
   7 trozos (Reed-Solomon, cualesquiera 4 lo recomponen), cada uno en un nodo distinto (operadores diversos, ver arriba). Los nodos no tienen

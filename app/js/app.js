@@ -252,7 +252,7 @@ function alAnalizar(s) {
   if (!camara) return;
   if (s.error) return decir('El análisis en directo no está disponible (' + s.error + '). Puedes seguir igualmente: las caras se tapan después.', 'alerta');
   ultimoAnalisis = s;
-  $('#disparar').disabled = false; // nunca se bloquea: las caras se difuminan
+  $('#disparar').disabled = false; // nunca se bloquea: las caras se tapan después, en la foto
   decir(s.mensaje, s.estado);
   const pista = $('#pista');
   pista.hidden = !(s.pista && !camaraExtra && !cap.preelegido); // con categoría elegida no se sugiere tipo

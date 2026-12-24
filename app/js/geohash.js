@@ -1,4 +1,4 @@
-// Geohash para consultar evidencias por zona: cada evidencia lleva etiquetas ['g', prefijo] de longitud 1 a 6, y el mapa
+// Geohash para consultar evidencias por zona: cada evidencia lleva etiquetas ['g', prefijo] de longitud 1 a 8, y el mapa
 // pide al relay solo las celdas que cubren lo que se ve (`#g`). Un geohash de 6 caracteres ≈ 1,2 × 0,6 km.
 const B32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 export const LARGO_MAX = 6; // largo máximo de las celdas con que el mapa consulta una zona

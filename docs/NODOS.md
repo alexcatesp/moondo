@@ -17,7 +17,7 @@ coordinador central. Estado: **prototipo probado en local con varios procesos**,
   lo conozca (así una semilla aprende de quien entra).
 - **Replicación** (`GET /nodo/sync?desde=<i>&limite=<n>`): cada nodo copia de los vecinos los eventos nuevos (cursor por
   vecino sobre su lista, con la misma admisión que el relay: forma, id, firma, tamaño, duplicados) y las imágenes que
-  citan (`x`), comprobando el SHA-256 y el tipo. Todos los nodos acaban teniendo lo mismo; el móvil solo habla con uno.
+  citan (`x`), comprobando el SHA-256 y el tipo. Dos nodos que cubren todo acaban teniendo lo mismo; los que declaran zonas, solo lo suyo (ver más abajo).
 - **Semillas** (`app/semillas.json`, `tools/firmar_semillas.py`): lista de nodos de entrada, firmada con la clave del
   proyecto (de desarrollo por ahora). Además, el nodo que sirve la app es siempre una semilla.
 - **Elección en el móvil** (`app/js/red.js`): pide el directorio a las semillas, toma 3 candidatos al azar, **los sondea él
