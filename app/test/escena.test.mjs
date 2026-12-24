@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluarEscena, pistaDeClases, suavizarCaras, RETENCION_CARA_MS } from '../js/escena.js';
+import { evaluarEscena, pistaDeClases, suavizarCaras, RETENCION_CARA_MS, recortes, fundirCajas, buscarCaras } from '../js/escena.js';
 
 const cuadro = { ancho: 1000, alto: 1000 };
 
@@ -58,4 +58,43 @@ test('suavizarCaras: una detección que solapa sustituye a la pista (sin duplica
   assert.equal(p.length, 1);
   assert.equal(p[0].x, 110);
   assert.equal(suavizarCaras([], [{ ...a, score: 0.1 }], 0).length, 0);
+});
+
+test('recortes: cubren toda la imagen, dentro de ella y con solape', () => {
+  for (const [w, h] of [[1280, 960], [960, 1280], [1280, 300], [700, 700], [1280, 1280]]) for (const lado of [640, 320]) {
+    const rs = recortes(w, h, lado);
+    assert.ok(rs.length <= 25, `${w}x${h}: ${rs.length}`);
+    assert.ok(rs.every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h));
+    for (let x = 5; x < w; x += 37) for (let y = 5; y < h; y += 37) assert.ok(rs.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h), `${x},${y}`);
+  }
+  assert.deepEqual([recortes(1280, 960, 640).length, recortes(1280, 960, 320).length], [6, 20]);
+  assert.deepEqual(recortes(300, 200, 320), [], 'una imagen pequeña no se recorta');
+});
+
+test('buscarCaras: suma las de los recortes en coordenadas de la imagen, sin repetir y sin las dudosas', async () => {
+  const cara = { x: 700, y: 500, w: 50, h: 50 };
+  const mirar = (z) => {
+    if (z.w === 1280) return [{ x: 10, y: 10, w: 200, h: 200, score: 0.35 }]; // en la imagen entera basta 0,3
+    const dentro = cara.x >= z.x && cara.y >= z.y && cara.x + 50 <= z.x + z.w && cara.y + 50 <= z.y + z.h;
+    return [...(dentro ? [{ ...cara, x: cara.x - z.x, y: cara.y - z.y, score: 0.9 }] : []), { x: 0, y: 0, w: 30, h: 30, score: 0.5 }];
+  };
+  const { cajas, completo } = await buscarCaras(mirar, 1280, 960);
+  assert.ok(completo);
+  assert.deepEqual(cajas.map((c) => [c.x, c.y, c.w]), [[700, 500, 50], [10, 10, 200]]);
+});
+
+test('buscarCaras: sin tiempo o con un recorte roto queda lo de la imagen entera; sin detector, falla', async () => {
+  const una = [{ x: 1, y: 1, w: 9, h: 9, score: 0.4 }];
+  let t = 0;
+  const lento = await buscarCaras(() => { t += 4000; return una; }, 1280, 960, { reloj: () => t });
+  assert.equal(lento.completo, false);
+  assert.ok(lento.cajas.length >= 1 && t <= 16000);
+  const roto = await buscarCaras((z) => { if (z.w < 1280) throw new Error('x'); return una; }, 1280, 960);
+  assert.deepEqual([roto.cajas.length, roto.completo], [1, false]);
+  await assert.rejects(buscarCaras(() => { throw new Error('sin detector'); }, 1280, 960));
+});
+
+test('fundirCajas: la contenida en otra más segura sobra; dos caras vecinas no', () => {
+  assert.equal(fundirCajas([{ x: 0, y: 0, w: 100, h: 100, score: 0.9 }, { x: 10, y: 10, w: 20, h: 20, score: 0.8 }]).length, 1);
+  assert.equal(fundirCajas([{ x: 0, y: 0, w: 50, h: 50, score: 0.9 }, { x: 55, y: 0, w: 50, h: 50, score: 0.8 }]).length, 2);
 });

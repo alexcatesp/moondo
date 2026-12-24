@@ -1,9 +1,11 @@
 // Anonimización en el móvil: reduce, detecta caras, tapa regiones y exporta sin metadatos.
 // Todo ocurre en el navegador: el original no se sube nunca.
 
+import { buscarCaras } from './escena.js';
+
 const LADO_MAX = 1280;
 const PRIMER_PLANO = 0.04; // cara con más de este % del área => se rechaza la foto
-export const DETECTOR_VERSION = 'mediapipe-blaze-face-short-range-1.5.0+manual';
+export const DETECTOR_VERSION = 'mediapipe-blaze-face-short-range-1.5.0+recortes+manual';
 export const DETECTOR_MANUAL = 'manual';
 
 let mpPromesa = null;
@@ -44,23 +46,33 @@ export async function cargarImagen(archivo, ladoMax = LADO_MAX) {
   return base;
 }
 
-/** Devuelve regiones de caras [{x,y,w,h,tipo:'cara'}] en píxeles del canvas y si hay primer plano. */
+/** Devuelve regiones de caras [{x,y,w,h,tipo:'cara'}] en píxeles del canvas, si hay primer plano y si dio tiempo a mirar todos los recortes. */
 export async function detectarCaras(base) {
   const det = await cargarDetector();
-  const res = det.detect(base);
+  const zona = document.createElement('canvas');
+  const mirar = async ({ x, y, w, h }) => {
+    let img = base;
+    if (w !== base.width || h !== base.height) {
+      await new Promise((ok) => setTimeout(ok, 0)); // deja respirar a la interfaz entre recortes
+      zona.width = w; zona.height = h;
+      zona.getContext('2d').drawImage(base, x, y, w, h, 0, 0, w, h);
+      img = zona;
+    }
+    return det.detect(img).detections.map((d) => ({ x: d.boundingBox.originX, y: d.boundingBox.originY, w: d.boundingBox.width, h: d.boundingBox.height, score: d.categories[0]?.score ?? 0 }));
+  };
+  const { cajas, completo } = await buscarCaras(mirar, base.width, base.height);
   const regiones = [];
   let primerPlano = false;
-  for (const d of res.detections) {
-    const b = d.boundingBox;
+  for (const b of cajas) {
     const m = 0.25; // margen para cubrir frente y barbilla
-    const x = Math.max(0, b.originX - b.width * m);
-    const y = Math.max(0, b.originY - b.height * m);
-    const w = Math.min(base.width - x, b.width * (1 + 2 * m));
-    const h = Math.min(base.height - y, b.height * (1 + 2 * m));
+    const x = Math.max(0, b.x - b.w * m);
+    const y = Math.max(0, b.y - b.h * m);
+    const w = Math.min(base.width - x, b.w * (1 + 2 * m));
+    const h = Math.min(base.height - y, b.h * (1 + 2 * m));
     regiones.push({ x, y, w, h, tipo: 'cara', auto: true });
-    if ((b.width * b.height) / (base.width * base.height) > PRIMER_PLANO) primerPlano = true;
+    if ((b.w * b.h) / (base.width * base.height) > PRIMER_PLANO) primerPlano = true;
   }
-  return { regiones, primerPlano };
+  return { regiones, primerPlano, completo };
 }
 
 /** Aplica las regiones sobre una copia: caras con mosaico grueso, matrículas y textos con recuadro opaco. */

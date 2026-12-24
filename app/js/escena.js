@@ -42,6 +42,56 @@ export function suavizarCaras(pistas, nuevas, ahora) {
   return [...salida, ...resto];
 }
 
+// ---- Caras pequeñas en la foto final. BlazeFace mira la imagen reducida a 128×128: en una foto de 1280 px no ve una cara de menos
+// de ~100 px. Pasándolo además por recortes solapados ve hasta ~50 px, con el mismo modelo (medido: docs/CARAS-MATRICULAS.md).
+export const LADOS_RECORTE = [640, 320];
+export const UMBRAL_RECORTE = 0.7;      // más alto que en la imagen entera: hay 26 oportunidades más de equivocarse y una cara tapada no se destapa
+export const PRESUPUESTO_RECORTES_MS = 6000; // en un móvil lento se deja de mirar aquí (los recortes grandes van primero)
+
+/** Recortes cuadrados [{x,y,w,h}] que cubren la imagen, solapados al menos un 25 %. Vacío si el recorte no es menor que la imagen. */
+export function recortes(ancho, alto, lado, solape = 0.25) {
+  if (lado >= Math.max(ancho, alto)) return [];
+  const eje = (t) => {
+    if (t <= lado) return [0];
+    const n = Math.ceil((t - lado) / (lado * (1 - solape))) + 1;
+    return Array.from({ length: n }, (_, i) => Math.round((i * (t - lado)) / (n - 1)));
+  };
+  const xs = eje(ancho);
+  return eje(alto).flatMap((y) => xs.map((x) => ({ x, y, w: Math.min(lado, ancho), h: Math.min(lado, alto) })));
+}
+
+/** Quita cajas repetidas (la misma cara vista en varios recortes): se queda la de más confianza. */
+export function fundirCajas(cajas) {
+  const out = [];
+  for (const c of [...cajas].sort((a, b) => b.score - a.score)) {
+    const repetida = out.some((o) => {
+      const w = Math.min(o.x + o.w, c.x + c.w) - Math.max(o.x, c.x), h = Math.min(o.y + o.h, c.y + c.h) - Math.max(o.y, c.y);
+      if (w <= 0 || h <= 0) return false;
+      return (w * h) / (o.w * o.h + c.w * c.h - w * h) >= 0.3 || (w * h) / (c.w * c.h) >= 0.9; // solapan, o esta queda dentro de la otra
+    });
+    if (!repetida) out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Caras de una imagen de ancho×alto. `mirar(zona)` devuelve (o promete) las cajas {x,y,w,h,score} de esa zona, en píxeles de la zona.
+ * Primero la imagen entera; si eso falla, falla todo (no hay detector). Los recortes solo añaden: si fallan o se acaba el tiempo,
+ * quedan las que ya hubiera. Devuelve {cajas, completo}.
+ */
+export async function buscarCaras(mirar, ancho, alto, { reloj = () => performance.now(), presupuestoMs = PRESUPUESTO_RECORTES_MS } = {}) {
+  const cajas = [...(await mirar({ x: 0, y: 0, w: ancho, h: alto }))];
+  const inicio = reloj();
+  let completo = true;
+  try {
+    for (const z of LADOS_RECORTE.flatMap((l) => recortes(ancho, alto, l))) {
+      if (reloj() - inicio > presupuestoMs) { completo = false; break; }
+      for (const c of await mirar(z)) if (c.score >= UMBRAL_RECORTE) cajas.push({ ...c, x: c.x + z.x, y: c.y + z.y });
+    }
+  } catch { completo = false; }
+  return { cajas: fundirCajas(cajas), completo };
+}
+
 // Pistas de tipo a partir de las clases de ImageNet (EfficientNet-Lite0). Son solo eso: pistas.
 // «minimos»: confianza mínima por clase. Una carta impresa suele salir como «menu», pero un documento con mucho
 // texto también sale como «web site» (lo medimos con una carta de prueba: web site 0,66, menu 0,14).

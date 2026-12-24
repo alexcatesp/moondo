@@ -416,13 +416,14 @@ async function procesarArchivo(archivo, extra, pista) {
     }
     $('#estado-foto').textContent = `Buscando caras en tu móvil (nada se envía)… no se puede publicar hasta que acabe.`;
     try {
-      const { regiones, primerPlano } = await detectarCaras(base);
+      const { regiones, primerPlano, completo } = await detectarCaras(base);
       if (!viva()) return;
       p.regiones.push(...regiones);
       p.primerPlano = primerPlano;
       $('#estado-foto').textContent = regiones.length
           ? `Se taparon ${regiones.length} cara(s). Revisa el resultado: el detector no ve caras pequeñas, de perfil o tapadas. Tapa a mano esas, y las matrículas, carteles o nombres.`
           : 'No se detectaron caras, pero el detector puede fallar (caras pequeñas, de perfil o tapadas). Revisa la imagen y tapa a mano lo que haga falta, incluidas matrículas, carteles y nombres.';
+      if (!completo) $('#estado-foto').textContent += ' No me ha dado tiempo a buscar las caras más pequeñas: míralas tú con más cuidado.';
       decir(regiones.length ? `He tapado ${regiones.length} cara(s). Revisa y tapa a mano lo que falte.` : 'Listo. Revisa que no se vea nada personal (matrículas, nombres…).', 'feliz');
     } catch (e) {
       if (!viva()) return;
